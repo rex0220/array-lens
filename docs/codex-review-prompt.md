@@ -9,7 +9,7 @@ codex exec -s read-only -o /tmp/array-lens-（回）.md "docs/codex-review-promp
 
 | 回 | 対象 | 結果 |
 |---|---|---|
-| 0A・0B | Phase 0 の要件・設計・実装（`5d8a9a0`） | まだ |
+| 0A・0B | Phase 0 の要件・設計・実装（`5d8a9a0`） | 2026-12-27。どちらも「直せば進んでよい」。0A は Critical 3・Major 1・Minor 2、0B は Critical 2・Major 5・Minor 3（1 組は重なり）。反映済み（設計書の付録 C.1） |
 
 ## 共通の指示
 

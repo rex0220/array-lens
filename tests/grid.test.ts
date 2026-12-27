@@ -44,6 +44,72 @@ describe('速い計算と、1 点ずつの計算の差（ENG-03）', () => {
   });
 });
 
+describe('製品の大きさの格子（540×400）での、素子の近くと、波の先端（ENG-03、PHY-08、PRF-01）', () => {
+  const [columns, rows] = [540, 400];
+  const grid = createFieldGrid(columns, rows);
+  /** 画素の中心。小数 3 桁で書ける数なので、書いたとおりの数にする */
+  const centerOf = (column: number, row: number): [x: number, y: number] => [Number(((column + 0.5) / 20 - 13.5).toFixed(3)), Number(((rows - row - 0.5) / 20).toFixed(3))];
+
+  it('素子のすぐ上でも、差は 10⁻⁴ 倍まで', () => {
+    let worst = 0;
+    for (const state of [make(2, 0.55, angle(0), 1), make(2, 0.55, angle(0)), make(12, 0.25, angle(60)), make(12, 1.45, angle(-60)), make(3, 0.35, angle(30), 2)]) {
+      grid.update(state);
+      for (let row = rows - 12; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+          const [x, y] = centerOf(column, row);
+          const { aligned } = naiveField({ ...state.setting, active: state.active }, x, y, 0);
+          worst = Math.max(worst, Math.abs((grid.cos[row * columns + column] ?? Number.NaN) - fieldAt(state, x, y).value) / aligned);
+        }
+      }
+    }
+    expect(worst).toBeLessThan(1e-4);
+  });
+
+  it('波の先端が、ちょうど画素の中心を通る所でも、1 点ずつの計算と同じ位相差を使う', () => {
+    // 1/400 波長を 1 とした整数で、素子 1（x = 0.125）からの距離が、ちょうど目盛りの整数になる画素を探す
+    const start = switchTo(make(2, 0.25, { by: 'phase', phase: 0 }), { by: 'phase', phase: 180 });
+    const ties = new Map<number, number[]>();
+    for (let index = 0; index < columns * rows; index += 1) {
+      const [right, up] = [20 * (index % columns) + 10 - 5400 - 50, 20 * (rows - Math.floor(index / columns)) - 10];
+      const distance = Math.round(Math.hypot(right, up));
+      if (distance ** 2 === right ** 2 + up ** 2 && distance % 25 === 0) ties.set((distance * 4) / 25, [...(ties.get((distance * 4) / 25) ?? []), index]);
+    }
+    expect(ties.get(88)).toContain(383 * columns + 250); // (−0.975, 0.825) は、ちょうど 1.375 波長
+    let [count, worst] = [0, 0];
+    for (const [ticks, places] of [...ties].slice(0, 40)) {
+      for (const state of [advance(start, ticks), advance(start, ticks + 1)]) {
+        grid.update(state);
+        for (const index of places) {
+          const [x, y] = centerOf(index % columns, Math.floor(index / columns));
+          const steer: Steer = { by: 'phase', phase: state.switching?.elapsed === ticks ? 0 : 180 }; // ちょうどの所は、まだ前の位相差
+          const expected = fieldAt({ ...state, tick: 0, setting: { ...state.setting, steer }, switching: null }, x, y).value;
+          count += 1;
+          // 素子 0 の位相は、位相差によらない。素子 1 だけが違う
+          worst = Math.max(worst, Math.abs((grid.cos[index] ?? Number.NaN) - expected), Math.abs(fieldAt({ ...state, tick: 0 }, x, y).value - expected));
+        }
+      }
+    }
+    expect(count).toBeGreaterThan(80);
+    expect(worst).toBeLessThan(1e-3);
+  });
+});
+
+describe('素子にもっと近い点（ENG-03）', () => {
+  it('細かい格子で、素子から 0.001 波長の所まで近づいても、差は 10⁻⁴ 倍まで', () => {
+    const [columns, rows] = [27, 8000]; // 真ん中の列が、ちょうど素子 1 の真上になる
+    const grid = createFieldGrid(columns, rows);
+    const state = make(3, 1, angle(0));
+    grid.update(state);
+    let worst = 0;
+    for (let row = rows - 100; row < rows; row += 1) {
+      const y = ((rows - row - 0.5) * 20) / rows;
+      const { aligned } = naiveField({ ...state.setting, active: 3 }, 0, y, 0);
+      worst = Math.max(worst, Math.abs((grid.cos[row * columns + 13] ?? Number.NaN) - fieldAt(state, 0, y).value) / aligned);
+    }
+    expect(worst).toBeLessThan(1e-4 / 2);
+  });
+});
+
 describe('図のいちばん遠い隅（ENG-04）', () => {
   it('いちばん大きいアレイを、細かい格子で計算しても、隅まで値がある', () => {
     const grid = createFieldGrid(540, 400);
@@ -95,7 +161,7 @@ describe('控えは、結果を変えない（ENG-03）', () => {
   });
 });
 
-describe('格子の形', () => {
+describe('格子の形（ENG-03）', () => {
   it('大きさのとおりの配列を持ち、更新しても、同じ配列を使い続ける', () => {
     const grid = createFieldGrid(5, 3);
     const { cos, sin } = grid;

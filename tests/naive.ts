@@ -60,8 +60,10 @@ export function naiveReading(array: NaiveArray): NaiveReading {
     if (value >= before && value > after) summits.push(summit(sineAt(index - 1), sineAt(index + 1)));
   }
   const isFull = (sine: number): boolean => at(sine) > full * (1 - 1e-7);
+  /** 端が、ちょうど頂上か。端の強さだけでは、わずかに外にある頂上と見分けられないので、頂上の場所を求める */
+  const isTop = (edge: number): boolean => isFull(edge) && Math.abs(summit(edge - 1e-3, edge + 1e-3) - edge) < 1e-6;
   const inside = summits.filter((sine) => Math.abs(sine) < 1 - 1e-6);
-  const aligned = [...(isFull(-1) ? [-1] : []), ...inside.filter(isFull), ...(isFull(1) ? [1] : [])];
+  const aligned = [...(isTop(-1) ? [-1] : []), ...inside.filter(isFull), ...(isTop(1) ? [1] : [])];
 
   const sides = inside.filter((sine) => !isFull(sine));
   const top = Math.max(0, ...sides.map(at));
@@ -69,8 +71,8 @@ export function naiveReading(array: NaiveArray): NaiveReading {
   // ±90° の外へ進み、強さが下がらずに、全部がそろう所まで上がれば、その山のすそが内側に入っている
   const isSpilling = (edge: number): boolean => {
     let previous = naiveStrength(whole, edge);
-    if (previous < 1e-12 || isFull(edge)) return false; // ちょうど 0 なら、すそはここで終わっている。ちょうど頂上なら「出る」
-    for (let sine = edge; Math.abs(sine) < 1 + 1 / array.spacing; sine += edge / COUNT / 4) {
+    if (previous < 1e-12 || isTop(edge)) return false; // ちょうど 0 なら、すそはここで終わっている。ちょうど頂上なら「出る」
+    for (let sine = edge * (1 + 1 / COUNT / 4); Math.abs(sine) < 1 + 1 / array.spacing; sine += edge / COUNT / 4) {
       const next = naiveStrength(whole, sine);
       if (next < previous) return false;
       if (next > 1 - 1e-4) return true;

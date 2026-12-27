@@ -1,7 +1,7 @@
 // 状態の形と、その検査（設計書 3.2）。長さは波長との比、角度と位相差は度、時刻は目盛り。
 import { sinDegrees, wrapDegrees } from './angle';
 import { frozen } from './frozen';
-import { TICKS_PER_PERIOD, VIEW } from './units';
+import { TICKS_PER_PERIOD, ticksOver, VIEW } from './units';
 
 /** ビームの向け方。操作しているほうの値だけを持ち、もう一方は計算で出す（DEF-02） */
 export type Steer =
@@ -57,7 +57,7 @@ export const STANDARD: State = frozen({
   switching: null,
 });
 
-/** 隣の素子との位相差（PHY-02）。正の目標の角度で、正になる */
+/** 隣の素子との位相差（PHY-02）。目標の角度が正なら、±180° に折り返す前の値は正 */
 export const phaseOf = (spacing: number, steer: Steer): number =>
   steer.by === 'angle' ? wrapDegrees(360 * spacing * sinDegrees(steer.angle)) : steer.phase;
 
@@ -67,7 +67,7 @@ export const isSamePhase = (spacing: number, a: Steer, b: Steer): boolean => Mat
 /** 切り替えが終わる経過。図の隅まで、いちばん遠い素子の波が届く（設計書 3.5） */
 export function endOfSwitch({ elements, spacing }: Pick<Setting, 'elements' | 'spacing'>): number {
   const farthest = Math.hypot(VIEW.width / 2 + ((elements - 1) * spacing) / 2, VIEW.depth);
-  return Math.floor(farthest * TICKS_PER_PERIOD) + 1;
+  return ticksOver(farthest) + 1;
 }
 
 /** 知らせの種類。1 つの場所では、この並びで、初めに当てはまったものだけを知らせる */
@@ -161,10 +161,16 @@ class Reader {
     return kind === null ? value + 0 : this.fail(where, kind); // -0 を 0 にそろえる
   }
 
-  object(fields: Fields, parent: string, key: string): Fields | undefined {
+  /** `null` も書ける項目。値は 1 度だけ読む */
+  objectOrNull(fields: Fields, parent: string, key: string): Fields | null | undefined {
     const taken = this.take(fields, parent, key);
     if (taken === undefined) return undefined;
-    return isFields(taken.value) ? taken.value : this.fail(taken.where, 'type');
+    return taken.value === null || isFields(taken.value) ? taken.value : this.fail(taken.where, 'type');
+  }
+
+  object(fields: Fields, parent: string, key: string): Fields | undefined {
+    const value = this.objectOrNull(fields, parent, key);
+    return value === null ? this.fail(pathOf(parent, key), 'type') : value;
   }
 
   steer(fields: Fields, parent: string, key: string): Steer | undefined {
@@ -201,8 +207,8 @@ export function parseState(value: unknown): StateResult {
   const active = read.number(value, '', 'active');
   const tick = read.number(value, '', 'tick');
 
-  const isSettled = Object.hasOwn(value, 'switching') && value.switching === null;
-  const inner = isSettled ? undefined : read.object(value, '', 'switching');
+  const switching = read.objectOrNull(value, '', 'switching');
+  const inner = switching ?? undefined;
   if (inner !== undefined) read.known(inner, 'switching', ['from', 'elapsed']);
   const from = inner && read.steer(inner, 'switching', 'from');
   const elapsed = inner && read.number(inner, 'switching', 'elapsed');

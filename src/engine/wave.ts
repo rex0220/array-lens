@@ -2,10 +2,13 @@
 import { sinDegrees } from './angle';
 import { frozen } from './frozen';
 import { phaseOf, type Setting, type State } from './setting';
-import { TICKS_PER_PERIOD, VIEW } from './units';
+import { TICKS_PER_PERIOD, ticksOver, VIEW } from './units';
 
 /** 素子の真上で、振れ幅を有限にする値（波長）。図の見た目のための仮の値（設計書 AD-14） */
 const SOFTENING = 0.05;
+
+/** `fieldAt` が受け付ける、原点からの横と奥行き（波長）。これより遠いと、波の山の位置を数で表しきれなくなっていく（設計書 3.9） */
+const FARTHEST = 1e6;
 
 /** 素子 n の位置。出している素子が少なくても、動かさない（DEF-04） */
 export const positionOf = (n: number, { elements, spacing }: Setting): number => (n - (elements - 1) / 2) * spacing;
@@ -16,7 +19,7 @@ export const distanceTo = (dx: number, y: number): number => Math.sqrt(dx * dx +
 export const amplitudeAt = (distance: number): number => 1 / Math.sqrt(distance + SOFTENING);
 
 /** 切り替えてから elapsed の間に、波が distance より先まで進んだか。ちょうどの所は、まだとみなす（設計書 AD-07） */
-export const hasArrived = (distance: number, elapsed: number): boolean => distance * TICKS_PER_PERIOD < elapsed;
+export const hasArrived = (distance: number, elapsed: number): boolean => ticksOver(distance) < elapsed;
 
 /** 時刻によらない形にした波の和。時刻 t の値は `cos × cos ωt + sin × sin ωt` */
 interface WaveSum {
@@ -54,7 +57,7 @@ export interface FieldPoint {
 
 /** 点 (x, y) の波（PHY-01・08） */
 export function fieldAt({ setting, active, tick, switching }: State, x: number, y: number): FieldPoint {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) throw new RangeError(`点は有限の数: (${x}, ${y})`);
+  if (!(Math.abs(x) <= FARTHEST && Math.abs(y) <= FARTHEST)) throw new RangeError(`点は、横も奥行きも ${FARTHEST} 波長まで: (${x}, ${y})`); // NaN もここに入る
   const now = phaseOf(setting.spacing, setting.steer);
   const before = switching === null ? now : phaseOf(setting.spacing, switching.from);
   const { cos, sin } = sumAt(setting, active, x, y, (distance) => (switching === null || hasArrived(distance, switching.elapsed) ? now : before));

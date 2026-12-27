@@ -162,6 +162,19 @@ describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
     ]);
   });
 
+  it('どの項目も 1 度だけ読む。読むたびに変わる値でも、検査した値がそのまま入る', () => {
+    /** 1 度目は good、2 度目からは bad を返す項目 */
+    const shifting = (fields: Json, key: string, bad: unknown): Json => {
+      let count = 0;
+      return Object.defineProperty({ ...fields }, key, { enumerable: true, get: () => ((count += 1) === 1 ? fields[key] : bad) });
+    };
+    const moving = state({ switching: { from: angle(30), elapsed: 5 } });
+    for (const source of [state(), moving]) {
+      for (const key of ['setting', 'active', 'tick', 'switching']) expect(parseState(shifting(source, key, 42))).toEqual({ ok: true, state: source });
+    }
+    expect(faults(shifting({ ...moving, switching: 42 }, 'switching', null))).toEqual(['type switching']);
+  });
+
   it('知らない項目が 15 万個あっても、例外にせず、全部を知らせる', () => {
     const extra = Object.fromEntries(Array.from({ length: 150_000 }, (_, index) => [`x${index}`, 0]));
     expect(faults(state(extra))).toHaveLength(150_000);

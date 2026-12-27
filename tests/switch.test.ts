@@ -74,6 +74,8 @@ describe('向きを切り替えた瞬間（PHY-08、GEN-05、7.1、TST-02）', (
     const [at64, at65] = [advance(start, 64), advance(start, 65)];
     expect(fieldAt(at64, 0.25, 1)).toEqual(fieldAt(settled(at64, angle(0)), 0.25, 1));
     expect(fieldAt(at65, 0.25, 1)).toEqual(fieldAt(settled(at65, angle(30)), 0.25, 1));
+    const near = 1 - 1e-6; // わずかでも手前なら、もう届いている
+    expect(fieldAt(at64, 0.25, near)).toEqual(fieldAt(settled(at64, angle(30)), 0.25, near));
   });
 
   it('終わる 1 目盛り前でも、後の図と違うのは、隅の近くだけ。終わると、すべて同じ', () => {

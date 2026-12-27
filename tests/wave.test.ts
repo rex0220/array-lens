@@ -10,7 +10,7 @@ const steady = (elements: number, spacing: number, steer: Steer, active = elemen
 
 /** 範囲の端と、その間の設定 */
 const STATES: State[] = [2, 3, 8, 12].flatMap((elements) =>
-  [0.25, 0.5, 1.2, 1.5].flatMap((spacing) => [angle(-60), angle(0), angle(30), phase(-180), phase(77)].flatMap((steer) => [1, elements].map((active) => steady(elements, spacing, steer, active)))),
+  [0.25, 0.5, 1.2, 1.5].flatMap((spacing) => [angle(-60), angle(0), angle(30), angle(60), phase(-180), phase(77), phase(180)].flatMap((steer) => [1, elements].map((active) => steady(elements, spacing, steer, active)))),
 );
 const POINTS: [x: number, y: number][] = [[0, 20], [-13.5, 0], [13.5, 20], [3.21, 0.4], [-7.77, 11.1]];
 
@@ -97,9 +97,10 @@ describe('有限の値（ENG-04、TST-02）', () => {
     expect(fieldAt(steady(3, 1, angle(0), 1), -1, 0).value).toBeCloseTo(1 / Math.sqrt(0.05), 12);
   });
 
-  it('有限でない点は、呼ぶ側の誤りなので例外にする', () => {
+  it('100 万波長より遠い点と、有限でない点は、呼ぶ側の誤りなので例外にする', () => {
     const state = steady(8, 0.5, angle(0));
-    for (const [x, y] of [[Number.NaN, 1], [1, Number.NaN], [Number.POSITIVE_INFINITY, 1]] as const) expect(() => fieldAt(state, x, y)).toThrow(RangeError);
+    for (const [x, y] of [[1e6, 1e6], [-1e6, 0]] as const) expect(Object.values(fieldAt(state, x, y)).every(Number.isFinite)).toBe(true);
+    for (const [x, y] of [[1e155, 0], [0, 1e155], [-1000001, 0], [0, 1000001], [Number.NaN, 1], [1, Number.NaN], [Number.POSITIVE_INFINITY, 1]] as const) expect(() => fieldAt(state, x, y)).toThrow(RangeError);
   });
 
   it('返す値は凍結してある（ENG-05）', () => {

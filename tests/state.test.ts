@@ -19,6 +19,12 @@ describe('時刻を進める（ENG-02、STP-01）', () => {
     expect(state).toEqual({ ...SWITCHING, tick: 16, switching: { from: angle(0), elapsed: 400 } });
   });
 
+  it('いちばん大きい安全な整数だけ進めても、正しい余りになる', () => {
+    const { tick } = advance({ ...STANDARD, tick: 2 }, Number.MAX_SAFE_INTEGER);
+    expect(tick).toBe(Number((2n + BigInt(Number.MAX_SAFE_INTEGER)) % 64n));
+    expect(() => advance(STANDARD, Number.MAX_SAFE_INTEGER + 1)).toThrow(RangeError);
+  });
+
   it('0 目盛りなら、そのまま。負の数と、整数でない数は例外', () => {
     expect(advance(STANDARD, 0)).toBe(STANDARD);
     for (const ticks of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => advance(STANDARD, ticks)).toThrow(RangeError);
@@ -26,8 +32,8 @@ describe('時刻を進める（ENG-02、STP-01）', () => {
 });
 
 describe('切り替えの始まりと終わり（PHY-08）', () => {
-  it('始めると、いまの向きを前に移し、素子を全部出し、経過は 0。時刻は変わらない', () => {
-    const state = switchTo({ ...STANDARD, active: 3, tick: 9 }, phase(-90));
+  it('始めると、いまの向きを前に移し、経過は 0。時刻は変わらない', () => {
+    const state = switchTo({ ...STANDARD, tick: 9 }, phase(-90));
     expect(state).toEqual({ setting: { elements: 8, spacing: 0.5, steer: phase(-90) }, active: 8, tick: 9, switching: { from: angle(0), elapsed: 0 } });
   });
 
@@ -37,6 +43,10 @@ describe('切り替えの始まりと終わり（PHY-08）', () => {
     expect(advance(SWITCHING, 1610)).toEqual(settled);
     expect(advance(advance(SWITCHING, 1609), 1)).toEqual(settled);
     expect(advance(SWITCHING, 1610 + 64)).toEqual(settled);
+  });
+
+  it('素子を全部出していなければ、始められない', () => {
+    for (const active of [1, 7]) expect(() => switchTo({ ...STANDARD, active }, angle(30))).toThrow('active conflict');
   });
 
   it('同じ位相差の向きへは、始められない', () => {

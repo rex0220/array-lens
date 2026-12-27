@@ -1,6 +1,6 @@
 // 波の図の全部の点を、速く計算する（設計書 3.7、ENG-03）。1 点ずつの `fieldAt` との差は、波がすべてそろった振れ幅の 10⁻⁴ 倍まで。
 import { phaseOf, RANGES, type State } from './setting';
-import { TICKS_PER_PERIOD, VIEW } from './units';
+import { ticksOver, VIEW } from './units';
 import { amplitudeAt, distanceTo, positionOf } from './wave';
 
 /**
@@ -16,8 +16,8 @@ export interface FieldGrid {
   update(state: State): void;
 }
 
-/** 距離の表。1 波長を分ける数 */
-const PER_WAVE = 256;
+/** 距離の表。1 波長を分ける数。素子のすぐ近くは振れ幅の曲がりが大きいので、細かくする（設計書 AD-10） */
+const PER_WAVE = 1024;
 
 /** いちばん遠い点まで。間を補うので、1 つ先まで持つ */
 const FARTHEST = distanceTo(VIEW.width / 2 + ((RANGES.elements.max - 1) * RANGES.spacing.max) / 2, VIEW.depth);
@@ -33,7 +33,7 @@ const TABLE = Float32Array.from({ length: 2 * (Math.ceil(FARTHEST * PER_WAVE) + 
 interface ElementWave {
   readonly cos: Float32Array;
   readonly sin: Float32Array;
-  /** 波が届くまでの目盛り。切り捨てた整数でも、`hasArrived` と答えが同じになる（設計書 AD-07） */
+  /** 波が届くまでの目盛り。`hasArrived` と同じ `ticksOver` で求める（設計書 AD-07） */
   readonly delay: Uint16Array;
 }
 
@@ -65,7 +65,7 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
         const sinHere = TABLE[2 * step + 1] as number;
         wave.cos[index] = cosHere + rest * ((TABLE[2 * step + 2] as number) - cosHere);
         wave.sin[index] = sinHere + rest * ((TABLE[2 * step + 3] as number) - sinHere);
-        wave.delay[index] = distance * TICKS_PER_PERIOD; // 整数の配列なので、切り捨てになる
+        wave.delay[index] = ticksOver(distance);
         index += 1;
       }
     }

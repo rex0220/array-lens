@@ -3,6 +3,8 @@ import {
   changeActive,
   changeSetting,
   currentOf,
+  emissionsOf,
+  fieldAt,
   type Move,
   openSession,
   parseState,
@@ -75,12 +77,14 @@ describe('Step Back と、位置の移動（STP-02、TST-02）', () => {
   });
 
   it('設定の変更と、切り替えの始まりも、1 件ずつ戻せる。先頭からは戻れない', () => {
-    const changed = done(startSwitch(changeSetting(changeActive(FRONT, 3), setting({ spacing: 0.7 })), phase(-40)));
-    expect(changed.position).toBe(3);
-    expect(currentOf(back(changed))).toEqual(state({ active: 3, setting: setting({ spacing: 0.7 }) }));
-    expect(currentOf(repeat(changed, 2, back))).toEqual(state({ active: 3 }));
-    expect(repeat(changed, 3, back)).toEqual({ ...changed, position: 0 }); // 後の記録は残っている
-    expect(stepBack(repeat(changed, 3, back))).toEqual({ ok: false, reason: 'at-start' });
+    const spaced = changeSetting(changeActive(FRONT, 3), setting({ spacing: 0.7 }));
+    const changed = done(startSwitch(changeActive(spaced, 8), phase(-40)));
+    expect(changed.position).toBe(4);
+    expect(currentOf(back(changed))).toEqual(state({ setting: setting({ spacing: 0.7 }) }));
+    expect(currentOf(repeat(changed, 2, back))).toEqual(state({ active: 3, setting: setting({ spacing: 0.7 }) }));
+    expect(currentOf(repeat(changed, 3, back))).toEqual(state({ active: 3 }));
+    expect(repeat(changed, 4, back)).toEqual({ ...changed, position: 0 }); // 後の記録は残っている
+    expect(stepBack(repeat(changed, 4, back))).toEqual({ ok: false, reason: 'at-start' });
   });
 
   it('記録の中の、どの位置へも移れる。無い位置は例外', () => {
@@ -108,9 +112,9 @@ describe('過去の位置での操作（STP-03）', () => {
     expect(actives(changeActive(past, 3))).toEqual([1, 2, 3]);
     expect(actives(changeActive(past, 6))).toEqual([1, 2, 6]);
     expect(spacings(changeSetting(past, setting({ spacing: 0.6 })))).toEqual([0.5, 0.5, 0.6]);
-    expect(done(startSwitch(past, angle(10))).states).toHaveLength(3);
     expect(reset(past).states).toHaveLength(3);
     const waves = seek(repeat(FRONT, 3, (each) => done(step(each, 'sixteenth'))), 1);
+    expect(done(startSwitch(waves, angle(10))).states).toHaveLength(3);
     expect(play(waves, 4, 1).states.map(({ tick }) => tick)).toEqual([0, 4, 8]);
   });
 
@@ -141,6 +145,17 @@ describe('ドラッグを 1 件にまとめる（STP-02）', () => {
     const returned = drag(start, [0.7, 0.6], 1);
     expect([spacings(returned), returned.position]).toEqual([[0.5, 0.6], 1]);
     expect(spacings(drag(returned, [0.8, 0.9], 1))).toEqual([0.5, 0.6, 0.9]);
+  });
+
+  it('過去の位置や、上限の所で始めても、元の値に戻れば、始める前の記録にすべて戻る', () => {
+    const steps = (count: number): Session => repeat(FRONT, count, (each) => done(step(each, 'sixteenth')));
+    for (const start of [seek(steps(5), 2), steps(499)]) {
+      const moved = drag(start, [0.6, 0.7], 1);
+      expect(moved.states).not.toEqual(start.states);
+      const returned = drag(moved, [0.5], 1);
+      expect([returned.states, returned.position]).toEqual([start.states, start.position]);
+      expect(drag(returned, [0.7], 1)).toEqual(moved);
+    }
   });
 
   it('過去の位置から始めたら、後の記録を捨てて、1 件にまとめる', () => {
@@ -220,13 +235,28 @@ describe('再生を 1 件にまとめる（STP-02）', () => {
     expect(session.states).toEqual([STANDARD, state({ tick: 10 }), state({ tick: 13, setting: setting({ steer: angle(20) }) }), state({ tick: 18, setting: setting({ steer: angle(20) }) })]);
   });
 
+  it('どう分けて進めても、記録も位置も同じ（ENG-02）', () => {
+    const waves = repeat(FRONT, 4, (each) => done(step(each, 'sixteenth')));
+    const periods = repeat(SWITCHING, 4, (each) => done(step(each, 'period')));
+    const full = repeat(FRONT, 499, (each) => done(step(each, 'sixteenth')));
+    for (const start of [FRONT, seek(waves, 1), seek(waves, 0), full, SWITCHING, seek(periods, 3), play(SWITCHING, 1590, 1)]) {
+      for (const total of [1, 63, 64, 65, 128, 200]) {
+        const { states, position } = play(start, total, 9);
+        for (const parts of [[1, total - 1], [total - 1, 1], Array.from({ length: total }, () => 1)]) {
+          const session = parts.reduce((each, ticks) => play(each, ticks, 9), start);
+          expect([session.position, JSON.stringify(session.states)]).toEqual([position, JSON.stringify(states)]);
+        }
+      }
+    }
+  });
+
   it('長い時間が一度に来ても、そのまま進める', () => {
     expect(currentOf(play(FRONT, 64e6 + 1, 1)).tick).toBe(1);
     expect(currentOf(play(SWITCHING, 64e6 + 1, 1))).toEqual(state({ setting: setting({ steer: angle(30) }), tick: 1 }));
   });
 
   it('負の数と、整数でない目盛りは例外', () => {
-    for (const session of [FRONT, SWITCHING]) for (const ticks of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => play(session, ticks, 1)).toThrow(RangeError);
+    for (const session of [FRONT, SWITCHING]) for (const ticks of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1]) expect(() => play(session, ticks, 1)).toThrow(RangeError);
   });
 });
 
@@ -236,6 +266,12 @@ describe('切り替えを始める（PHY-08）', () => {
     expect([angle(0), phase(0)].map((steer) => startSwitch(FRONT, steer))).toEqual([0, 1].map(() => ({ ok: false, reason: 'same-phase' })));
     const half = openSession(state({ setting: setting({ steer: phase(180) }) }));
     expect(startSwitch(half, phase(-180))).toEqual({ ok: false, reason: 'same-phase' });
+  });
+
+  it('素子を全部出していなければ、始められない。始めた瞬間は、図のどの点も変わらない', () => {
+    for (const active of [1, 7]) expect(startSwitch(openSession(state({ active })), angle(30))).toEqual({ ok: false, reason: 'not-all-active' });
+    for (const [x, y] of [[0, 5], [-7, 12], [13, 20]] as const) expect(fieldAt(currentOf(SWITCHING), x, y)).toEqual(fieldAt(STANDARD, x, y));
+    expect(emissionsOf(currentOf(SWITCHING)).before).toEqual(emissionsOf(STANDARD).now);
   });
 
   it('使えない値は、呼ぶ側の誤りなので例外（DEF-01）', () => {
@@ -256,7 +292,7 @@ describe('Reset（STP-04）', () => {
   });
 });
 
-describe('記録の上限（設計書 3.8）', () => {
+describe('記録の上限（STP-03、設計書 3.8）', () => {
   it('500 件を越えたら、古いものから捨てる。それでも Reset で初めに戻れる', () => {
     const start = state({ active: 1 });
     const session = repeat(changeActive(openSession(start), 2), 498, (each) => done(step(each, 'sixteenth')));
@@ -280,6 +316,20 @@ describe('記録の上限（設計書 3.8）', () => {
     for (; currentOf(session).switching !== null; count += 1) session = done(step(session, 'sixteenth'));
     expect(count).toBe(473);
     expect(currentOf(repeat(session, 474, back))).toEqual(currentOf(before));
+  });
+});
+
+describe('渡した値と、記録の独立（ENG-05、DEF-01）', () => {
+  it('渡した値を、外側だけ凍結していても、後で書き換えて、記録を変えることはできない', () => {
+    for (const input of [structuredClone(STANDARD), Object.freeze(structuredClone(STANDARD))]) {
+      const session = openSession(input);
+      (input.setting as { spacing: number }).spacing = 0; // 渡した値は凍結されないので、書き換えられる
+      expect([currentOf(session), session.start]).toEqual([STANDARD, STANDARD]);
+    }
+  });
+
+  it('検査を通らない状態では、開けない', () => {
+    expect(() => openSession(state({ active: 9 }))).toThrow('active conflict');
   });
 });
 
@@ -317,7 +367,8 @@ describe('どんな順の操作でも（ENG-05、STP-02・03）', () => {
           next.states.every((each, index) => index === 0 || JSON.stringify(each) !== JSON.stringify(next.states[index - 1])) ? '' : '同じ状態が並ぶ',
           next.states.every((each) => parseState(each).ok) ? '' : '検査を通らない状態',
           [next, next.states, next.gesture ?? next, currentOf(next), currentOf(next).setting].every(Object.isFrozen) ? '' : '凍結していない',
-          MOVES.has(number) || next === session || next.position === next.states.length - 1 || number < 3 ? '' : '後の記録が残っている',
+          // ドラッグや再生で元に戻ったときは、始める前の記録がそのまま残る
+          MOVES.has(number) || next === session || next.position === next.states.length - 1 || number < 3 || next.states === next.gesture?.from.states ? '' : '後の記録が残っている',
           next.start === session.start ? '' : '初めの状態が変わった',
         ].filter((problem) => problem !== '');
         if (problems.length > 0) throw new Error(`操作 ${number}: ${problems.join('、')} ${JSON.stringify(next)}`);
@@ -325,7 +376,7 @@ describe('どんな順の操作でも（ENG-05、STP-02・03）', () => {
       });
       if (JSON.stringify(session) !== before) throw new Error('操作の前の Session が変わった');
     };
-    visit(openSession(state({ active: 6 })), 4);
-    expect(count).toBeGreaterThan(10_000);
+    for (const active of [6, 8]) visit(openSession(state({ active })), 4);
+    expect(count).toBeGreaterThan(20_000);
   });
 });

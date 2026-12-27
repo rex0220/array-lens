@@ -1,17 +1,20 @@
 // 記録と、その上の移動（設計書 3.8）。操作のたびに新しい値を返し、元の `Session` は書き換えない。
 import { frozen } from './frozen';
 import { isSamePhase, type Setting, type State, type Steer } from './setting';
-import { advance, isSameState, switchTo, withActive, withSetting } from './state';
+import { advance, checked, isSameState, switchTo, withActive, withSetting } from './state';
 import { TICKS_PER_PERIOD } from './units';
 
-export interface Session {
-  /** 実験の初めの状態。`reset` で戻る所 */
-  readonly start: State;
-  /** 古い順の記録。`states[position]` が、いまの状態 */
+/** 古い順の記録と、いまの位置。`states[position]` が、いまの状態 */
+interface Trail {
   readonly states: readonly State[];
   readonly position: number;
-  /** 続いているドラッグか再生。画面が付けた番号と、始めた位置 */
-  readonly gesture: { readonly id: number; readonly from: number } | null;
+}
+
+export interface Session extends Trail {
+  /** 実験の初めの状態。`reset` で戻る所 */
+  readonly start: State;
+  /** 続いているドラッグか再生。画面が付けた番号と、始めたときの記録 */
+  readonly gesture: { readonly id: number; readonly from: Trail } | null;
 }
 
 /** `Step` の区間（STP-01） */
@@ -27,23 +30,27 @@ const refused = <Reason extends string>(reason: Reason): Move<Reason> => frozen(
 const moved = (session: Session): Move<never> => frozen({ ok: true, session });
 const movedTo = (session: Session, position: number): Session => frozen({ ...session, position, gesture: null });
 
-export const openSession = (state: State): Session => frozen({ start: state, states: [state], position: 0, gesture: null });
+/** 渡した値は、検査して写す。後で書き換えても、記録は変わらない（ENG-05） */
+export function openSession(state: State): Session {
+  const start = checked(state);
+  return frozen({ start, states: [start], position: 0, gesture: null });
+}
 
 /** いまの状態 */
-export const currentOf = ({ states, position }: Session): State => states[position] as State;
+export const currentOf = ({ states, position }: Trail): State => states[position] as State;
 
-/** ドラッグや再生を始めた位置。同じ番号の操作が続いているのでなければ、いまの位置 */
-const baseOf = ({ gesture, position }: Session, id: number | null): number => (gesture !== null && gesture.id === id ? gesture.from : position);
+/** ドラッグや再生を始めたときの記録。同じ番号の操作が続いているのでなければ、いまの記録 */
+const baseOf = ({ gesture, states, position }: Session, id: number | null): Trail => (gesture !== null && gesture.id === id ? gesture.from : { states, position });
 
 /** 記録を足す。いまより後の記録は捨てる（STP-03）。同じ番号の操作が続いていれば、いまの記録を置き換える（STP-02） */
 function recorded(session: Session, next: State, id: number | null): Session {
   if (isSameState(currentOf(session), next)) return session;
-  const kept = session.states.slice(0, baseOf(session, id) + 1);
-  // ドラッグで元の値に戻ったら、記録を残さない。同じ状態が並ぶと、`Step Back` で何も変わらない
-  const isBack = isSameState(kept.at(-1) as State, next);
-  const states = isBack ? kept : [...kept, next].slice(-LIMIT);
-  const position = states.length - 1;
-  return frozen({ start: session.start, states, position, gesture: id === null ? null : { id, from: isBack ? position : position - 1 } });
+  const from = baseOf(session, id);
+  const gesture = id === null ? null : { id, from };
+  // ドラッグや再生で元の状態に戻ったら、始める前の記録に、すべて戻す。同じ状態が並ぶと、`Step Back` で何も変わらない
+  if (isSameState(currentOf(from), next)) return frozen({ start: session.start, ...from, gesture });
+  const states = [...from.states.slice(0, from.position + 1), next].slice(-LIMIT);
+  return frozen({ start: session.start, states, position: states.length - 1, gesture });
 }
 
 /** 1 区間進む（STP-01）。過去の位置で前と同じ `Step` をしたら、後の記録を残す（STP-03） */
@@ -62,9 +69,10 @@ export function step(session: Session, unit: StepUnit): Move<'all-active' | 'not
  */
 export function play(session: Session, ticks: number, gesture: number): Session {
   const state = currentOf(session);
+  const next = advance(state, ticks); // 使えない目盛りは、分ける前に、ここで例外になる
   const { switching } = state;
   const toCut = TICKS_PER_PERIOD - ((switching?.elapsed ?? 0) % TICKS_PER_PERIOD);
-  if (switching === null || ticks < toCut) return recorded(session, advance(state, ticks), gesture);
+  if (switching === null || ticks < toCut) return recorded(session, next, gesture);
   const cut = recorded(session, advance(state, toCut), gesture);
   // 切り替えが終わっていれば、そこからは止めるまでを、同じ 1 件にする
   return play(currentOf(cut).switching === null ? cut : movedTo(cut, cut.position), ticks - toCut, gesture);
@@ -81,18 +89,19 @@ export function seek(session: Session, position: number): Session {
 
 /** 設定を変える。ドラッグの間は、出している素子の数を、始めた所から決め、途中で通った値によらないようにする */
 export function changeSetting(session: Session, setting: Setting, gesture: number | null = null): Session {
-  const base = session.states[baseOf(session, gesture)] as State;
+  const base = currentOf(baseOf(session, gesture));
   return recorded(session, withSetting({ ...currentOf(session), setting: base.setting, active: base.active }, setting), gesture);
 }
 
 /** 出している素子の数を変える（DEF-04） */
 export const changeActive = (session: Session, active: number, gesture: number | null = null): Session => recorded(session, withActive(currentOf(session), active), gesture);
 
-/** 向きの切り替えを始める（PHY-08）。続けては始められない */
-export function startSwitch(session: Session, steer: Steer): Move<'switching' | 'same-phase'> {
+/** 向きの切り替えを始める（PHY-08）。続けては始められず、素子を全部出していなければ始められない */
+export function startSwitch(session: Session, steer: Steer): Move<'switching' | 'not-all-active' | 'same-phase'> {
   const state = currentOf(session);
   const { setting } = withSetting(state, { ...state.setting, steer }); // 使えない向きは、ここで例外になる
   if (state.switching !== null) return refused('switching');
+  if (state.active < setting.elements) return refused('not-all-active');
   if (isSamePhase(setting.spacing, state.setting.steer, steer)) return refused('same-phase');
   return moved(recorded(session, switchTo(state, steer), null));
 }

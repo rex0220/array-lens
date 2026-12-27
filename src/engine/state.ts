@@ -3,8 +3,8 @@ import { frozen } from './frozen';
 import { endOfSwitch, parseState, type Setting, type State, type Steer } from './setting';
 import { TICKS_PER_PERIOD } from './units';
 
-/** 範囲の外や、刻みに合わない値を渡すのは、呼ぶ側の誤りなので例外にする（DEF-01） */
-function checked(state: State): State {
+/** 検査した写しを返す。範囲の外や、刻みに合わない値を渡すのは、呼ぶ側の誤りなので例外にする（DEF-01） */
+export function checked(state: State): State {
   const result = parseState(state);
   if (!result.ok) throw new RangeError(`使えない値: ${result.diagnostics.map(({ where, kind }) => `${where} ${kind}`).join('、')}`);
   return result.state;
@@ -18,7 +18,7 @@ export function advance(state: State, ticks: number): State {
   const elapsed = (switching?.elapsed ?? 0) + ticks;
   return frozen({
     ...state,
-    tick: (state.tick + ticks) % TICKS_PER_PERIOD,
+    tick: (state.tick + (ticks % TICKS_PER_PERIOD)) % TICKS_PER_PERIOD, // 先に余りにして、大きな数の丸めを避ける
     switching: switching === null || elapsed >= endOfSwitch(setting) ? null : { from: switching.from, elapsed },
   });
 }
@@ -44,8 +44,8 @@ export function withSetting(state: State, setting: Setting): State {
 /** 出している素子の数を変える（DEF-04）。切り替えの途中なら、終える */
 export const withActive = (state: State, active: number): State => (active === state.active ? state : checked({ ...state, active, switching: null }));
 
-/** いまの向きから steer へ、切り替えを始める。素子は全部出す（PHY-08）。位相差が同じ向きへは、始められない */
+/** いまの向きから steer へ、切り替えを始める。素子を全部出しているときだけ、位相差の違う向きへ始められる（PHY-08） */
 export function switchTo(state: State, steer: Steer): State {
   const { setting } = state;
-  return checked({ ...state, setting: { ...setting, steer }, active: setting.elements, switching: { from: setting.steer, elapsed: 0 } });
+  return checked({ ...state, setting: { ...setting, steer }, switching: { from: setting.steer, elapsed: 0 } });
 }
