@@ -1,0 +1,127 @@
+// 波の図の全部の点を、速く計算する（設計書 3.7、ENG-03）。1 点ずつの `fieldAt` との差は、波がすべてそろった振れ幅の 10⁻⁴ 倍まで。
+import { phaseOf, RANGES, type State } from './setting';
+import { TICKS_PER_PERIOD, VIEW } from './units';
+import { amplitudeAt, distanceTo, positionOf } from './wave';
+
+/**
+ * 図の範囲の、格子の点の波。書き換わる作業場で、`State` には入れない（設計書 AD-12）。
+ * cos と sin は、奥の行から、左から右への順。次の `update` まで有効。時刻の値は `waveWeights` を掛けて足す。
+ */
+export interface FieldGrid {
+  readonly columns: number;
+  readonly rows: number;
+  readonly cos: Float32Array;
+  readonly sin: Float32Array;
+  /** state の波にする。変わった所だけを計算し直す */
+  update(state: State): void;
+}
+
+/** 距離の表。1 波長を分ける数 */
+const PER_WAVE = 256;
+
+/** いちばん遠い点まで。間を補うので、1 つ先まで持つ */
+const FARTHEST = distanceTo(VIEW.width / 2 + ((RANGES.elements.max - 1) * RANGES.spacing.max) / 2, VIEW.depth);
+
+/** 素子 1 つの波の、距離ごとの cos と sin を、交互に並べたもの */
+const TABLE = Float32Array.from({ length: 2 * (Math.ceil(FARTHEST * PER_WAVE) + 2) }, (_, index) => {
+  const distance = Math.floor(index / 2) / PER_WAVE;
+  const angle = 2 * Math.PI * distance;
+  return amplitudeAt(distance) * (index % 2 === 0 ? Math.cos(angle) : Math.sin(angle));
+});
+
+/** 素子 1 つの、位相をずらす前の波 */
+interface ElementWave {
+  readonly cos: Float32Array;
+  readonly sin: Float32Array;
+  /** 波が届くまでの目盛り。切り捨てた整数でも、`hasArrived` と答えが同じになる（設計書 AD-07） */
+  readonly delay: Uint16Array;
+}
+
+/** 位相を phase 度だけ、番号ごとに積み重ねてずらす重み */
+function turnOf(n: number, phase: number): readonly [cos: number, sin: number] {
+  const angle = (n * phase * Math.PI) / 180;
+  return [Math.cos(angle), Math.sin(angle)];
+}
+
+export function createFieldGrid(columns: number, rows: number): FieldGrid {
+  if (![columns, rows].every((count) => Number.isSafeInteger(count) && count > 0)) throw new RangeError(`格子の数は 1 以上の整数: ${columns} × ${rows}`);
+  const size = columns * rows;
+  const cos = new Float32Array(size);
+  const sin = new Float32Array(size);
+  const waves: ElementWave[] = [];
+  let waveKey = '';
+  let sumKey = '';
+
+  function fillWave(wave: ElementWave, position: number): void {
+    let index = 0;
+    for (let row = 0; row < rows; row += 1) {
+      const y = ((rows - row - 0.5) * VIEW.depth) / rows;
+      for (let column = 0; column < columns; column += 1) {
+        const distance = distanceTo(((column + 0.5) * VIEW.width) / columns - VIEW.width / 2 - position, y);
+        const place = distance * PER_WAVE;
+        const step = Math.floor(place);
+        const rest = place - step;
+        const cosHere = TABLE[2 * step] as number;
+        const sinHere = TABLE[2 * step + 1] as number;
+        wave.cos[index] = cosHere + rest * ((TABLE[2 * step + 2] as number) - cosHere);
+        wave.sin[index] = sinHere + rest * ((TABLE[2 * step + 3] as number) - sinHere);
+        wave.delay[index] = distance * TICKS_PER_PERIOD; // 整数の配列なので、切り捨てになる
+        index += 1;
+      }
+    }
+  }
+
+  /** 落ち着いた波を足す */
+  function addSteady(wave: ElementWave, n: number, phase: number): void {
+    const [turnCos, turnSin] = turnOf(n, phase);
+    for (let index = 0; index < size; index += 1) {
+      const a = wave.cos[index] as number;
+      const b = wave.sin[index] as number;
+      cos[index] = (cos[index] as number) + a * turnCos - b * turnSin;
+      sin[index] = (sin[index] as number) + b * turnCos + a * turnSin;
+    }
+  }
+
+  /** 切り替えの途中の波を足す。届いた所だけが、新しい位相差になる（PHY-08） */
+  function addSwitching(wave: ElementWave, n: number, before: number, now: number, elapsed: number): void {
+    const [oldCos, oldSin] = turnOf(n, before);
+    const [newCos, newSin] = turnOf(n, now);
+    for (let index = 0; index < size; index += 1) {
+      const isNew = (wave.delay[index] as number) < elapsed;
+      const a = wave.cos[index] as number;
+      const b = wave.sin[index] as number;
+      const turnCos = isNew ? newCos : oldCos;
+      const turnSin = isNew ? newSin : oldSin;
+      cos[index] = (cos[index] as number) + a * turnCos - b * turnSin;
+      sin[index] = (sin[index] as number) + b * turnCos + a * turnSin;
+    }
+  }
+
+  return {
+    columns,
+    rows,
+    cos,
+    sin,
+    update({ setting, active, switching }) {
+      const { elements, spacing, steer } = setting;
+      const nextWaveKey = `${elements} ${spacing}`;
+      if (nextWaveKey !== waveKey) {
+        while (waves.length < elements) waves.push({ cos: new Float32Array(size), sin: new Float32Array(size), delay: new Uint16Array(size) });
+        waves.slice(0, elements).forEach((wave, n) => fillWave(wave, positionOf(n, setting)));
+        waveKey = nextWaveKey;
+      }
+
+      const now = phaseOf(spacing, steer);
+      const before = switching === null ? null : phaseOf(spacing, switching.from);
+      const nextSumKey = [waveKey, active, now, before, switching?.elapsed].join(' ');
+      if (nextSumKey === sumKey) return; // 時刻だけが変わった
+      cos.fill(0);
+      sin.fill(0);
+      waves.slice(0, active).forEach((wave, n) => {
+        if (switching === null || before === null) addSteady(wave, n, now);
+        else addSwitching(wave, n, before, now, switching.elapsed);
+      });
+      sumKey = nextSumKey;
+    },
+  };
+}

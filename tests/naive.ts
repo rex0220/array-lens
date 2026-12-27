@@ -107,3 +107,17 @@ export function naiveReading(array: NaiveArray): NaiveReading {
     },
   };
 }
+
+/** 波の図の 1 点（企画書 3 章の式そのまま）。時刻と経過は周期の数。前の向きは、新しい波が届いていない素子にだけ使う */
+export function naiveField(array: NaiveArray, x: number, y: number, periods: number, before?: { readonly steer: NaiveSteer; readonly elapsed: number }): { readonly value: number; readonly aligned: number } {
+  const radiansOf = (steer: NaiveSteer): number => (steer.by === 'angle' ? 2 * Math.PI * array.spacing * Math.sin((steer.angle * Math.PI) / 180) : (steer.phase * Math.PI) / 180);
+  let [value, aligned] = [0, 0];
+  for (let n = 0; n < array.active; n += 1) {
+    const distance = Math.hypot(x - (n - (array.elements - 1) / 2) * array.spacing, y);
+    const steer = before !== undefined && distance >= before.elapsed ? before.steer : array.steer;
+    const size = 1 / Math.sqrt(distance + 0.05);
+    value += size * Math.cos(2 * Math.PI * distance - 2 * Math.PI * periods + n * radiansOf(steer));
+    aligned += size;
+  }
+  return { value, aligned };
+}

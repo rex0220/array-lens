@@ -2,6 +2,7 @@
 import { degreesOfSine, sinDegrees } from './angle';
 import { frozen } from './frozen';
 import { phaseOf, RANGES, type Setting, type State } from './setting';
+import { gathersInView } from './wave';
 
 /** ある設定で、番号 0 から active 個の素子が出している波。時刻によらない */
 export interface Emission {
@@ -55,6 +56,8 @@ export interface Reading {
   readonly grating: Grating;
   /** 「端に出かかっている」ときの、出かかっている側の端（±90°）と、素子の全部を出したときの強さ。ほかの区分では `null` */
   readonly spill: Peak | null;
+  /** 波の図の範囲の中で、ビームにまとまるか（PHY-05）。メインローブが無ければ `null` */
+  readonly gathers: boolean | null;
 }
 
 /** sin と強さの比べで、丸めの誤差を同じとみなす幅（設計書 AD-05） */
@@ -207,5 +210,7 @@ export function readingOf(emission: Emission): Reading {
     side: shape === null ? null : sideOf(emission, shape, center),
     grating: aligned.length > 1 ? 'appears' : spill === null ? 'none' : 'spilling',
     spill,
+    // メインローブが 2 つになるのは、左右対称のときだけで、答えは同じになる
+    gathers: only === undefined ? null : gathersInView(setting, active, angleOf(only)),
   });
 }

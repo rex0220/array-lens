@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+import { STANDARD, type State, type Steer } from '../src/engine';
+import { advance, isSameState, switchTo, withActive, withSetting } from '../src/engine/state';
+
+const angle = (value: number): Steer => ({ by: 'angle', angle: value });
+const phase = (value: number): Steer => ({ by: 'phase', phase: value });
+const SWITCHING = switchTo(STANDARD, angle(30));
+
+describe('時刻を進める（ENG-02、STP-01）', () => {
+  it('時刻は 0〜63 で一巡する', () => {
+    const at = (ticks: number): number => advance({ ...STANDARD, tick: 60 }, ticks).tick;
+    expect([1, 3, 4, 64, 68, 1000].map(at)).toEqual([61, 63, 0, 60, 0, 36]);
+  });
+
+  it('分けて進めても、まとめて進めても同じ', () => {
+    let state = SWITCHING;
+    for (let count = 0; count < 100; count += 1) state = advance(state, 4);
+    expect(state).toEqual(advance(SWITCHING, 400));
+    expect(state).toEqual({ ...SWITCHING, tick: 16, switching: { from: angle(0), elapsed: 400 } });
+  });
+
+  it('0 目盛りなら、そのまま。負の数と、整数でない数は例外', () => {
+    expect(advance(STANDARD, 0)).toBe(STANDARD);
+    for (const ticks of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => advance(STANDARD, ticks)).toThrow(RangeError);
+  });
+});
+
+describe('切り替えの始まりと終わり（PHY-08）', () => {
+  it('始めると、いまの向きを前に移し、素子を全部出し、経過は 0。時刻は変わらない', () => {
+    const state = switchTo({ ...STANDARD, active: 3, tick: 9 }, phase(-90));
+    expect(state).toEqual({ setting: { elements: 8, spacing: 0.5, steer: phase(-90) }, active: 8, tick: 9, switching: { from: angle(0), elapsed: 0 } });
+  });
+
+  it('新しい波が図の全部に届いたら終わり、後の設定の、落ち着いた状態になる', () => {
+    expect(advance(SWITCHING, 1609).switching).toEqual({ from: angle(0), elapsed: 1609 });
+    const settled = { setting: { elements: 8, spacing: 0.5, steer: angle(30) }, active: 8, tick: 1610 % 64, switching: null };
+    expect(advance(SWITCHING, 1610)).toEqual(settled);
+    expect(advance(advance(SWITCHING, 1609), 1)).toEqual(settled);
+    expect(advance(SWITCHING, 1610 + 64)).toEqual(settled);
+  });
+
+  it('同じ位相差の向きへは、始められない', () => {
+    for (const steer of [angle(0), phase(0)]) expect(() => switchTo(STANDARD, steer)).toThrow('switching.from conflict');
+  });
+});
+
+describe('設定と素子の数を変える（DEF-04、PHY-07・08）', () => {
+  const setting = (changes: Partial<State['setting']>): State['setting'] => ({ ...STANDARD.setting, ...changes });
+
+  it('変えると、切り替えは終わり、時刻は変わらない', () => {
+    const middle = advance(SWITCHING, 100);
+    expect(withSetting(middle, setting({ spacing: 0.6 }))).toEqual({ setting: setting({ spacing: 0.6 }), active: 8, tick: 36, switching: null });
+    expect(withActive(middle, 5)).toEqual({ ...middle, active: 5, switching: null });
+  });
+
+  it('いまと同じ値なら、切り替えの途中でも、そのまま', () => {
+    const middle = advance(SWITCHING, 100);
+    expect(withSetting(middle, { ...middle.setting, steer: angle(30) })).toBe(middle);
+    expect(withActive(middle, 8)).toBe(middle);
+  });
+
+  it('全部出していたら、素子の数に合わせる。一部だけなら、その数のまま（新しい数は越えない）', () => {
+    const activeAfter = (active: number, elements: number): number => withSetting({ ...STANDARD, active }, setting({ elements })).active;
+    expect([activeAfter(8, 12), activeAfter(8, 4), activeAfter(3, 12), activeAfter(3, 5), activeAfter(6, 4)]).toEqual([12, 4, 3, 3, 4]);
+  });
+
+  it('範囲の外や、刻みに合わない値は、呼ぶ側の誤りなので例外（DEF-01）', () => {
+    expect(() => withSetting(STANDARD, setting({ spacing: 0.1 + 0.2 }))).toThrow('setting.spacing step');
+    expect(() => withSetting(STANDARD, setting({ elements: 13 }))).toThrow('setting.elements range');
+    expect(() => withActive(STANDARD, 9)).toThrow('active conflict');
+    expect(() => withActive(STANDARD, 0)).toThrow('active range');
+    expect(() => switchTo(STANDARD, angle(61))).toThrow('setting.steer.angle range');
+  });
+});
+
+describe('状態の比べと、変わらないこと（ENG-05、STP-02）', () => {
+  it('1 か所でも違えば、違う状態', () => {
+    const middle = advance(SWITCHING, 100);
+    const others: State[] = [
+      { ...middle, tick: 0 },
+      { ...middle, active: 7 },
+      { ...middle, switching: null },
+      { ...middle, switching: { from: angle(0), elapsed: 99 } },
+      { ...middle, switching: { from: angle(1), elapsed: 100 } },
+      { ...middle, switching: { from: phase(0), elapsed: 100 } },
+      { ...middle, setting: { ...middle.setting, elements: 9 } },
+      { ...middle, setting: { ...middle.setting, spacing: 0.51 } },
+      { ...middle, setting: { ...middle.setting, steer: angle(31) } },
+      { ...middle, setting: { ...middle.setting, steer: phase(90) } }, // 位相差は同じでも、操作したものが違う
+    ];
+    expect(others.map((other) => [isSameState(middle, other), isSameState(other, middle)])).toEqual(others.map(() => [false, false]));
+    expect(isSameState(middle, structuredClone(middle))).toBe(true);
+    expect(isSameState(STANDARD, structuredClone(STANDARD))).toBe(true);
+    const byPhase = withSetting(STANDARD, setting90());
+    expect([isSameState(byPhase, structuredClone(byPhase)), isSameState(byPhase, { ...byPhase, setting: { ...byPhase.setting, steer: phase(91) } })]).toEqual([true, false]);
+  });
+
+  it('どの動きも、元の状態を変えず、中まで凍結した値を返す', () => {
+    const before = structuredClone(SWITCHING);
+    const results = [advance(SWITCHING, 4), withSetting(SWITCHING, STANDARD.setting), withActive(SWITCHING, 2), switchTo(STANDARD, angle(5))];
+    expect(SWITCHING).toEqual(before);
+    for (const state of results) expect([state, state.setting, state.setting.steer].every(Object.isFrozen)).toBe(true);
+    expect([results[0]?.switching, results[3]?.switching?.from].every((part) => part !== null && Object.isFrozen(part))).toBe(true);
+  });
+});
+
+const setting90 = (): State['setting'] => ({ elements: 8, spacing: 0.5, steer: phase(90) });
