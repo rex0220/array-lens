@@ -1,27 +1,81 @@
-// 1 コマの計算の時間（PRF-01）。Node とブラウザーの両方で動く。素子は 12
-export const N = 12, VIEW = { width: 27, depth: 20 }, EPS = 0.05, TICKS = 64, RES = 256, TAU = 2 * Math.PI;
-const table = (() => { const n = 32 * RES + 2, t = new Float32Array(n * 2); for (let i = 0; i < n; i++) { const r = i / RES, a = 1 / Math.sqrt(r + EPS); t[2 * i] = a * Math.cos(TAU * r); t[2 * i + 1] = a * Math.sin(TAU * r); } return t; })();
-export function maker(W, H) {
-  const P = W * H, co = [], si = [], di = [], C = new Float32Array(P), S = new Float32Array(P), out = new Uint32Array(P);
-  for (let n = 0; n < N; n++) { co.push(new Float32Array(P)); si.push(new Float32Array(P)); di.push(new Uint16Array(P)); }
-  const one = (n, d, c, s, q) => { const xn = (n - (N - 1) / 2) * d; let i = 0; for (let j = 0; j < H; j++) { const y = (H - j - .5) * VIEW.depth / H, yy = y * y; for (let k = 0; k < W; k++, i++) { const x = (k + .5) * VIEW.width / W - VIEW.width / 2 - xn, r = Math.sqrt(x * x + yy), p = r * RES, m = p | 0, u = p - m, a = table[2 * m], b = table[2 * m + 1]; c[i] = a + u * (table[2 * m + 2] - a); s[i] = b + u * (table[2 * m + 3] - b); q[i] = r * TICKS; } } };
-  const build = (d) => { for (let n = 0; n < N; n++) one(n, d, co[n], si[n], di[n]); };
-  const sum = (phase) => { C.fill(0); S.fill(0); for (let n = 0; n < N; n++) { const cp = Math.cos(n * phase), sp = Math.sin(n * phase), c = co[n], s = si[n]; for (let i = 0; i < P; i++) { const a = c[i], b = s[i]; C[i] += a * cp - b * sp; S[i] += b * cp + a * sp; } } };
-  const swap = (from, to, elapsed) => { C.fill(0); S.fill(0); for (let n = 0; n < N; n++) { const c0 = Math.cos(n * from), s0 = Math.sin(n * from), c1 = Math.cos(n * to), s1 = Math.sin(n * to), c = co[n], s = si[n], q = di[n]; for (let i = 0; i < P; i++) { const a = c[i], b = s[i], now = q[i] < elapsed, cp = now ? c1 : c0, sp = now ? s1 : s0; C[i] += a * cp - b * sp; S[i] += b * cp + a * sp; } } };
-  const lut = new Uint32Array(1024).map((_, i) => (0xff000000 | (i * 4099)) >>> 0);
-  const wave = (t) => { const c = Math.cos(t) * 170, s = Math.sin(t) * 170; for (let i = 0; i < P; i++) { const v = C[i] * c + S[i] * s + 512; out[i] = lut[v < 0 ? 0 : v > 1023 ? 1023 : v | 0]; } };
-  const mean = () => { for (let i = 0; i < P; i++) { const v = (C[i] * C[i] + S[i] * S[i]) * 200; out[i] = lut[v > 1023 ? 1023 : v | 0]; } };
-  return { W, H, out, build, sum, swap, wave, mean };
+// 1 コマの時間（PRF-01）。製品の計算を使い、Node.js とブラウザーの両方で動く。素子は 12。
+// 色と、弱まった分の戻し方は仮のもの。手間が本物に近くなるように入れてある
+export const SIZES = [[405, 300], [540, 400], [675, 500], [810, 600]];
+const ELEMENTS = 12;
+
+/** 青 → 白 → 橙の 1,024 段 */
+const COLORS = Uint32Array.from({ length: 1024 }, (_, index) => {
+  const at = index / 511.5 - 1;
+  const fade = 1 - Math.abs(at);
+  const [r, g, b] = at < 0 ? [40, 110, 200] : [225, 120, 30];
+  const mix = (part) => Math.round(part + (250 - part) * fade);
+  return ((255 << 24) | (mix(b) << 16) | (mix(g) << 8) | mix(r)) >>> 0;
+});
+
+/** 1 つの大きさの作業場。`paint` は、いまの状態の絵を `pixels` に書く */
+export function workshop(engine, columns, rows) {
+  const { createFieldGrid, currentOf, VIEW, waveWeights } = engine;
+  const grid = createFieldGrid(columns, rows);
+  const pixels = new Uint32Array(columns * rows);
+  const gain = new Float32Array(columns * rows); // 距離で弱まる分を戻し、素子の数で割る
+  for (let index = 0; index < gain.length; index += 1) {
+    const x = (((index % columns) + 0.5) / columns - 0.5) * VIEW.width;
+    const y = (1 - (Math.floor(index / columns) + 0.5) / rows) * VIEW.depth;
+    gain[index] = (Math.sqrt(Math.hypot(x, y)) * 511) / ELEMENTS;
+  }
+  const paint = (session) => {
+    const state = currentOf(session);
+    grid.update(state);
+    const weights = waveWeights(state.tick);
+    const { cos, sin } = grid;
+    for (let index = 0; index < pixels.length; index += 1) {
+      const place = (cos[index] * weights.cos + sin[index] * weights.sin) * gain[index] + 512;
+      pixels[index] = COLORS[place < 0 ? 0 : place > 1023 ? 1023 : place | 0];
+    }
+  };
+  return { columns, rows, pixels, paint };
 }
-export const JOBS = {
-  '時間だけ': (m, i) => m.wave(i * .1),
-  '位相差のドラッグ': (m, i) => { m.sum(i * .05); m.wave(i * .1); },
-  '切り替えの途中': (m, i) => { m.swap(0, 1.57, (i * 29) % 1600); m.wave(i * .1); },
-  '間隔のドラッグ': (m, i) => { m.build(.25 + (i % 125) / 100); m.sum(1); m.wave(i * .1); },
-};
-export const SIZES = [[405, 300], [540, 400], [810, 600]];
-export function measure(show = () => {}, count = 60) {
-  const rows = [];
-  for (const [W, H] of SIZES) { const m = maker(W, H); m.build(.5); for (const [name, job] of Object.entries(JOBS)) { for (let i = 0; i < 10; i++) job(m, i); const t = []; for (let i = 0; i < count; i++) { const a = performance.now(); job(m, i); show(m); t.push(performance.now() - a); } t.sort((a, b) => a - b); rows.push({ size: `${W}x${H}`, job: name, median: +t[count >> 1].toFixed(1), p95: +t[Math.floor(count * .95)].toFixed(1) }); } }
-  return rows;
+
+/** 測る動き。`start` が初めの記録で、`next` が 1 コマ分の操作。どれも、時刻は 1 コマに 1 目盛り進む */
+export function jobsOf(engine) {
+  const { changeSetting, currentOf, openSession, patternOf, play, readingOf, startSwitch } = engine;
+  const setting = { elements: ELEMENTS, spacing: 0.5, steer: { by: 'phase', phase: 0 } };
+  const opened = (changes) => openSession({ setting: { ...setting, ...changes }, active: ELEMENTS, tick: 0, switching: null });
+  const swing = (frame, low, count) => low + Math.abs(((frame + count) % (2 * count)) - count); // 行ったり来たり
+  /** 設定が変わったので、放射パターンと数値も求め直す */
+  const read = (session) => {
+    const { setting: now, active } = currentOf(session);
+    patternOf({ setting: now, active });
+    readingOf({ setting: now, active });
+    return session;
+  };
+  const drag = (changes) => (session, frame) => read(play(changeSetting(session, { ...setting, ...changes(frame) }, 1), 1, 1));
+  return [
+    { name: '時刻だけ', start: opened(), next: (session) => play(session, 1, 1) },
+    { name: '位相差のドラッグ', start: opened(), next: drag((frame) => ({ steer: { by: 'phase', phase: swing(frame, -180, 360) } })) },
+    { name: '切り替えの途中', start: play(startSwitch(opened(), { by: 'phase', phase: 90 }).session, 600, 1), next: (session) => play(session, 1, 1) },
+    { name: '間隔のドラッグ', start: opened({ spacing: 0.25 }), next: drag((frame) => ({ spacing: swing(frame, 25, 125) / 100 })) },
+  ];
+}
+
+const BLOCK = 6; // ブラウザーの時計は 1 ms 刻みのことがあるので、まとめて測って割る
+
+/** 計算して描く命令を出すまでの、1 コマの時間（ms）。`count` 組の中央値と最大 */
+export function timeOf(shop, job, show = () => {}, count = 10) {
+  let session = job.start;
+  let frame = 0;
+  const run = () => {
+    frame += 1;
+    session = job.next(session, frame);
+    shop.paint(session);
+    show(shop);
+  };
+  for (let index = 0; index < 10; index += 1) run(); // 準備
+  const times = Array.from({ length: count }, () => {
+    const begin = performance.now();
+    for (let index = 0; index < BLOCK; index += 1) run();
+    return (performance.now() - begin) / BLOCK;
+  }).sort((a, b) => a - b);
+  const rounded = (value) => Math.round(value * 10) / 10;
+  return { median: rounded((times[(count >> 1) - 1] + times[count >> 1]) / 2), worst: rounded(times[count - 1]) };
 }
