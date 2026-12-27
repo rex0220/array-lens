@@ -72,7 +72,8 @@ export function naiveReading(array: NaiveArray): NaiveReading {
   const isSpilling = (edge: number): boolean => {
     let previous = naiveStrength(whole, edge);
     if (previous < 1e-12 || isTop(edge)) return false; // ちょうど 0 なら、すそはここで終わっている。ちょうど頂上なら「出る」
-    for (let sine = edge * (1 + 1 / COUNT / 4); Math.abs(sine) < 1 + 1 / array.spacing; sine += edge / COUNT / 4) {
+    // 初めは細かく進む。端のすぐ外に、強さが 0 になる所があっても、飛び越えない
+    for (let [sine, step] = [edge * (1 + 1e-6), 1e-6]; Math.abs(sine) < 1 + 1 / array.spacing; step = Math.min(step * 1.5, 1 / COUNT / 4), sine += edge * step) {
       const next = naiveStrength(whole, sine);
       if (next < previous) return false;
       if (next > 1 - 1e-4) return true;

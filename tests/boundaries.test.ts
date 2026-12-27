@@ -14,9 +14,14 @@ const SAMPLES = fileURLToPath(new URL('../src/samples', import.meta.url));
 const FORBIDDEN =
   /\b(?:window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|WebSocket|Worker|requestAnimationFrame|setTimeout|setInterval|queueMicrotask|performance|Date|Intl|random|crypto|globalThis|self|process|require|console|Reflect|eval|Function|constructor)\b|\bMath\b(?!\s*\.\s*\w)|\bimport\s*[(.]/g;
 
-/** コメントを空白にする。文字列は残す。中の `//` をコメントとみなすと、その後ろの違反を見逃す。正規表現の終わりの `\//` も、コメントとみなさない。 */
+/**
+ * コメントを空白にする。文字列は残す。中の `//` をコメントとみなすと、その後ろの違反を見逃す。
+ * 正規表現の `\//` と、`[/*]` のような文字の組も残す。構文は調べないので、ほかの変わった書き方までは見分けない。
+ */
 const stripComments = (source: string): string =>
-  source.replace(/(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|(?<!\\)\/\*[\s\S]*?\*\/|(?<!\\)\/\/.*$/gm, (part, quote: string | undefined) => (quote === undefined ? ' ' : part));
+  source.replace(/(['"`])(?:\\[\s\S]|(?!\1)[^\\])*\1|(\[(?=[^\]\s]*\/[*/])[^\]\s'"`]*\])|(?<!\\)\/\*[\s\S]*?\*\/|(?<!\\)\/\/.*$/gm, (part, quote?: string, characters?: string) =>
+    quote === undefined && characters === undefined ? ' ' : part,
+  );
 
 /** ソース 1 つの違反。file は絶対パス。読み込んでよいのは、root の中のファイルだけ。 */
 function violations(file: string, source: string, root = ENGINE): string[] {
@@ -68,6 +73,8 @@ describe('エンジンの境界（ENG-01）', () => {
     expect(violations(file, `import x/**/from "react"`)).toEqual(['import react']);
     expect(violations(file, String.raw`const slash = /\//; export const x = Math.random();`)).toEqual(['random']);
     expect(violations(file, String.raw`const open = /\/*/; export const x = Date.now(); /* */`)).toEqual(['Date']);
+    for (const characters of ['[/*]', '[-+*//]']) expect(violations(file, `const op = /${characters}/; Date.now(); /* window */ // window`)).toEqual(['Date']);
+    expect(violations(file, `const a = [1, /* window */ 2]; // window`)).toEqual([]);
     expect(violations(file, `const y = Math.max(1, Math . min(2, 3));`)).toEqual([]);
     expect(violations(file, `/* window */ import { a } from './angle'; // window は使わない`)).toEqual([]);
   });

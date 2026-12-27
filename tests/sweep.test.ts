@@ -61,7 +61,7 @@ describe('放射パターンの読み出しが、別に書いた走査と合う�
   });
 
   it('区分の境目のすぐ近くでも合う', () => {
-    const near = [2, 3, 8, 12].flatMap((elements) =>
+    const near = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].flatMap((elements) =>
       Array.from({ length: 126 }, (_, index) => (25 + index) / 100).flatMap((spacing) => {
         const steers = [
           ...Array.from({ length: 121 }, (_, index) => ({ steer: { by: 'angle', angle: index - 60 } as const, sine: sineOf(index - 60) })),
@@ -73,8 +73,13 @@ describe('放射パターンの読み出しが、別に書いた走査と合う�
         return steers.filter(({ sine }) => isNear(sine)).map(({ steer }) => ({ elements, spacing, steer, active: elements }));
       }),
     );
-    expect(near.length).toBeGreaterThan(1000);
+    expect(near.length).toBe(4392);
     expect(near).toContainEqual({ elements: 2, spacing: 0.66, steer: { by: 'angle', angle: 31 }, active: 2 }); // 頂上は sin で 0.0001 だけ外
+    for (const angle of [-10, 10]) {
+      const array = { elements: 6, spacing: 0.71, steer: { by: 'angle', angle } as const, active: 6 }; // すその終わりは、sin で 0.00006 だけ外
+      expect(near).toContainEqual(array);
+      expect(naiveReading(array).grating).toBe('none');
+    }
     expect(problemsOf(near)).toEqual([]);
   });
 
