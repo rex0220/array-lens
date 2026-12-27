@@ -1,0 +1,331 @@
+import { describe, expect, it } from 'vitest';
+import {
+  changeActive,
+  changeSetting,
+  currentOf,
+  type Move,
+  openSession,
+  parseState,
+  play,
+  reset,
+  seek,
+  type Session,
+  type Setting,
+  STANDARD,
+  startSwitch,
+  type State,
+  step,
+  stepBack,
+  type Steer,
+  type StepUnit,
+} from '../src/engine';
+
+const angle = (value: number): Steer => ({ by: 'angle', angle: value });
+const phase = (value: number): Steer => ({ by: 'phase', phase: value });
+const setting = (changes: Partial<Setting>): Setting => ({ ...STANDARD.setting, ...changes });
+const state = (changes: Partial<State>): State => ({ ...STANDARD, ...changes });
+
+/** 動けたときの、後の `Session` */
+function done(move: Move<string>): Session {
+  if (!move.ok) throw new Error(`動けない: ${move.reason}`);
+  return move.session;
+}
+const repeat = (session: Session, times: number, act: (session: Session) => Session): Session => (times === 0 ? session : repeat(act(session), times - 1, act));
+const back = (session: Session): Session => done(stepBack(session));
+const spacings = ({ states }: Session): number[] => states.map((each) => each.setting.spacing);
+const actives = ({ states }: Session): number[] => states.map(({ active }) => active);
+/** 切り替えの経過の並び。切り替えの間でなければ `null` */
+const elapsed = ({ states }: Session): (number | null)[] => states.map(({ switching }) => switching?.elapsed ?? null);
+
+const FRONT = openSession(STANDARD);
+const SWITCHING = done(startSwitch(FRONT, angle(30)));
+
+describe('Step（STP-01）', () => {
+  it('素子を 1 つ足す。時刻は変えない。全部出したら、進まない', () => {
+    const one = openSession(state({ active: 1, tick: 7 }));
+    const all = repeat(one, 7, (session) => done(step(session, 'element')));
+    expect(all.states).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((active) => state({ active, tick: 7 })));
+    expect(step(all, 'element')).toEqual({ ok: false, reason: 'all-active' });
+  });
+
+  it('1/16 周期は 4 目盛り', () => {
+    expect(currentOf(done(step(FRONT, 'sixteenth')))).toEqual(state({ tick: 4 }));
+    expect(currentOf(done(step(SWITCHING, 'sixteenth')))).toEqual({ ...currentOf(SWITCHING), tick: 4, switching: { from: angle(0), elapsed: 4 } });
+  });
+
+  it('1 周期は、切り替えの間だけ進める', () => {
+    expect(step(FRONT, 'period')).toEqual({ ok: false, reason: 'not-switching' });
+    expect(currentOf(done(step(SWITCHING, 'period')))).toEqual({ ...currentOf(SWITCHING), switching: { from: angle(0), elapsed: 64 } });
+    const last = repeat(SWITCHING, 26, (session) => done(step(session, 'period'))); // 25.2 周期で終わる
+    expect(elapsed(last).slice(-3)).toEqual([24 * 64, 25 * 64, null]);
+    expect(step(last, 'period')).toEqual({ ok: false, reason: 'not-switching' });
+  });
+});
+
+describe('Step Back と、位置の移動（STP-02、TST-02）', () => {
+  it.each<[StepUnit, Session]>([
+    ['element', openSession(state({ active: 3, tick: 5 }))],
+    ['sixteenth', openSession(state({ tick: 62 }))],
+    ['sixteenth', SWITCHING],
+    ['period', SWITCHING],
+  ])('%s の後に戻すと、すべての値が元と同じ', (unit, session) => {
+    const returned = back(done(step(session, unit)));
+    expect(currentOf(returned)).toEqual(currentOf(session));
+    expect(returned.position).toBe(session.position);
+  });
+
+  it('設定の変更と、切り替えの始まりも、1 件ずつ戻せる。先頭からは戻れない', () => {
+    const changed = done(startSwitch(changeSetting(changeActive(FRONT, 3), setting({ spacing: 0.7 })), phase(-40)));
+    expect(changed.position).toBe(3);
+    expect(currentOf(back(changed))).toEqual(state({ active: 3, setting: setting({ spacing: 0.7 }) }));
+    expect(currentOf(repeat(changed, 2, back))).toEqual(state({ active: 3 }));
+    expect(repeat(changed, 3, back)).toEqual({ ...changed, position: 0 }); // 後の記録は残っている
+    expect(stepBack(repeat(changed, 3, back))).toEqual({ ok: false, reason: 'at-start' });
+  });
+
+  it('記録の中の、どの位置へも移れる。無い位置は例外', () => {
+    const session = repeat(FRONT, 3, (each) => done(step(each, 'sixteenth')));
+    expect([0, 2, 3].map((position) => currentOf(seek(session, position)).tick)).toEqual([0, 8, 12]);
+    expect(seek(seek(session, 0), 3)).toEqual(session);
+    expect(Object.is(seek(session, -0).position, 0)).toBe(true);
+    for (const position of [-1, 4, 0.5, Number.NaN]) expect(() => seek(session, position)).toThrow(RangeError);
+  });
+});
+
+describe('過去の位置での操作（STP-03）', () => {
+  const session = repeat(openSession(state({ active: 1 })), 4, (each) => done(step(each, 'element')));
+  const past = seek(session, 1);
+
+  it('前と同じ Step なら、後の記録を残して進む', () => {
+    expect(done(step(past, 'element'))).toEqual({ ...session, position: 2 });
+  });
+
+  it('前と違う Step なら、後の記録を捨てる', () => {
+    expect(done(step(past, 'sixteenth')).states).toEqual([state({ active: 1 }), state({ active: 2 }), state({ active: 2, tick: 4 })]);
+  });
+
+  it('ほかの操作は、次の記録と同じ状態になるときも、後の記録を捨てる', () => {
+    expect(actives(changeActive(past, 3))).toEqual([1, 2, 3]);
+    expect(actives(changeActive(past, 6))).toEqual([1, 2, 6]);
+    expect(spacings(changeSetting(past, setting({ spacing: 0.6 })))).toEqual([0.5, 0.5, 0.6]);
+    expect(done(startSwitch(past, angle(10))).states).toHaveLength(3);
+    expect(reset(past).states).toHaveLength(3);
+    const waves = seek(repeat(FRONT, 3, (each) => done(step(each, 'sixteenth'))), 1);
+    expect(play(waves, 4, 1).states.map(({ tick }) => tick)).toEqual([0, 4, 8]);
+  });
+
+  it('何も変わらない操作では、記録も、後の記録も変わらない', () => {
+    expect(changeActive(past, 2)).toBe(past);
+    expect(changeSetting(past, setting({}))).toBe(past);
+    expect(play(past, 0, 1)).toBe(past);
+    expect(play(past, 64, 1)).toBe(past); // 落ち着いた波は、1 周期で元に戻る
+    expect(reset(seek(session, 0))).toEqual(seek(session, 0));
+  });
+});
+
+describe('ドラッグを 1 件にまとめる（STP-02）', () => {
+  const drag = (session: Session, values: readonly number[], gesture: number): Session =>
+    values.reduce((each, spacing) => changeSetting(each, { ...currentOf(each).setting, spacing }, gesture), session);
+
+  it('同じ番号なら 1 件、違う番号や、番号が無ければ、別の 1 件', () => {
+    const twice = drag(drag(FRONT, [0.51, 0.55, 0.6], 1), [0.61, 0.7], 2);
+    expect(spacings(twice)).toEqual([0.5, 0.6, 0.7]);
+    expect(currentOf(back(twice))).toEqual(state({ setting: setting({ spacing: 0.6 }) }));
+    expect(spacings(changeSetting(twice, setting({ spacing: 0.8 })))).toEqual([0.5, 0.6, 0.7, 0.8]);
+    expect(spacings(changeSetting(changeSetting(FRONT, setting({ spacing: 0.8 })), setting({ spacing: 0.9 })))).toEqual([0.5, 0.8, 0.9]);
+    expect(actives([7, 6, 5].reduce((each, active) => changeActive(each, active, 3), FRONT))).toEqual([8, 5]);
+  });
+
+  it('元の値に戻ったら、記録を残さない。そのまま続けても、始めた所の記録は変わらない', () => {
+    const start = changeSetting(FRONT, setting({ spacing: 0.6 }));
+    const returned = drag(start, [0.7, 0.6], 1);
+    expect([spacings(returned), returned.position]).toEqual([[0.5, 0.6], 1]);
+    expect(spacings(drag(returned, [0.8, 0.9], 1))).toEqual([0.5, 0.6, 0.9]);
+  });
+
+  it('過去の位置から始めたら、後の記録を捨てて、1 件にまとめる', () => {
+    const past = seek(drag(drag(FRONT, [0.6], 1), [0.7], 2), 0);
+    expect(spacings(drag(past, [0.6, 0.65, 0.68], 3))).toEqual([0.5, 0.68]);
+  });
+
+  it('間に、戻る・移る・ほかの操作が入ったら、同じ番号でも、新しい 1 件', () => {
+    const one = drag(FRONT, [0.6], 1);
+    expect(spacings(drag(seek(one, 1), [0.7], 1))).toEqual([0.5, 0.6, 0.7]);
+    expect(spacings(drag(done(step(one, 'sixteenth')), [0.7], 1))).toEqual([0.5, 0.6, 0.6, 0.7]);
+    const two = drag(one, [0.7], 2);
+    expect(spacings(drag(back(two), [0.8], 2))).toEqual([0.5, 0.6, 0.8]);
+  });
+
+  it('出している素子の数は、始めた所から決まり、途中で通った値によらない（DEF-04）', () => {
+    const through = (active: number, values: readonly number[]): number =>
+      currentOf(values.reduce((each, elements) => changeSetting(each, setting({ elements }), 1), openSession(state({ active })))).active;
+    expect([through(6, [7, 4, 8]), through(6, [4, 2, 10]), through(6, [4]), through(8, [4, 2, 10])]).toEqual([6, 6, 4, 10]);
+  });
+
+  it('切り替えの間に設定を変えると、切り替えは終わる。元の値に戻しても、終わったまま（PHY-08）', () => {
+    const middle = play(SWITCHING, 100, 1);
+    const settled = state({ setting: setting({ steer: angle(30) }), tick: 36 });
+    const turned = [31, 30].reduce((each, value) => changeSetting(each, setting({ steer: angle(value) }), 2), middle);
+    expect(currentOf(turned)).toEqual(settled);
+    expect(currentOf(back(turned))).toEqual({ ...settled, switching: { from: angle(0), elapsed: 100 } });
+    expect(changeSetting(middle, setting({ steer: angle(30) }), 2)).toBe(middle);
+  });
+});
+
+describe('再生を 1 件にまとめる（STP-02）', () => {
+  const playing = (session: Session, times: number, gesture: number, ticks = 1): Session => repeat(session, times, (each) => play(each, ticks, gesture));
+
+  it('止めるまでが 1 件。もう一度始めたら、別の 1 件', () => {
+    const twice = playing(playing(FRONT, 30, 1), 7, 2);
+    expect(twice.states.map(({ tick }) => tick)).toEqual([0, 30, 37]);
+    expect(currentOf(back(twice)).tick).toBe(30);
+  });
+
+  it('ちょうど 1 周期で元の図に戻った所では、記録は無い。続ければ、また 1 件', () => {
+    const once = playing(changeActive(FRONT, 5), 64, 1);
+    expect([actives(once), once.position]).toEqual([[8, 5], 1]);
+    expect(playing(once, 3, 1).states.map(({ active, tick }) => [active, tick])).toEqual([[8, 0], [5, 0], [5, 3]]);
+  });
+
+  it('切り替えの間は、経過が 1 周期の倍数になる所で分ける。1 コマの目盛りの数によらない', () => {
+    const start = done(step(SWITCHING, 'sixteenth')); // 記録は、切り替えの前、0、4
+    for (const ticks of [1, 2, 7, 49, 196]) {
+      const session = playing(start, 196 / ticks, 1, ticks);
+      expect(elapsed(session)).toEqual([null, 0, 4, 64, 128, 192, 200]);
+      expect(currentOf(session).tick).toBe(200 % 64);
+    }
+  });
+
+  it('区切りは、時刻でなく、経過で決まる', () => {
+    const late = done(startSwitch(openSession(state({ tick: 40 })), angle(30)));
+    expect(elapsed(playing(late, 70, 1))).toEqual([null, 0, 64, 70]);
+  });
+
+  it('区切りで止めて、また始めても、余分な記録は無い', () => {
+    expect(elapsed(play(play(SWITCHING, 128, 1), 10, 2))).toEqual([null, 0, 64, 128, 138]);
+  });
+
+  it('切り替えが終わった後は、止めるまでが、同じ 1 件', () => {
+    for (const ticks of [1, 100, 2000]) {
+      const session = playing(SWITCHING, 2000 / ticks, 1, ticks);
+      expect(elapsed(session)).toEqual([null, ...Array.from({ length: 26 }, (_, period) => period * 64), null]);
+      expect(currentOf(session)).toEqual(state({ setting: setting({ steer: angle(30) }), tick: 2000 % 64 }));
+    }
+  });
+
+  it('再生しながらのドラッグは、同じ番号なら 1 件で、時刻も進む', () => {
+    let session = playing(FRONT, 10, 1);
+    for (const value of [5, 12, 20]) session = play(changeSetting(session, setting({ steer: angle(value) }), 2), 1, 2);
+    session = playing(session, 5, 3);
+    expect(session.states).toEqual([STANDARD, state({ tick: 10 }), state({ tick: 13, setting: setting({ steer: angle(20) }) }), state({ tick: 18, setting: setting({ steer: angle(20) }) })]);
+  });
+
+  it('長い時間が一度に来ても、そのまま進める', () => {
+    expect(currentOf(play(FRONT, 64e6 + 1, 1)).tick).toBe(1);
+    expect(currentOf(play(SWITCHING, 64e6 + 1, 1))).toEqual(state({ setting: setting({ steer: angle(30) }), tick: 1 }));
+  });
+
+  it('負の数と、整数でない目盛りは例外', () => {
+    for (const session of [FRONT, SWITCHING]) for (const ticks of [-1, 0.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(() => play(session, ticks, 1)).toThrow(RangeError);
+  });
+});
+
+describe('切り替えを始める（PHY-08）', () => {
+  it('切り替えの間と、位相差が同じ向きへは、始められない', () => {
+    expect(startSwitch(SWITCHING, angle(-20))).toEqual({ ok: false, reason: 'switching' });
+    expect([angle(0), phase(0)].map((steer) => startSwitch(FRONT, steer))).toEqual([0, 1].map(() => ({ ok: false, reason: 'same-phase' })));
+    const half = openSession(state({ setting: setting({ steer: phase(180) }) }));
+    expect(startSwitch(half, phase(-180))).toEqual({ ok: false, reason: 'same-phase' });
+  });
+
+  it('使えない値は、呼ぶ側の誤りなので例外（DEF-01）', () => {
+    for (const session of [FRONT, SWITCHING]) for (const steer of [angle(61), phase(360), angle(0.5)]) expect(() => startSwitch(session, steer)).toThrow(RangeError);
+    expect(() => changeSetting(FRONT, setting({ spacing: 0.505 }))).toThrow(RangeError);
+    expect(() => changeActive(FRONT, 9)).toThrow(RangeError);
+  });
+});
+
+describe('Reset（STP-04）', () => {
+  it('実験の初めの状態に戻り、Step Back で取り消せる', () => {
+    const start = state({ active: 2, setting: setting({ steer: phase(90) }) });
+    const session = play(changeSetting(openSession(start), setting({ elements: 5 })), 9, 1);
+    const again = reset(session);
+    expect([currentOf(again), again.position]).toEqual([start, 3]);
+    expect(currentOf(back(again))).toEqual(currentOf(session));
+    expect(reset(again)).toBe(again);
+  });
+});
+
+describe('記録の上限（設計書 3.8）', () => {
+  it('500 件を越えたら、古いものから捨てる。それでも Reset で初めに戻れる', () => {
+    const start = state({ active: 1 });
+    const session = repeat(changeActive(openSession(start), 2), 498, (each) => done(step(each, 'sixteenth')));
+    expect([session.states.length, session.states[0]]).toEqual([500, start]);
+    const over = done(step(session, 'sixteenth'));
+    expect([over.states.length, over.position, over.states[0]]).toEqual([500, 499, state({ active: 2 })]);
+    expect(currentOf(reset(over))).toEqual(start);
+  });
+
+  it('上限の所で始めたドラッグも、1 件にまとまる', () => {
+    const full = repeat(FRONT, 499, (each) => done(step(each, 'sixteenth')));
+    const dragged = [0.6, 0.7, 0.8].reduce((each, spacing) => changeSetting(each, setting({ spacing }), 1), full);
+    expect([dragged.states.length, ...spacings(dragged).slice(-3)]).toEqual([500, 0.5, 0.5, 0.8]);
+    expect(currentOf(back(dragged))).toEqual(currentOf(full));
+    expect(dragged.states[0]).toEqual(full.states[1]);
+  });
+
+  it('いちばん長い切り替えを 1/16 周期ずつ進めても、切り替えの前まで戻れる', () => {
+    const before = openSession(state({ active: 12, setting: setting({ elements: 12, spacing: 1.5 }) }));
+    let [session, count] = [done(startSwitch(before, angle(30))), 0];
+    for (; currentOf(session).switching !== null; count += 1) session = done(step(session, 'sixteenth'));
+    expect(count).toBe(473);
+    expect(currentOf(repeat(session, 474, back))).toEqual(currentOf(before));
+  });
+});
+
+describe('どんな順の操作でも（ENG-05、STP-02・03）', () => {
+  // 続けて同じ番号になる操作と、ならない操作を混ぜる
+  const ACTS: readonly ((session: Session) => Session | Move<string>)[] = [
+    (session) => step(session, 'element'),
+    (session) => step(session, 'sixteenth'),
+    (session) => step(session, 'period'),
+    (session) => play(session, 1, 1),
+    (session) => play(session, 63, 1),
+    (session) => play(session, 1700, 2),
+    stepBack,
+    (session) => seek(session, 0),
+    (session) => changeSetting(session, { ...currentOf(session).setting, elements: 4 }, 1),
+    (session) => changeSetting(session, { ...currentOf(session).setting, elements: 8 }, 1),
+    (session) => changeActive(session, 3, 3),
+    (session) => startSwitch(session, angle(30)),
+    reset,
+  ];
+  /** 記録を足さない操作 */
+  const MOVES = new Set([6, 7]);
+
+  it('4 回までの、すべての順で、記録のきまりが成り立つ', () => {
+    let count = 0;
+    const visit = (session: Session, depth: number): void => {
+      const before = JSON.stringify(session);
+      ACTS.forEach((act, number) => {
+        const result = act(session);
+        if ('ok' in result && !result.ok) return;
+        const next = 'ok' in result ? result.session : result;
+        count += 1;
+        const problems = [
+          next.position >= 0 && next.position < next.states.length ? '' : '位置が、記録の外',
+          next.states.every((each, index) => index === 0 || JSON.stringify(each) !== JSON.stringify(next.states[index - 1])) ? '' : '同じ状態が並ぶ',
+          next.states.every((each) => parseState(each).ok) ? '' : '検査を通らない状態',
+          [next, next.states, next.gesture ?? next, currentOf(next), currentOf(next).setting].every(Object.isFrozen) ? '' : '凍結していない',
+          MOVES.has(number) || next === session || next.position === next.states.length - 1 || number < 3 ? '' : '後の記録が残っている',
+          next.start === session.start ? '' : '初めの状態が変わった',
+        ].filter((problem) => problem !== '');
+        if (problems.length > 0) throw new Error(`操作 ${number}: ${problems.join('、')} ${JSON.stringify(next)}`);
+        if (depth > 1) visit(next, depth - 1);
+      });
+      if (JSON.stringify(session) !== before) throw new Error('操作の前の Session が変わった');
+    };
+    visit(openSession(state({ active: 6 })), 4);
+    expect(count).toBeGreaterThan(10_000);
+  });
+});

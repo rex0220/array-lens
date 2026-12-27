@@ -17,6 +17,21 @@ export {
   readingOf,
 } from './pattern';
 export {
+  changeActive,
+  changeSetting,
+  currentOf,
+  type Move,
+  openSession,
+  play,
+  reset,
+  seek,
+  type Session,
+  startSwitch,
+  step,
+  stepBack,
+  type StepUnit,
+} from './session';
+export {
   type Diagnostic,
   type DiagnosticKind,
   endOfSwitch,
