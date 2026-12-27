@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { patternOf, readingOf, type Steer } from '../src/engine';
+import { naiveReading, naiveStrength } from './naive';
+
+const sineOf = (degrees: number): number => Math.sin((degrees * Math.PI) / 180);
+const degreesOf = (sine: number): number => (Math.asin(Math.max(-1, Math.min(1, sine))) * 180) / Math.PI;
+
+const SPACINGS = [0.25, 0.33, 0.4, 0.5, 0.55, 0.66, 0.67, 0.8, 1, 1.2, 1.5];
+const STEERS: Steer[] = [
+  ...[-60, -45, -30, -7, 0, 20, 30, 49, 60].map((angle): Steer => ({ by: 'angle', angle })),
+  ...[-180, -100, 0, 15, 90, 133, 180].map((phase): Steer => ({ by: 'phase', phase })),
+];
+
+/** 素子の数ごとに、間隔と向きの全部の組み合わせ。出している素子は、全部と、およそ半分 */
+const casesOf = (elements: number) =>
+  SPACINGS.flatMap((spacing) => STEERS.flatMap((steer) => [...new Set([elements, Math.max(2, Math.ceil(elements / 2))])].map((active) => ({ elements, spacing, steer, active }))));
+
+describe('放射パターンの読み出しが、別に書いた走査と合う（PHY-03・04、DEF-02、TST-02）', () => {
+  it.each([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])('%d 素子', (elements) => {
+    const problems: string[] = [];
+    for (const array of casesOf(elements)) {
+      const { active, ...setting } = array;
+      const reading = readingOf({ setting, active });
+      const naive = naiveReading(array);
+      const check = (name: string, isSame: boolean): void => {
+        if (!isSame) problems.push(`${name}: ${JSON.stringify(array)}`);
+      };
+      /** 向きの並びが同じ。±90° の近くでは、角度より sin で比べるほうが、誤差がそろう */
+      const isSameList = (angles: readonly number[], sines: readonly number[]): boolean =>
+        angles.length === sines.length && angles.every((angle, index) => Math.abs(sineOf(angle) - (sines[index] ?? Number.NaN)) < 1e-6);
+
+      check('そろう向き', isSameList(reading.aligned, naive.aligned));
+      check('グレーティングローブの区分', reading.grating === naive.grating);
+      check('サイドローブの有無', (reading.side === null) === (naive.side === null));
+      if (reading.side !== null && naive.side !== null) {
+        check('サイドローブの強さ', Math.abs(reading.side.strength - naive.side.strength) < 1e-9);
+        check('サイドローブの向き', isSameList(reading.side.angles, naive.side.sines));
+      }
+
+      // メインローブは、目標の角度か、正面にいちばん近い、そろう向き
+      const { steer } = setting;
+      const closest = Math.min(...naive.aligned.map(Math.abs));
+      const expected = steer.by === 'angle' ? [sineOf(steer.angle)] : naive.aligned.filter((sine) => Math.abs(sine) < closest + 1e-6);
+      check('メインローブ', isSameList(reading.main, expected));
+      const [center] = expected;
+      const ends = center === undefined || expected.length > 1 ? null : naive.widthFrom(center);
+      check('幅の有無', (reading.width === null) === (ends === null));
+      if (reading.width !== null && ends !== null) check('幅', Math.abs(reading.width - (degreesOf(ends[1]) - degreesOf(ends[0]))) < 1e-3);
+
+      const strongest = Math.max(0, ...naive.spill.map(({ strength }) => strength));
+      const edges = naive.spill.filter(({ strength }) => strength > strongest - 1e-9).map(({ edge }) => edge * 90);
+      check('出かかっている側', (reading.spill?.angles ?? []).join() === edges.join());
+      check('出かかっている強さ', Math.abs((reading.spill?.strength ?? 0) - strongest) < 1e-9);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it('放射パターンの 721 点が、閉じた式と合う', () => {
+    let worst = 0;
+    for (const array of [2, 5, 8, 12].flatMap(casesOf)) {
+      const { active, ...setting } = array;
+      patternOf({ setting, active }).forEach((strength, index) => {
+        worst = Math.max(worst, Math.abs(strength - naiveStrength(array, sineOf(index / 4 - 90))));
+      });
+    }
+    expect(worst).toBeLessThan(1e-12);
+  });
+});

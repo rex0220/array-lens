@@ -1,0 +1,109 @@
+// エンジンとは別に書いた計算（設計書 3.12）。エンジンの関数や定数は読み込まない。
+//
+// 放射パターンは、よく知られた閉じた式で求める。そろう向き・幅・サイドローブは、sin の軸を細かく走査して探す。
+
+export type NaiveSteer = { readonly by: 'angle'; readonly angle: number } | { readonly by: 'phase'; readonly phase: number };
+
+export interface NaiveArray {
+  readonly elements: number;
+  readonly spacing: number;
+  readonly steer: NaiveSteer;
+  readonly active: number;
+}
+
+/** 強さ（素子の数の全部がそろって 1）。sine は ±1 の外でもよい */
+export function naiveStrength({ elements, spacing, steer, active }: NaiveArray, sine: number): number {
+  const offset = steer.by === 'angle' ? 2 * Math.PI * spacing * Math.sin((steer.angle * Math.PI) / 180) : (steer.phase * Math.PI) / 180;
+  const raw = (offset - 2 * Math.PI * spacing * sine) / 2;
+  const half = raw - Math.PI * Math.round(raw / Math.PI); // そろう向きの近くで、割り算の誤差を広げない
+  const bottom = Math.sin(half);
+  if (Math.abs(bottom) < 1e-9) return (active / elements) ** 2; // 全部がそろう向き
+  return (Math.sin(active * half) / bottom / elements) ** 2;
+}
+
+export interface NaiveReading {
+  /** すべて sin */
+  readonly aligned: number[];
+  readonly side: { readonly sines: number[]; readonly strength: number } | null;
+  readonly grating: 'none' | 'spilling' | 'appears';
+  /** すそが内側に入っている端（±1）と、その強さ */
+  readonly spill: readonly { readonly edge: number; readonly strength: number }[];
+  /** 中心から両側へ進み、初めて半分になる所。±1 までに下がらなければ `null` */
+  widthFrom(center: number): readonly [number, number] | null;
+}
+
+const COUNT = 2000;
+
+/** 出している素子が 2 個以上のとき */
+export function naiveReading(array: NaiveArray): NaiveReading {
+  const at = (sine: number): number => naiveStrength(array, sine);
+  const whole = { ...array, active: array.elements };
+  const full = (array.active / array.elements) ** 2;
+  /** 角度で等分する。sin で等分すると、±90° のすぐ内側の山を見落とす */
+  const sineAt = (index: number): number => Math.sin((index / COUNT - 0.5) * Math.PI);
+
+  /** 山を挟む範囲を、3 等分ずつ狭める */
+  const summit = (low: number, high: number): number => {
+    let [a, b] = [low, high];
+    for (let count = 0; count < 80; count += 1) {
+      const third = (b - a) / 3;
+      if (at(a + third) < at(b - third)) a += third;
+      else b -= third;
+    }
+    return (a + b) / 2;
+  };
+
+  const values = Array.from({ length: COUNT + 1 }, (_, index) => at(sineAt(index)));
+  const summits: number[] = [];
+  for (let index = 1; index < COUNT; index += 1) {
+    const [before = 0, value = 0, after = 0] = values.slice(index - 1, index + 2);
+    if (value >= before && value > after) summits.push(summit(sineAt(index - 1), sineAt(index + 1)));
+  }
+  const isFull = (sine: number): boolean => at(sine) > full * (1 - 1e-7);
+  const inside = summits.filter((sine) => Math.abs(sine) < 1 - 1e-6);
+  const aligned = [...(isFull(-1) ? [-1] : []), ...inside.filter(isFull), ...(isFull(1) ? [1] : [])];
+
+  const sides = inside.filter((sine) => !isFull(sine));
+  const top = Math.max(0, ...sides.map(at));
+
+  // ±90° の外へ進み、強さが下がらずに、全部がそろう所まで上がれば、その山のすそが内側に入っている
+  const isSpilling = (edge: number): boolean => {
+    let previous = naiveStrength(whole, edge);
+    if (previous < 1e-12 || isFull(edge)) return false; // ちょうど 0 なら、すそはここで終わっている。ちょうど頂上なら「出る」
+    for (let sine = edge; Math.abs(sine) < 1 + 1 / array.spacing; sine += edge / COUNT / 4) {
+      const next = naiveStrength(whole, sine);
+      if (next < previous) return false;
+      if (next > 1 - 1e-4) return true;
+      previous = next;
+    }
+    return false;
+  };
+  const spill = aligned.length > 1 ? [] : [-1, 1].filter(isSpilling).map((edge) => ({ edge, strength: naiveStrength(whole, edge) }));
+
+  const edgeOf = (center: number, side: number): number | null => {
+    const [target, step] = [at(center) / 2, side / COUNT];
+    let near = center;
+    while (at(near + step) > target) {
+      near += step;
+      if (Math.abs(near) > 1 + 1e-6) return null;
+    }
+    let far = near + step;
+    for (let count = 0; count < 60; count += 1) {
+      const middle = (near + far) / 2;
+      if (at(middle) > target) near = middle;
+      else far = middle;
+    }
+    return Math.abs(far) > 1 + 1e-9 ? null : far;
+  };
+
+  return {
+    aligned,
+    side: sides.length === 0 ? null : { sines: sides.filter((sine) => at(sine) > top - 1e-9), strength: top },
+    grating: aligned.length > 1 ? 'appears' : spill.length > 0 ? 'spilling' : 'none',
+    spill,
+    widthFrom: (center) => {
+      const [low, high] = [edgeOf(center, -1), edgeOf(center, 1)];
+      return low === null || high === null ? null : [low, high];
+    },
+  };
+}

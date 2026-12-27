@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decibelsOf, phaseOf, type Steer } from '../src/engine';
-import { sinDegrees, wrapDegrees } from '../src/engine/angle';
+import { degreesOfSine, sinDegrees, wrapDegrees } from '../src/engine/angle';
 
 const angle = (value: number): Steer => ({ by: 'angle', angle: value });
 const phase = (value: number): Steer => ({ by: 'phase', phase: value });
@@ -15,6 +15,17 @@ describe('度の sin（設計書 AD-15）', () => {
     for (const [degrees, expected] of [[45, 0.7071067811865476], [60, 0.8660254037844386], [-60, -0.8660254037844386], [1, 0.01745240643728351]] as const) {
       expect(sinDegrees(degrees)).toBeCloseTo(expected, 14);
     }
+  });
+});
+
+describe('sin から角度へ（設計書 AD-05・15）', () => {
+  it('±30° と ±90° は、ちょうどの値に戻る。ほかは 10⁻¹² 度以内', () => {
+    expect([-1, -0.5, 0, 0.5, 1].map(degreesOfSine)).toEqual([-90, -30, 0, 30, 90]);
+    for (let degrees = -80; degrees <= 80; degrees += 1) expect(degreesOfSine(sinDegrees(degrees))).toBeCloseTo(degrees, 12);
+  });
+
+  it('丸めの誤差で ±1 を越えた値は、±90° にする。`NaN` にしない（ENG-04）', () => {
+    expect([1 + 1e-10, -1 - 1e-10].map(degreesOfSine)).toEqual([90, -90]);
   });
 });
 
