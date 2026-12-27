@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest';
+import { endOfSwitch, parseState, RANGES, STANDARD, TICKS_PER_PERIOD, VIEW } from '../src/engine';
+import { type Json, setting, state, without } from './helpers';
+
+const angle = (value: unknown): Json => ({ by: 'angle', angle: value });
+const phase = (value: unknown): Json => ({ by: 'phase', phase: value });
+/** 0° から 30° への切り替えの途中 */
+const switching = (changes: Json = {}): Json => state({ setting: setting({ steer: angle(30) }), switching: { from: angle(0), elapsed: 0, ...changes } });
+
+/** 知らせを「種類 場所」の並びにする。順と件数も確かめられる */
+const faults = (input: unknown): string[] => {
+  const result = parseState(input);
+  return result.ok ? [] : result.diagnostics.map(({ kind, where }) => `${kind} ${where}`);
+};
+
+/** 場所、下の端、上の端、1 を何個に刻むか、その値を入れた状態。上の 4 つは要件 DEF-01 の表 */
+const RANGE_TABLE: [where: string, min: number, max: number, perUnit: number, build: (value: number) => Json][] = [
+  ['setting.elements', 2, 12, 1, (value) => state({ setting: setting({ elements: value }), active: 2 })],
+  ['setting.spacing', 0.25, 1.5, 100, (value) => state({ setting: setting({ spacing: value }) })],
+  ['setting.steer.angle', -60, 60, 1, (value) => state({ setting: setting({ steer: angle(value) }) })],
+  ['setting.steer.phase', -180, 180, 1, (value) => state({ setting: setting({ steer: phase(value) }) })],
+  ['active', 1, 12, 1, (value) => state({ setting: setting({ elements: 12 }), active: value })],
+  ['tick', 0, 63, 1, (value) => state({ tick: value })],
+  ['switching.from.angle', -60, 60, 1, (value) => state({ setting: setting({ steer: phase(179) }), switching: { from: angle(value), elapsed: 0 } })],
+];
+
+describe('読める状態（DEF-01）', () => {
+  it('標準の状態を読める。STANDARD も同じ値', () => {
+    expect(parseState(state())).toEqual({ ok: true, state: state() });
+    expect(STANDARD).toEqual(state());
+  });
+
+  it('位相差の操作、一部だけ出した素子、切り替えの途中を読める', () => {
+    for (const input of [state({ setting: setting({ steer: phase(-180) }) }), state({ active: 3, tick: 63 }), switching({ elapsed: 512 }), switching({ from: phase(-90), elapsed: 1 })]) {
+      expect(parseState(input)).toEqual({ ok: true, state: input });
+    }
+  });
+
+  it.each(RANGE_TABLE)('%s は、%d から %d まで、刻みの値をすべて読める', (_, min, max, perUnit, build) => {
+    const refused: number[] = [];
+    let count = 0;
+    for (let index = Math.round(min * perUnit); index <= Math.round(max * perUnit); index += 1) {
+      count += 1;
+      // 0.29 のように、書いたとおりの数にする
+      if (!parseState(build(Number((index / perUnit).toFixed(2)))).ok) refused.push(index / perUnit);
+    }
+    expect(refused).toEqual([]);
+    expect(count).toBe(Math.round((max - min) * perUnit) + 1);
+  });
+
+  it('RANGES は、要件の表と同じ', () => {
+    expect(RANGES).toEqual({
+      elements: { min: 2, max: 12, step: 1 },
+      spacing: { min: 0.25, max: 1.5, step: 0.01 },
+      angle: { min: -60, max: 60, step: 1 },
+      phase: { min: -180, max: 180, step: 1 },
+    });
+  });
+
+  it('-0 は 0 にそろえる', () => {
+    const result = parseState(state({ setting: setting({ steer: angle(-0) }), tick: -0 }));
+    if (!result.ok || result.state.setting.steer.by !== 'angle') throw new Error('読めるはずの状態');
+    expect([result.state.setting.steer.angle, result.state.tick].every((value) => Object.is(value, 0))).toBe(true);
+  });
+});
+
+describe('範囲と刻み（DEF-01）', () => {
+  it.each(RANGE_TABLE)('%s は、範囲（%d〜%d）の 1 刻み外を断る', (where, min, max, perUnit, build) => {
+    expect(faults(build((Math.round(min * perUnit) - 1) / perUnit))).toEqual([`range ${where}`]);
+    expect(faults(build((Math.round(max * perUnit) + 1) / perUnit))).toEqual([`range ${where}`]);
+  });
+
+  it.each(RANGE_TABLE)('%s は、刻みの間の値を断る', (where, min, max, perUnit, build) => {
+    expect(faults(build(min + 0.5 / perUnit))).toEqual([`step ${where}`]);
+    expect(faults(build(max - 0.25 / perUnit))).toEqual([`step ${where}`]);
+  });
+
+  it('足し算でずれた間隔は断る。画面は、丸めてから渡す', () => {
+    expect(faults(state({ setting: setting({ spacing: 0.1 + 0.2 }) }))).toEqual(['step setting.spacing']);
+  });
+
+  it('有限でない数を断る', () => {
+    for (const value of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(faults(state({ tick: value }))).toEqual(['range tick']);
+      expect(faults(switching({ elapsed: value }))).toEqual(['range switching.elapsed']);
+    }
+    expect(faults(JSON.parse(JSON.stringify(state()).replace('"tick":0', '"tick":1e400')))).toEqual(['range tick']);
+  });
+
+  it('経過は、0 より小さい値と、整数でない値を断る', () => {
+    expect(faults(switching({ elapsed: -1 }))).toEqual(['range switching.elapsed']);
+    expect(faults(switching({ elapsed: 0.5 }))).toEqual(['step switching.elapsed']);
+  });
+});
+
+describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
+  it.each<[string, unknown, string[]]>([
+    ['知らない項目', state({ color: 1 }), ['unknown color']],
+    ['設定の中の知らない項目', state({ setting: setting({ frequency: 28 }) }), ['unknown setting.frequency']],
+    ['向きの中の、操作していないほうの値', state({ setting: setting({ steer: { by: 'angle', angle: 0, phase: 0 } }) }), ['unknown setting.steer.phase']],
+    ['"setting.spacing" という名前の項目', state({ 'setting.spacing': 1 }), ['unknown ["setting.spacing"]']],
+    ['"__proto__" という名前の項目', JSON.parse(JSON.stringify(state()).replace('{', '{"__proto__":{"tick":0},')), ['unknown __proto__']],
+    ['setting が無い', without(state(), 'setting'), ['missing setting']],
+    ['switching が無い', without(state(), 'switching'), ['missing switching']],
+    ['設定の中の項目が無い', state({ setting: without(setting(), 'spacing') }), ['missing setting.spacing']],
+    ['by が無い。ほかの項目は調べない', state({ setting: setting({ steer: { angle: 999 } }) }), ['missing setting.steer.by']],
+    ['by が知らない言葉。ほかの項目は調べない', state({ setting: setting({ steer: { by: 'delay', delay: 1 } }) }), ['type setting.steer.by']],
+    ['by に合う値が無い', state({ setting: setting({ steer: { by: 'phase', angle: 0 } }) }), ['missing setting.steer.phase', 'unknown setting.steer.angle']],
+    ['文字列の数', state({ tick: '0' }), ['type tick']],
+    ['switching のほかの null', state({ tick: null }), ['type tick']],
+    ['setting が null', state({ setting: null, active: 8 }), ['type setting']],
+    ['steer が配列', state({ setting: setting({ steer: [] }) }), ['type setting.steer']],
+    ['switching が数', state({ switching: 0 }), ['type switching']],
+    ['from が無い', switching({ from: undefined }), ['type switching.from']],
+    ['出している素子が、素子の数より多い', state({ active: 9 }), ['conflict active']],
+    ['切り替えの間なのに、一部しか出していない（PHY-08）', { ...switching(), active: 7 }, ['conflict active']],
+    ['前と後が同じ角度', switching({ from: angle(30) }), ['conflict switching.from']],
+    ['前と後が、角度と位相差で同じ', switching({ from: phase(90) }), ['conflict switching.from']],
+    ['−180° と 180° は同じ', state({ setting: setting({ steer: phase(180) }), switching: { from: phase(-180), elapsed: 0 } }), ['conflict switching.from']],
+    ['届き終わった経過', switching({ elapsed: 1610 }), ['conflict switching.elapsed']],
+    ['組み合わせは、関係する値に誤りが無いときだけ調べる', state({ setting: setting({ elements: 13 }), active: 12 }), ['range setting.elements']],
+  ])('%s', (_, input, expected) => {
+    expect(faults(input)).toEqual(expected);
+  });
+
+  it.each([[null], [undefined], [[]], [0], ['{}'], [true]])('全体がオブジェクトでなければ、1 件で終わる: %j', (input) => {
+    expect(faults(input)).toEqual(['type ']);
+  });
+
+  it('受け継いだ項目は、読まずに、無いものとして扱う', () => {
+    /** 読むと例外になる項目を、受け継いだ物 */
+    const inheriting = (fields: Json): unknown => {
+      const get = (): never => {
+        throw new Error('受け継いだ項目を読んだ');
+      };
+      return Object.create(Object.defineProperties({}, Object.fromEntries(Object.keys(fields).map((key) => [key, { get }]))));
+    };
+    expect(faults(inheriting(state()))).toEqual(['missing setting', 'missing active', 'missing tick', 'missing switching']);
+    expect(faults(state({ setting: inheriting(setting()), active: 8 }))).toEqual(['missing setting.elements', 'missing setting.spacing', 'missing setting.steer']);
+    expect(faults(state({ setting: setting({ steer: inheriting(angle(0)) }) }))).toEqual(['missing setting.steer.by']);
+  });
+
+  it('2 つ以上の誤りを、型に書いた順でまとめて返す。知らない項目は最後', () => {
+    const input = {
+      extra: 1,
+      switching: { elapsed: 1610, other: 1, from: { by: 'angle', angle: 61, x: 1 } },
+      tick: 64,
+      active: 9,
+      setting: { steer: { by: 'phase', phase: 0.5, y: 1 }, spacing: 0.5, elements: 8, z: 1 },
+    };
+    expect(faults(input)).toEqual([
+      'step setting.steer.phase',
+      'conflict active',
+      'range tick',
+      'range switching.from.angle',
+      'conflict switching.elapsed',
+      'unknown extra',
+      'unknown setting.z',
+      'unknown setting.steer.y',
+      'unknown switching.other',
+      'unknown switching.from.x',
+    ]);
+  });
+
+  it('知らない項目が 15 万個あっても、例外にせず、全部を知らせる', () => {
+    const extra = Object.fromEntries(Array.from({ length: 150_000 }, (_, index) => [`x${index}`, 0]));
+    expect(faults(state(extra))).toHaveLength(150_000);
+  });
+});
+
+describe('返した値は変わらない（ENG-05）', () => {
+  it('渡した値を後で書き換えても、状態は変わらない', () => {
+    const steer = angle(30);
+    const from = angle(0);
+    const inner = setting({ steer });
+    const input = state({ setting: inner, switching: { from, elapsed: 5 } });
+    const result = parseState(input);
+    steer.angle = 1;
+    from.angle = 1;
+    inner.spacing = 1;
+    input.tick = 1;
+    expect(result).toEqual({ ok: true, state: switching({ elapsed: 5 }) });
+  });
+
+  it('渡した値は凍結しない。返した状態・標準の状態・範囲は、中まで凍結してある', () => {
+    const input = switching();
+    const result = parseState(input);
+    if (!result.ok || result.state.switching === null) throw new Error('読めるはずの状態');
+    expect([input, input.setting, input.switching].some(Object.isFrozen)).toBe(false);
+    const { state: read } = result;
+    expect([result, read, read.setting, read.setting.steer, read.switching, result.state.switching.from].every(Object.isFrozen)).toBe(true);
+    expect([STANDARD, STANDARD.setting, STANDARD.setting.steer, RANGES, RANGES.spacing, VIEW].every(Object.isFrozen)).toBe(true);
+  });
+});
+
+describe('切り替えが終わる経過（PHY-08、設計書 3.5）', () => {
+  it('図の範囲は 27 × 20 波長、1 周期は 64 目盛り（PHY-05、ENG-02）', () => {
+    expect([VIEW.width, VIEW.depth, TICKS_PER_PERIOD]).toEqual([27, 20, 64]);
+  });
+
+  it('標準で 1610、いちばん小さいアレイで 1549、いちばん大きいアレイで 1892', () => {
+    expect([[8, 0.5], [2, 0.25], [12, 1.5]].map(([elements = 0, spacing = 0]) => endOfSwitch({ elements, spacing }))).toEqual([1610, 1549, 1892]);
+  });
+
+  it('その 1 目盛り前までの経過を読める', () => {
+    expect(faults(switching({ elapsed: 1609 }))).toEqual([]);
+    const largest = (elapsed: number): Json => state({ setting: setting({ elements: 12, spacing: 1.5, steer: angle(30) }), switching: { from: angle(0), elapsed } });
+    expect([faults(largest(1891)), faults(largest(1892))]).toEqual([[], ['conflict switching.elapsed']]);
+  });
+
+  it('図の隅まで、いちばん遠い素子の波が届いている。1 目盛り前では、まだ届いていない', () => {
+    for (const [elements, spacing] of [[2, 0.25], [8, 0.5], [12, 1.5]] as const) {
+      const farthest = Math.hypot(13.5 + ((elements - 1) * spacing) / 2, 20) * 64;
+      const end = endOfSwitch({ elements, spacing });
+      expect(farthest < end && farthest >= end - 1).toBe(true);
+    }
+  });
+});

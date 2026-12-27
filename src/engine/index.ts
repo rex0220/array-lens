@@ -1,0 +1,20 @@
+// エンジンの公開 API（docs/architecture.md 3.9）。
+//
+// 純粋な TypeScript だけを置く。React・DOM・ブラウザーの API・外部の部品・現在時刻・乱数を使わない（要件 ENG-01）。
+export { decibelsOf } from './angle';
+export {
+  type Diagnostic,
+  type DiagnosticKind,
+  endOfSwitch,
+  parseState,
+  phaseOf,
+  type Range,
+  RANGES,
+  type Setting,
+  STANDARD,
+  type State,
+  type StateResult,
+  type Steer,
+  type Switching,
+} from './setting';
+export { TICKS_PER_PERIOD, VIEW } from './units';
