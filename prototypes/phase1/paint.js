@@ -6,8 +6,9 @@ const mixed = (stops) => Uint32Array.from({ length: 1024 }, (_, index) => {
 });
 const hex = (text) => [1, 3, 5].map((i) => parseInt(text.slice(i, i + 2), 16));
 const PALETTES = {
-  // 谷 → 0 → 山。谷は、地の色との明るさの差（相対輝度）を 0.1 より小さくする。1 周期に光るのを、山の 1 回だけにするため（付録 D.4）
-  wave: mixed([[0, hex('#2059a8')], [0.25, hex('#1d3a67')], [0.5, hex('#1b1c26')], [0.75, hex('#a8641c')], [1, hex('#ffc27a')]]),
+  // 谷 → 0 → 山。明るさ（相対輝度）が、値の順に増えるようにする。色が分からなくても、0 より暗ければ谷、明るければ山と分かる（UI-05）。
+  // 谷と 0 の明るさの差は 0.1 より小さいので、1 周期に光るのは、山の 1 回だけになる（付録 D.4）
+  wave: mixed([[0, hex('#001a5c')], [0.5, hex('#3c4152')], [0.75, hex('#a8641c')], [1, hex('#ffc27a')]]),
   mean: mixed([[0, hex('#1b1c26')], [0.5, hex('#5b4a96')], [1, hex('#d9c8ff')]]),
 };
 /** look: { show: 'wave' | 'mean', crest: 山の線を引くか, scale: 'amplitude' | 'strength' } */

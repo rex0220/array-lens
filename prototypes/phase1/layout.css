@@ -1,5 +1,5 @@
 /* 画面の並びの見本。Acoustic Lens の layout.css から写して直した（使い捨て） */
-:root { --canvas:#21222c; --panel:#282a36; --raised:#343746; --line:#44475a; --ink:#f8f8f2; --muted:#a4afd6; --faint:#8b96c6; --ok:#50fa7b; --changed:#ffb86c; --here:#f1fa8c; --accent:#bd93f9; --arrow:#9d8df5; --up:#ffc27a; --down:#2059a8; --front:#fff; color-scheme: dark }
+:root { --canvas:#21222c; --panel:#282a36; --raised:#343746; --line:#44475a; --ink:#f8f8f2; --muted:#a4afd6; --faint:#8b96c6; --ok:#50fa7b; --changed:#ffb86c; --here:#f1fa8c; --accent:#bd93f9; --arrow:#9d8df5; --up:#ffc27a; --down:#001a5c; --front:#fff; color-scheme: dark }
 * { box-sizing: border-box } html { background: var(--canvas); color: var(--ink) } body { margin: 0; font-family: system-ui, 'Hiragino Sans', sans-serif; font-size: .8125rem; line-height: 1.45 }
 h1 { font-size: 1.1rem; margin: 0; white-space: nowrap } h2 { font-size: .75rem; margin: 0; color: var(--muted); font-weight: 600 } h3 { margin: 0; font-size: .8125rem } p { margin: 0 } small { color: var(--muted); font-size: .75rem; white-space: nowrap } dl, dd, dt { margin: 0 }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: .3rem .6rem } .pane { overflow-y: auto; min-height: 0; flex: 1 }

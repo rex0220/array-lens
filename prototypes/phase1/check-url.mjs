@@ -6,4 +6,4 @@ const urlOf = (id, { setting, active, tick, switching }, more = '') => `#v=1&e=$
 for (const { id, state } of E.EXPERIMENTS) console.log(urlOf(id, state).length, urlOf(id, state));
 const long = urlOf('steer-30-1', { setting: { elements: 12, spacing: 1.25, steer: { by: 'phase', phase: -179 } }, active: 12, tick: 63, switching: { from: { by: 'phase', phase: -178 }, elapsed: 1800 } }, '&look=zero&fig=pattern&show=mean&tab=change&unit=sixteenth');
 console.log('最長', long.length, long, E.parseState({ setting: { elements: 12, spacing: 1.25, steer: { by: 'phase', phase: -179 } }, active: 12, tick: 63, switching: { from: { by: 'phase', phase: -178 }, elapsed: 1800 } }).ok);
-const end = E.endOfSwitch({ elements: 12, spacing: 0.5 }); console.log('眺める: 切り替え', end, '目盛り =', (end / 64).toFixed(1), '周期。次まで', (end / 64 + 5).toFixed(1), '周期');
+const end = E.endOfSwitch({ elements: 12, spacing: 0.5 }); console.log('眺める: 切り替え', end, '目盛り =', (end / 64).toFixed(1), '周期。次まで', Math.ceil(end / 64 + 5), '周期');
