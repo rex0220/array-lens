@@ -31,6 +31,8 @@ beforeEach(() => {
   frames.clear();
   pictures.length = 0;
   vi.spyOn(performance, 'now').mockImplementation(() => now);
+  localStorage.clear();
+  vi.spyOn(navigator, 'language', 'get').mockReturnValue('ja'); // 名前は、日本語で探す
   vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback): number => {
     frames.set((booked += 1), draw);
     return booked;

@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { FIRST_VIEW, type View } from '../share/view';
-import { ja } from '../text';
+import { TEXTS } from '../text';
+import { useLanguage } from './hooks/use-language';
 import { usePlayer } from './hooks/use-player';
 import { ControlPanel } from './panels/ControlPanel';
 import { FigurePanel, MiniFigures } from './panels/Figures';
 import { Header } from './panels/Header';
 import { MetersPanel } from './panels/MetersPanel';
-import { Panel } from './panels/Panel';
+import { StoryPanel } from './panels/StoryPanel';
 import { ValuesPanel } from './panels/ValuesPanel';
 import { createBrush } from './panels/WaveFigure';
 
@@ -17,12 +18,15 @@ export function App() {
   const [view, setView] = useState(FIRST_VIEW);
   const change = (part: Partial<View>): void => setView((before) => ({ ...before, ...part }));
   const [brush] = useState(createBrush);
-  const text = ja;
+  const [language, setLanguage] = useLanguage();
+  const text = TEXTS[language];
   const { look } = view;
   return (
     <div className="page">
       <Header
         text={text}
+        language={language}
+        onLanguage={setLanguage}
         experiment={player.experiment}
         onExperiment={(next) => {
           act((p) => p.open(next));
@@ -32,9 +36,7 @@ export function App() {
       <ControlPanel player={player} act={act} look={look} onLook={(next) => change({ look: next })} text={text} />
       <main className="screen">
         <div className="lead">
-          <Panel title={text.story.title} area="story" scrolls>
-            <p className="text-[0.8125rem] text-faint">{text.pending}</p>
-          </Panel>
+          <StoryPanel state={player.state} look={look} text={text} />
           <FigurePanel handle={handle} brush={brush} view={view} onView={change} text={text} />
         </div>
         <MiniFigures handle={handle} brush={brush} view={view} text={text} />

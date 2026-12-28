@@ -28,6 +28,18 @@ export function gapOf({ arrows }: ArrowSum): Gap | null {
   return { path, shift, total, same: rest <= -180 + NEAR ? rest + 360 : rest };
 }
 
+/** 矢印をつないだ形（4.9）。1 本だけ・まっすぐ・輪・行って戻る・曲がる */
+export type Shape = 'single' | 'straight' | 'loop' | 'zigzag' | 'bend';
+
+/** 形は、選び方でなく、足し算の結果から決める（AD-20）。elements は、素子の数の全部 */
+export function shapeOf(sum: ArrowSum, elements: number): Shape {
+  const gap = gapOf(sum);
+  if (gap === null) return 'single';
+  if (sum.strength >= 0.999 * (sum.arrows.length / elements) ** 2) return 'straight';
+  if (!isAlmostZero(sum.strength)) return 'bend';
+  return 180 - Math.abs(gap.same ?? gap.total) <= 1 ? 'zigzag' : 'loop';
+}
+
 /** 目標の角度で操作しているときの、±180° に折り返す前の位相差（DEF-02）。折り返していなければ `null` */
 export function unwrappedPhaseOf(setting: Setting): number | null {
   const { elements, spacing, steer } = setting;

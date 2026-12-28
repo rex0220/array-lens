@@ -123,7 +123,7 @@ function SumLines({ emission, look, text }: Omit<LooksProps, 'onLook'>) {
 
 /** 図の見かたと、単純にした点 */
 function Notes({ view: { figure, show }, isSwitching, text }: { readonly view: View; readonly isSwitching: boolean; readonly text: Text }): ReactNode {
-  if (figure === 'pattern') return `${isSwitching ? text.pattern.before : ''}${text.pattern.note}`;
+  if (figure === 'pattern') return `${isSwitching ? text.pattern.before + text.gap : ''}${text.pattern.note}`;
   if (figure === 'arrows') {
     return (
       <>
@@ -135,7 +135,7 @@ function Notes({ view: { figure, show }, isSwitching, text }: { readonly view: V
     );
   }
   const t = text.wave;
-  if (show === 'mean') return `${t.mean}${t.notes.mean}`;
+  if (show === 'mean') return t.mean + text.gap + t.notes.mean;
   return (
     <>
       <i className="key bg-crest" />
@@ -143,8 +143,7 @@ function Notes({ view: { figure, show }, isSwitching, text }: { readonly view: V
       <i className="key bg-trough outline outline-line" />
       {t.trough}
       <i className="key is-line bg-ink" />
-      {t.top}　{t.dials}
-      {t.notes.wave}
+      {t.top}　{t.dials + text.gap + t.notes.wave}
     </>
   );
 }

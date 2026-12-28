@@ -1,14 +1,19 @@
 import { type ExperimentId, EXPERIMENTS } from '../../samples';
-import type { Text } from '../../text';
+import { type Language, LANGUAGES, type Text } from '../../text';
+import { Segments } from './Button';
+
+const LANGUAGE_CHOICES = (Object.keys(LANGUAGES) as Language[]).map((key) => ({ key, label: key.toUpperCase(), name: LANGUAGES[key], lang: key }));
 
 interface HeaderProps {
   readonly text: Text;
+  readonly language: Language;
+  readonly onLanguage: (language: Language) => void;
   readonly experiment: ExperimentId;
   readonly onExperiment: (experiment: ExperimentId) => void;
 }
 
-/** 題名と、実験を選ぶ欄 */
-export function Header({ text, experiment, onExperiment }: HeaderProps) {
+/** 題名と、実験と言語を選ぶ欄 */
+export function Header({ text, language, onLanguage, experiment, onExperiment }: HeaderProps) {
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1 max-[32rem]:gap-x-1">
       <h1 className="text-lg leading-7 font-bold whitespace-nowrap max-md:text-base max-[32rem]:text-sm">{text.title}</h1>
@@ -22,6 +27,9 @@ export function Header({ text, experiment, onExperiment }: HeaderProps) {
           ))}
         </select>
       </label>
+      <div className="ml-auto shrink-0">
+        <Segments label={text.language} current={language} choices={LANGUAGE_CHOICES} onChoose={onLanguage} />
+      </div>
     </header>
   );
 }

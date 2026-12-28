@@ -1,0 +1,104 @@
+// 解説の場面と、書く値（UI-08、docs/architecture.md 4.11）。文字は含まない。文は src/text/story.ts が作る。
+import { arrowsAt, decibelsOf, type Emission, emissionsOf, phaseOf, type Reading, readingOf, type Setting, type State, TICKS_PER_PERIOD } from '../engine';
+import { type Follow, type Look, seenOf } from './look';
+import { type Gap, gapOf, type Shape, shapeOf, unwrappedPhaseOf } from './sum';
+
+/** 1 段落めの場面。角度は度、間隔と道のりは波長、`decibels` は、素子の全部がそろったときとくらべた強さ */
+export type Scene =
+  /** 切り替えた瞬間と、途中。`periods` は、切り替えてからの周期の数で、波が進んだ波長の数と同じ。`before` と `now` は、ビームの向き */
+  | { readonly kind: 'switched' | 'spreading'; readonly periods: number; readonly before: readonly number[]; readonly now: readonly number[] }
+  | { readonly kind: 'single'; readonly elements: number; readonly decibels: number }
+  /** 一部だけ出している。`width` と `fewer` は、いまの幅と、1 個少ないときの幅。決まらなければ `null` */
+  | { readonly kind: 'adding'; readonly active: number; readonly elements: number; readonly main: readonly number[]; readonly decibels: number; readonly width: number | null; readonly fewer: number | null }
+  /** 左右に同じ数ずつ。`angles` は、そろう向きのすべて。`isOdd` は、素子の数が奇数か */
+  | { readonly kind: 'pair'; readonly angles: readonly number[]; readonly isOdd: boolean }
+  /** `most` は、道のりの差で作れる、いちばん大きいずれ（度） */
+  | { readonly kind: 'none'; readonly phase: number; readonly most: number }
+  /** `turns` は、`main` の向きとの、隣との道のりの差の違い（波長）の、いちばん大きいもの。`single` は、`held` を変えずに狭くしたとき、ビームが 1 本になる、いちばん広い間隔 */
+  | { readonly kind: 'grating'; readonly spacing: number; readonly main: number; readonly others: readonly number[]; readonly turns: number; readonly held: Setting['steer']['by']; readonly single: number }
+  /** `edges` は、出かかっている端（±90°） */
+  | { readonly kind: 'spilling'; readonly main: number; readonly edges: readonly number[]; readonly decibels: number }
+  /** `phase` は、±180° に折り返す前の値。正なら遅らせる。`path` は、隣との道のりの差 */
+  | { readonly kind: 'steered'; readonly angle: number; readonly phase: number; readonly path: number }
+  | { readonly kind: 'front'; readonly elements: number };
+
+/** 2 段落め。見る向きの、矢印の足し算 */
+export interface Toward {
+  readonly angle: number;
+  readonly hasBeam: boolean;
+  /** 選んだのに、いまの設定に無いもの */
+  readonly missing: Exclude<Follow, 'beam'> | null;
+  readonly shape: Shape;
+  readonly gap: Gap | null;
+  /** 足した長さの、まっすぐ並んだときとの比 */
+  readonly share: number;
+}
+
+export interface Story {
+  readonly scene: Scene;
+  /** 切り替えの間は `null`。2 段落めも、切り替えのことを書く */
+  readonly toward: Toward | null;
+  /** 折り返す前の位相差と、折り返した後の位相差。同じなら `null`（DEF-02） */
+  readonly wrapped: { readonly raw: number; readonly phase: number } | null;
+  /** ビームがあるのに、波の図の範囲の中では、まとまらないか（PHY-05） */
+  readonly isLoose: boolean;
+}
+
+const sinDegrees = (angle: number): number => Math.sin((angle * Math.PI) / 180);
+
+/** edge より狭い、いちばん広い 0.01 刻みの間隔。境目ちょうどでは、±90° に別のビームが残る */
+const spacingBelow = (edge: number): number => (Math.ceil(edge * 100 - 1e-9) - 1) / 100;
+
+/** ビームが 1 本だけになる間隔の境目。目標の角度か位相差の、操作しているほうを変えずに狭くする */
+const edgeOf = ({ steer }: Setting): number => (steer.by === 'angle' ? 1 / (1 + Math.abs(sinDegrees(steer.angle))) : 1 - Math.abs(steer.phase) / 360);
+
+function settledScene(emission: Emission, { aligned, main, width, grating, spill, phase }: Reading): Scene {
+  const { setting, active } = emission;
+  const { elements, spacing, steer } = setting;
+  const [only] = main;
+  const decibels = decibelsOf((active / elements) ** 2); // 出している波が、そろう向きで
+  if (active === 1) return { kind: 'single', elements, decibels };
+  if (only === undefined) return { kind: 'none', phase, most: 360 * spacing };
+  if (active < elements) return { kind: 'adding', active, elements, main, decibels, width, fewer: readingOf({ setting, active: active - 1 }).width };
+  if (main.length > 1) return { kind: 'pair', angles: aligned, isOdd: elements % 2 === 1 };
+  if (grating === 'appears') {
+    const others = aligned.filter((angle) => angle !== only);
+    const turns = Math.max(...others.map((angle) => Math.round(spacing * Math.abs(sinDegrees(angle) - sinDegrees(only)))));
+    return { kind: 'grating', spacing, main: only, others, turns, held: steer.by, single: spacingBelow(edgeOf(setting)) };
+  }
+  if (spill !== null) return { kind: 'spilling', main: only, edges: spill.angles, decibels: decibelsOf(spill.strength) };
+  if (only === 0) return { kind: 'front', elements };
+  const raw = unwrappedPhaseOf(setting) ?? phase;
+  return { kind: 'steered', angle: only, phase: raw, path: Math.abs(raw) / 360 }; // そろう向きでは、道のりの差が、ずらした分と同じ
+}
+
+function towardOf(emission: Emission, { main }: Reading, look: Look): Toward {
+  const { setting, active } = emission;
+  const { angle, isMissing } = seenOf(emission, look);
+  const sum = arrowsAt(emission, angle);
+  return {
+    angle,
+    hasBeam: main.length > 0,
+    missing: isMissing && (look === 'zero' || look === 'side') ? look : null,
+    shape: shapeOf(sum, setting.elements),
+    gap: gapOf(sum),
+    share: (Math.sqrt(sum.strength) * setting.elements) / active,
+  };
+}
+
+/** いま起きていること。状態と見る向きだけで決まり、通ってきた道と、動いているかどうかにはよらない。時刻は、落ち着いた波では一巡するだけなので、使わない */
+export function explain({ setting, active, switching }: Omit<State, 'tick'>, look: Look): Story {
+  const { before, now } = emissionsOf({ setting, active, tick: 0, switching });
+  const reading = readingOf(now);
+  const raw = unwrappedPhaseOf(now.setting);
+  const scene: Scene =
+    switching === null || before === null
+      ? settledScene(now, reading)
+      : { kind: switching.elapsed === 0 ? 'switched' : 'spreading', periods: switching.elapsed / TICKS_PER_PERIOD, before: readingOf(before).main, now: reading.main };
+  return {
+    scene,
+    toward: switching === null ? towardOf(now, reading, look) : null,
+    wrapped: raw === null ? null : { raw, phase: phaseOf(now.setting.spacing, now.setting.steer) },
+    isLoose: reading.gathers === false,
+  };
+}

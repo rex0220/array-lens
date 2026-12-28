@@ -15,7 +15,16 @@ export function signed(value: number, digits = 0): string {
 /** 向きと位相差。整数なら整数で、ほかは小数 1 桁 */
 export const degrees = (value: number): string => `${signed(value, Math.abs(value - Math.round(value)) < 1e-9 ? 0 : 1)}°`;
 
+/** 左右や前後を言葉で書くときの、角度の大きさ */
+export const sizeDegrees = (value: number): string => degrees(Math.abs(value)).replace('+', '');
+
 /** 幅のように、向きの無い角度 */
 export const plainDegrees = (value: number): string => `${fixed(value, 1)}°`;
 
+/** 終わりの 0 を省いた、小数 digits 桁まで */
+export const trimmed = (value: number, digits: number): string => fixed(value, digits).replace(/(\.\d*?)0*$/, (_, kept: string) => (kept === '.' ? '' : kept));
+
 export const decibels = (value: number): string => `${fixed(value, 1)} dB`;
+
+/** 数と、すぐ後の単位や語の間で、行を折らせない。「0.25」と「波長」が、2 行に分かれないように */
+export const unbroken = (sentence: string): string => sentence.replace(/(\d) (?=\S)/g, '$1\u00a0');

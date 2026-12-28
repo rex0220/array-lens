@@ -7,6 +7,7 @@ import type { FigureKey, Show, Tab } from '../share/view';
 
 export const ja = {
   title: 'Array Lens',
+  language: '言語',
   experiment: '実験',
   experiments: {
     'front-1': '正面',
@@ -15,8 +16,6 @@ export const ja = {
     'cancel-1': '正面を消す',
     'switch-1': '向きを切り替えた瞬間',
   } satisfies Record<ExperimentId, string>,
-  /** まだ作っていない欄 */
-  pending: 'この欄は、まだ作っていません。',
   none: '無し',
   unsure: '決まらない',
   /** とても弱い強さ */
@@ -25,6 +24,8 @@ export const ja = {
   both: (values: readonly string[]) => values.join(' と '),
   /** 切り替えの前と後（PHY-08） */
   change: '→',
+  /** 文と文の間 */
+  gap: '',
   controls: {
     title: '操作',
     run: '▶ Run',
@@ -58,7 +59,98 @@ export const ja = {
   wavelengths: (count: string) => `${count} 波長`,
   /** 出している数と、全部の数 */
   outOf: (active: number, elements: number) => `${active}/${elements}`,
-  story: { title: '解説' },
+  /** 解説（4.11）。`place` は、`story.place` で作った「どの向きか」。いつも、文の頭か、「、」の後に置く */
+  story: {
+    title: '解説',
+    /** 向き。front は正面だけのとき */
+    place: { front: '正面（0°）', toward: (angles: readonly string[]) => `${angles.join(' と ')} ` },
+    /** 場面 1・2 */
+    switched: {
+      title: 'いま、ビームの向きを切り替えました',
+      body: (before: string, now: string) => `${before}から、${now}に切り替えたところです。図は、まだどこも変わっていません。すでに出た波は、曲げられないからです。変化は、それぞれの素子の所から、波の速さで広がります。`,
+      beam: (place: string) => `${place}に向かうビーム`,
+      beams: (place: string) => `${place}に向かうビーム`,
+      noBeam: 'ビームの無い状態',
+    },
+    spreading: {
+      title: (periods: string) => `${periods} 周期の間に、新しい波が ${periods} 波長まで進みました`,
+      old: (periods: string, place: string) => `どの素子からも ${periods} 波長より遠い所にあるのは、切り替える前に出た波だけです。まだ、${place}へ進んでいます。すでに出た波は、曲げられません。`,
+      oldPlain: (periods: string) => `どの素子からも ${periods} 波長より遠い所にあるのは、切り替える前に出た波だけです。すでに出た波は、曲げられません。`,
+    },
+    switching: {
+      grows: (beam: string) => `新しい波が、アンテナの側から、${beam}を作っていきます。`,
+      growsNone: '新しい波は、ビームになりません。',
+      still: '変えたのは、波を出すずらし方だけです。動かす物が無いので、この計算で待つのは、波が進む時間だけです。',
+      scale: '画面は、見えるように、とても遅くしています。たとえば周波数が 10 GHz なら、1 周期は 0.1 ナノ秒、1 波長は約 3 cm です。',
+    },
+    single: {
+      title: '波を出しているのは、素子 1 個だけです',
+      body: (level: string, elements: number) => `素子 1 個の波は、丸く広がり、どの向きにも同じ強さで進みます。1 個だけでは、向きを選べません。強さは、${elements} 個の全部がそろったときとくらべて ${level} です。`,
+    },
+    adding: {
+      title: (active: number) => `${active} 個の波がそろって、振れ幅は ${active} 倍です`,
+      body: (place: string, active: number, level: string, elements: number) => `${place}では、${active} 個の波がそろい、振れ幅は、素子 1 個のときの ${active} 倍です。強さは、${elements} 個の全部がそろったときとくらべて ${level} です。`,
+      width: (width: string) => `ビームの幅は ${width} です。`,
+      noWidth: 'ビームの端が ±90° の外に出るので、幅は決まりません。',
+      fewer: (width: string) => `1 個少ないと、${width} に広がります。`,
+      fewerUnsure: '1 個少ないと、ビームの端が ±90° の外に出て、幅が決まりません。',
+      fewerNone: '1 個少ないと、ビームはできません。',
+    },
+    pair: {
+      title: '同じ強さのビームが、左右に 1 つずつ出ています',
+      titleMany: '同じ強さのビームが、左右に 2 つずつ出ています',
+      front: '隣どうしが 180° ずれているので、正面では、山と谷が重なって消し合います。',
+      odd: '素子の数が奇数なので、1 個ぶんの波は残ります。',
+      body: (place: string) => `${place}では、道のりの差が、ずらした分と打ち消し合って、波がそろいます。この位相差のまま、間隔を 0.5 波長より狭くすると、どちらの側のビームも無くなります。片方だけを残すことはできません。`,
+    },
+    none: {
+      title: '波がそろう向きは、ありません',
+      body: (phase: string, most: string) => `隣の素子とは、波が ${phase} ずれています。道のりの差で打ち消せるのは、${most} までです。どの向きでも打ち消しきれないので、出している波の全部がそろうことはありません。`,
+    },
+    grating: {
+      title: (count: number) => `同じ強さのビームが、${count} つ出ています`,
+      body: (spacing: string, place: string, main: string, turns: string) => `間隔が ${spacing} 波長あるので、${place}でも波がそろいます。隣との道のりの差が、${main} とくらべて、ちょうど ${turns}だけ違うからです。`,
+      once: '1 波長',
+      more: '1 波長か、その整数倍',
+      name: '山は 1 波長ごとに並ぶので、また山と山が重なります。意図しない向きに出る、同じ強さのビームを、グレーティングローブと呼びます。',
+      angle: (spacing: string) => `いまの角度のまま、間隔を ${spacing} 波長まで狭くすると、ビームは 1 本になります。`,
+      phase: (spacing: string) => `いまの位相差のまま、間隔を ${spacing} 波長まで狭くすると、ビームは 1 本になります。`,
+    },
+    spilling: {
+      title: (edges: string) => `${edges} の端に、別のビームが出かかっています`,
+      body: (place: string, edges: string, level: string) => `ビームは、${place}に出ています。${edges} の強さは ${level} です。間隔をもう少し広げると、そこにも、同じ強さのビームが出ます。`,
+    },
+    steered: {
+      title: (phase: string, place: string) => `隣を ${phase} ずつずらすと、${place}でそろいます`,
+      later: (place: string, path: string, phase: string) => `${place}への道のりは、右の素子ほど、1 つにつき ${path} 波長（${phase}）短くなります。波を ${phase} ずつ遅らせて出すと、ちょうど打ち消し合って、山がそろいます。`,
+      earlier: (place: string, path: string, phase: string) => `${place}への道のりは、右の素子ほど、1 つにつき ${path} 波長（${phase}）長くなります。波を ${phase} ずつ早めて出すと、ちょうど打ち消し合って、山がそろいます。`,
+      still: 'アンテナは動いていません。変えたのは、波を出すずらし方だけです。',
+    },
+    front: {
+      title: '山が、正面でそろっています',
+      body: (elements: number) => `${elements} 個の素子が、そろって波を出しています。正面では、どの素子からの道のりも同じなので、山と山が重なり、振れ幅は、素子 1 個のときの ${elements} 倍になります。`,
+    },
+    /** どの場面にも足すことがある文（PHY-05、DEF-02） */
+    loose: 'ただし、波の図の範囲は近すぎて、まだビームにまとまっていません。',
+    wrapped: { same: (one: string, other: string) => `波を ${one}のと、${other}のは、同じことです。`, later: (phase: string) => `${phase} ずつ遅らせる`, earlier: (phase: string) => `${phase} ずつ早める`, none: 'ずらさない' },
+    /** 2 段落め。見る向きの、矢印の足し算 */
+    toward: {
+      lacks: { beam: 'ビームはありません。', zero: '強さが 0 になる向きはありません。', side: 'サイドローブはありません。' } satisfies Record<Follow, string>,
+      seeing: (place: string) => `いま見ているのは、${place}です。`,
+      here: 'ここでは、',
+      at: (place: string) => `${place}では、`,
+      alone: '矢印は 1 本なので、見る向きを変えても、強さは変わりません。',
+      level: '道のりの差も、ずらした分も無いので、矢印がまっすぐ並びます。',
+      cancels: (path: string, shift: string) => `道のりの分（${path}）と、ずらした分（${shift}）が打ち消し合い、矢印がまっすぐ並びます。`,
+      turns: (path: string, shift: string, total: string) => `道のりの分（${path}）と、ずらした分（${shift}）を足すと、${total} です。360° 回ると同じ向きになるので、矢印がまっすぐ並びます。`,
+      almost: (gap: string) => `隣の矢印との差が ${gap} だけなので、ほぼまっすぐ並びます。`,
+      loop: (gap: string) => `矢印が ${gap} ずつ回って、元の所に戻ります。波が打ち消し合って、消えます。`,
+      zigzag: '矢印が、右と左に交互に進んで、元の所に戻ります。波が打ち消し合って、消えます。',
+      bend: (gap: string, share: string) => `矢印が ${gap} ずつ曲がるので、足した長さは、まっすぐ並んだときの ${share}です。`,
+      percent: (count: number) => `${count}% `,
+      tiny: '1% 未満',
+    },
+  },
   figures: {
     choose: '大きく見る図',
     titles: { wave: '波の図', pattern: '放射パターン', arrows: '矢印の足し算' } satisfies Record<FigureKey, string>,
