@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { phaseOf, type Range, RANGES, readingOf, TICKS_PER_PERIOD } from '../../engine';
-import { beamAngleOf } from '../../explain';
+import { beamAngleOf, type Look, LOOK_RANGE, seenOf } from '../../explain';
 import type { Text } from '../../text';
 import { degrees, fixed } from '../../text/format';
 import type { PlayerHandle } from '../hooks/use-player';
@@ -8,7 +8,11 @@ import { type SliderKey, SLIDERS, SPEEDS, UNITS } from '../model/player';
 import { Button, Segments } from './Button';
 import { Slider } from './Slider';
 
-type ControlPanelProps = Pick<PlayerHandle, 'player' | 'act'> & { readonly text: Text };
+interface ControlPanelProps extends Pick<PlayerHandle, 'player' | 'act'> {
+  readonly look: Look;
+  readonly onLook: (look: Look) => void;
+  readonly text: Text;
+}
 
 const GROUP = 'flex max-w-full flex-wrap items-center gap-1.5 text-xs whitespace-nowrap text-muted';
 
@@ -21,7 +25,7 @@ interface Row {
 }
 
 /** 設定を変える 5 本のスライダーに出すもの（DEF-01・02・04） */
-function rowsOf({ player: { state }, text }: ControlPanelProps): Readonly<Record<SliderKey, Row>> {
+function rowsOf({ player: { state }, text }: Pick<ControlPanelProps, 'player' | 'text'>): Readonly<Record<SliderKey, Row>> {
   const { setting, active } = state;
   const { elements, spacing, steer } = setting;
   const emission = { setting, active };
@@ -44,12 +48,13 @@ function rowsOf({ player: { state }, text }: ControlPanelProps): Readonly<Record
 }
 
 /** 操作（UI-06）。狭い窓では、いつも要るもののほかを畳む（4.5） */
-export function ControlPanel({ player, act, text }: ControlPanelProps) {
+export function ControlPanel({ player, act, look, onLook, text }: ControlPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const t = text.controls;
   const { state, session, isRunning, isAtStart, speed, unit } = player;
   const { tick, switching, active, setting } = state;
-  const rows = rowsOf({ player, act, text });
+  const rows = rowsOf({ player, text });
+  const { angle } = seenOf({ setting, active }, look);
   const inWide = isOpen ? '' : 'max-md:hidden';
   const periods = fixed((switching?.elapsed ?? tick) / TICKS_PER_PERIOD, 2);
 
@@ -92,6 +97,8 @@ export function ControlPanel({ player, act, text }: ControlPanelProps) {
         {SLIDERS.map((key) => (
           <Slider key={key} label={text.sliders[key]} {...rows[key]} className={key === 'angle' || key === 'phase' ? '' : inWide} onHold={() => act((p) => p.hold(key))} onSlide={(value) => act((p) => p.slide(key, value))} onRelease={() => act((p) => p.release(key))} />
         ))}
+        {/* 見え方なので、記録に残らず、ほかのスライダーを動かしている間も動く */}
+        <Slider label={text.sliders.look} range={LOOK_RANGE} value={Math.round(angle)} written={degrees(angle)} className={inWide} onSlide={onLook} />
       </div>
     </section>
   );

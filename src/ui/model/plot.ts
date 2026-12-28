@@ -45,6 +45,9 @@ export function lookLineOf({ setting, active }: State, angle: number): readonly 
   return [{ x: root, y: 0 }, { x: root + length * across, y: length * along }];
 }
 
+/** 図の中を押した所の、origin から見た向き（度）。1° ごとに丸める。origin より下を押したら、真横とみなす。画面の座標なので、y は下が正 */
+export const angleFrom = (origin: Point, { x, y }: Point): number => Math.round((Math.atan2(x - origin.x, Math.max(0, origin.y - y)) * 180) / Math.PI) + 0; // -0 を 0 にそろえる
+
 /** 図の欄の中での、絵とダイヤルの置き場所（ピクセル） */
 export interface Frame {
   /** 1 波長の長さ */
@@ -66,9 +69,9 @@ const GAP = 26;
 /** 絵とダイヤルの間 */
 const LEAD = 12;
 
-/** 絵の縦横の比を変えずに、欄にいちばん大きく収める。text は、ふつうの文字の大きさを 1 とした倍率 */
-export function frameOf(width: number, height: number, text: number, elements: number): Frame {
-  const strip = STRIP * text;
+/** 絵の縦横の比を変えずに、欄にいちばん大きく収める。text は、ふつうの文字の大きさを 1 とした倍率。小さい図では、ダイヤルの場所を取らない */
+export function frameOf(width: number, height: number, text: number, elements: number, isSmall = false): Frame {
+  const strip = isSmall ? 0 : STRIP * text;
   const scale = Math.max(0, Math.min(width / VIEW.width, (height - strip) / VIEW.depth));
   const size = { width: VIEW.width * scale, height: VIEW.depth * scale };
   const [left, top] = [(width - size.width) / 2, Math.max(0, (height - strip - size.height) / 2)];

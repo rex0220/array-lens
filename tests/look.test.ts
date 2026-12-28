@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { type Emission, phaseOf, readingOf, type Steer } from '../src/engine';
-import { beamAngleOf } from '../src/explain';
+import { arrowsAt, type Emission, nullsOf, phaseOf, readingOf, type Steer } from '../src/engine';
+import { beamAngleOf, seenOf } from '../src/explain';
+import { naiveStrength } from './naive';
 
-// 見る向きの「ビーム」（UI-04、設計書 4.9 の表）
+// 見る向きの決め方（UI-04、設計書 4.9 の表）
 
 const emission = (elements: number, spacing: number, steer: Steer, active = elements): Emission => ({ setting: { elements, spacing, steer }, active });
 const angle = (value: number): Steer => ({ by: 'angle', angle: value });
@@ -44,5 +45,46 @@ describe('「ビーム」の向き（UI-04、設計書 4.9）', () => {
         else expect(Math.abs(Math.sin((seen * Math.PI) / 180))).toBeCloseTo(Math.min(1, nearest), 9);
       }
     }
+  });
+});
+
+describe('「消える向き」「サイドローブ」と、自分で選ぶ向き（UI-04、設計書 4.9）', () => {
+  it('消える向きは、ビームにいちばん近いもの。同じ近さなら正の側で、そこでは強さが 0', () => {
+    const closed = (each: Emission): number => {
+      const { angle: seen, isMissing } = seenOf(each, 'zero');
+      expect(isMissing).toBe(false);
+      expect(arrowsAt(each, seen).strength).toBeLessThan(1e-25);
+      return seen;
+    };
+    expect(closed(emission(8, 0.5, angle(0)))).toBeCloseTo((Math.asin(1 / 4) * 180) / Math.PI, 9); // 左右の ±14.5° が、同じ近さ
+    expect(closed(emission(8, 0.5, angle(30)))).toBeCloseTo((Math.asin(1 / 4) * 180) / Math.PI, 9); // 右は +48.6° で、左が近い
+    expect(closed(emission(8, 0.5, angle(-30)))).toBeCloseTo((-Math.asin(1 / 4) * 180) / Math.PI, 9);
+    expect(closed(emission(8, 0.5, angle(0), 4))).toBeCloseTo(30, 9); // 出している数で決まる
+    expect(closed(emission(2, 0.5, phase(180)))).toBe(0); // ビームは ±90° にあり、正面で消える
+  });
+
+  it('サイドローブは、いちばん強い山の向き。同じ強さが 2 つ以上あれば、いちばん大きい角度', () => {
+    for (const each of [emission(8, 0.5, angle(0)), emission(8, 0.5, angle(-30)), emission(4, 1.2, angle(0)), emission(12, 0.5, phase(70), 5)]) {
+      const { angle: seen, isMissing } = seenOf(each, 'side');
+      const { side } = readingOf(each);
+      expect([seen, isMissing]).toEqual([Math.max(...side!.angles), false]);
+      expect(arrowsAt(each, seen).strength).toBeCloseTo(side!.strength, 9);
+    }
+  });
+
+  it('無ければ、ビームの向きを見て、無いことを知らせる。戻ったら、また付いていく', () => {
+    const [one, two, narrow] = [emission(8, 0.5, angle(20), 1), emission(2, 0.5, angle(20)), emission(2, 0.25, angle(0))];
+    expect([nullsOf(one), nullsOf(narrow), readingOf(two).side]).toEqual([[], [], null]);
+    expect([seenOf(one, 'zero'), seenOf(one, 'side'), seenOf(two, 'side')]).toEqual(Array(3).fill({ angle: 20, isMissing: true }));
+    expect(seenOf(narrow, 'zero')).toEqual({ angle: 0, isMissing: true });
+    expect(seenOf(two, 'zero').isMissing).toBe(false);
+    // ビームが無い設定では、「ビーム」の向きは正面で、そこで矢印が閉じる
+    const none = emission(4, 0.25, phase(180));
+    expect([readingOf(none).main, seenOf(none, 'beam'), seenOf(none, 'zero')]).toEqual([[], { angle: 0, isMissing: false }, { angle: 0, isMissing: false }]);
+    expect(naiveStrength({ ...none.setting, active: none.active }, 0)).toBeLessThan(1e-25);
+  });
+
+  it('自分で選んだ向きは、どの設定でもそのまま', () => {
+    for (const each of [emission(8, 0.5, angle(20)), emission(8, 0.5, angle(20), 1), emission(4, 0.25, phase(180))]) expect([-90, 0, 37].map((look) => seenOf(each, look))).toEqual([-90, 0, 37].map((look) => ({ angle: look, isMissing: false })));
   });
 });

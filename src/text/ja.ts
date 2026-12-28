@@ -1,6 +1,7 @@
 import type { Grating, StepUnit } from '../engine';
+import type { Follow } from '../explain';
 import type { ExperimentId } from '../samples';
-import type { Show } from '../share/view';
+import type { FigureKey, Show, Tab } from '../share/view';
 
 // 画面の文（docs/architecture.md 4.2）。数は、書き方をそろえるため、文字にしてから渡す。
 
@@ -18,6 +19,8 @@ export const ja = {
   pending: 'この欄は、まだ作っていません。',
   none: '無し',
   unsure: '決まらない',
+  /** とても弱い強さ */
+  zero: 'ほぼ 0',
   /** 2 つの値を並べる */
   both: (values: readonly string[]) => values.join(' と '),
   /** 切り替えの前と後（PHY-08） */
@@ -50,15 +53,28 @@ export const ja = {
       notSwitching: '向きを切り替えている間だけ選べます。落ち着いた波は、1 周期で元に戻るためです。',
     },
   },
-  sliders: { angle: '目標の角度', phase: '位相差', spacing: '間隔', elements: '素子の数', active: '出す素子' },
+  sliders: { angle: '目標の角度', phase: '位相差', spacing: '間隔', elements: '素子の数', active: '出す素子', look: '見る向き' },
   /** 間隔の読み上げ */
   wavelengths: (count: string) => `${count} 波長`,
   /** 出している数と、全部の数 */
   outOf: (active: number, elements: number) => `${active}/${elements}`,
   story: { title: '解説' },
-  values: { title: '詳しい値' },
+  figures: {
+    choose: '大きく見る図',
+    titles: { wave: '波の図', pattern: '放射パターン', arrows: '矢印の足し算' } satisfies Record<FigureKey, string>,
+  },
+  /** 見る向きの決め方（4.9） */
+  looks: {
+    title: '見る向き',
+    names: { beam: 'ビーム', zero: '消える向き', side: 'サイドローブ' } satisfies Record<Follow, string>,
+    /** 選べないわけ */
+    why: { zero: 'いまの設定では、強さが 0 になる向きがありません。', side: 'いまの設定では、サイドローブがありません。' } satisfies Record<Exclude<Follow, 'beam'>, string>,
+    /** 無いもの。見る向きの横に書く */
+    lacks: { beam: 'ビームは無し', zero: '消える向きは無し', side: 'サイドローブは無し' } satisfies Record<Follow, string>,
+    /** 見ている向きと、その強さ */
+    line: (angle: string, level: string, lacks: readonly string[]) => `見る向き ${angle}${lacks.length === 0 ? '' : `（${lacks.join('、')}）`}: ${level}`,
+  },
   wave: {
-    title: '波の図',
     /** 図の読み上げの名前。beam は、ビームが無ければ `null` */
     name: (beam: string | null) => (beam === null ? '波の図。ビームは無し' : `波の図。ビームの向き ${beam}`),
     show: '見せ方',
@@ -75,6 +91,40 @@ export const ja = {
     } satisfies Record<Show, string>,
     front: '新しい波の先',
   },
+  pattern: {
+    name: (look: string) => `放射パターン。${look}`,
+    /** 単純にした点（PHY-05・06） */
+    note: '十分に遠い所での強さ（dB）。波の図の範囲は近いので、同じにはなりません。裏側にも同じ形で出ますが、描いていません。押した向きが「見る向き」になります。',
+    before: '破線は、切り替えの前です。',
+  },
+  arrows: {
+    name: (look: string) => `矢印の足し算。${look}`,
+    each: '素子 1 つの波',
+    sum: '足した波',
+    note: '時刻で回る分は止めて、素子 0 を右向きに固定しています。',
+    /** 隣との差。道のりとずらした分が打ち消し合うと、そろう（GEN-01） */
+    gap: (path: string, shift: string, total: string) => `隣との差: 道のり ${path} ＋ ずらした分 ${shift} ＝ ${total}`,
+    same: (total: string, same: string) => `${total} は、${same} と同じ向き`,
+    alone: '出している素子は 1 個なので、足す相手がありません',
+  },
+  values: {
+    title: '詳しい値',
+    tabs: { values: '値', each: '素子ごと' } satisfies Record<Tab, string>,
+    /** 切り替えの間の断り */
+    after: '切り替えた後の値です。',
+    unwrapped: '折り返す前の位相差',
+    aligned: 'そろう向き',
+    side: 'いちばん強いサイドローブ',
+    spill: '端に出かかっている強さ',
+    gathers: '波の図の中で、ビームにまとまるか',
+    gathering: { yes: 'まとまる', no: 'まとまらない' },
+    width: 'アレイの幅',
+    target: '目標の角度',
+    byPhase: '位相差で操作中',
+    /** 素子ごとの表の、上に書く文 */
+    eachOf: (look: string) => `${look} の向きで、素子 0 とくらべた角度です。`,
+    columns: ['素子', '道のりの分', 'ずらした分', '矢印の向き'],
+  },
   meters: {
     title: '計測',
     beam: 'ビームの向き',
@@ -84,7 +134,6 @@ export const ja = {
     grating: '別の向きのビーム',
     gratings: { none: '無し', spilling: '端に出かかっている', appears: 'ある' } satisfies Record<Grating, string>,
     look: '見る向きの強さ',
-    zero: 'ほぼ 0',
   },
 };
 

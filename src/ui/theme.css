@@ -23,6 +23,8 @@
   /* 波の図の、いちばん濃い山と谷。model/paint.ts の色の表の両端と同じ（4.6） */
   --color-crest: #ffc27a;
   --color-trough: #001a5c;
+  /* 放射パターンと、素子 1 つの矢印 */
+  --color-arrow: #9d8df5;
 
   --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 }

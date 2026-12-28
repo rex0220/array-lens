@@ -24,7 +24,7 @@ export function frame(milliseconds = 16): void {
 export const isBooked = (): boolean => frames.size > 0;
 
 /** 図の欄の大きさ（ピクセル）。happy-dom は並べないので、決めて渡す */
-const BOX = { width: 790, height: 640 };
+const BOX = { left: 0, top: 0, width: 790, height: 640 };
 
 beforeEach(() => {
   now = 1000;

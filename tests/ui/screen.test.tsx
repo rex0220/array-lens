@@ -31,7 +31,7 @@ describe('開いたとき（UI-06・09）', () => {
     expect([clock(), isBooked(), isShowing(FRONT)]).toEqual(['時刻 0.00 周期', false, true]);
     expect(within(screen.getByRole('combobox')).getAllByRole('option').map((each) => each.textContent)).toEqual(['正面', '30° に曲げる', '間隔が広すぎる', '正面を消す', '向きを切り替えた瞬間']);
     expect(within(region('操作')).getAllByRole('button').map((each) => each.firstChild!.textContent)).toEqual(['▶ Run', '◀ Step Back', 'Step ▶', '素子を足す', '1/16 周期', '1 周期', 'ほかの操作', '1/4', '1/2', '1', 'Reset']);
-    expect(screen.getAllByRole('slider').map((each) => each.parentElement!.firstChild!.textContent)).toEqual(['目標の角度', '位相差', '間隔', '素子の数', '出す素子']);
+    expect(screen.getAllByRole('slider').map((each) => each.parentElement!.firstChild!.textContent)).toEqual(['目標の角度', '位相差', '間隔', '素子の数', '出す素子', '見る向き']);
   });
 
   it('押せないボタンは、わけを説明に持ち、押しても何も起きない（UI-12）', () => {
@@ -291,8 +291,10 @@ describe('波の図（UI-05・07）', () => {
     show();
     expect(figure().getAttribute('aria-label')).toBe('波の図。ビームの向き 0°');
     choose('cancel-1');
+    frame(); // 名前も、図と同じ描き替えのときに替わる
     expect(figure().getAttribute('aria-label')).toBe('波の図。ビームの向き −90° と +90°');
     slide('出す素子', 1);
+    frame();
     expect(figure().getAttribute('aria-label')).toBe('波の図。ビームは無し');
   });
 });

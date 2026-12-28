@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useReducer, useState, useSyncExternalStore } from 'react';
-import type { State } from '../../engine';
+import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
+import { type Emissions, emissionsOf, type State } from '../../engine';
 import type { ExperimentId } from '../../samples';
 import { createPlayer, type Player } from '../model/player';
 
@@ -99,3 +99,9 @@ export function usePlayer(first: ExperimentId): PlayerHandle {
 
 /** 図に描くもの。替わったときに、呼んだ部品だけを描き直す */
 export const useShown = ({ watch, shownOf }: Pick<PlayerHandle, 'watch' | 'shownOf'>): Shown => useSyncExternalStore(watch, shownOf);
+
+/** 図に描く、波の出し方。時刻だけが進む間は同じものを返すので、放射パターンと矢印を描き直さずに済む */
+export function useEmissions(handle: Pick<PlayerHandle, 'watch' | 'shownOf'>): Emissions {
+  const { state } = useShown(handle);
+  return useMemo(() => emissionsOf(state), [state.setting, state.active, state.switching?.from]);
+}

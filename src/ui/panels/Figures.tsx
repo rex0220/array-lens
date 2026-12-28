@@ -1,0 +1,146 @@
+import type { ReactNode } from 'react';
+import { arrowsAt, type Emission, readingOf } from '../../engine';
+import { type Follow, FOLLOWS, gapOf, type Look, seenOf } from '../../explain';
+import { type FigureKey, FIGURES, SHOWS, type View } from '../../share/view';
+import type { Text } from '../../text';
+import { degrees } from '../../text/format';
+import { type PlayerHandle, useEmissions } from '../hooks/use-player';
+import { anglesText, lookText } from '../model/words';
+import { ArrowsFigure } from './ArrowsFigure';
+import { Segments } from './Button';
+import { Panel } from './Panel';
+import { PatternFigure } from './PatternFigure';
+import { type Brush, WaveFigure } from './WaveFigure';
+
+interface FiguresProps {
+  readonly handle: PlayerHandle;
+  readonly brush: Brush;
+  readonly view: View;
+  readonly onView: (change: Partial<View>) => void;
+  readonly text: Text;
+}
+
+/** 大きい図の欄。図を選ぶボタンと、図と、単純にした点（GEN-04、UI-04・07） */
+export function FigurePanel({ handle, brush, view, onView, text }: FiguresProps) {
+  const { figure, show, look } = view;
+  const { before, now } = useEmissions(handle);
+  const { titles } = text.figures;
+  return (
+    <Panel
+      title={titles[figure]}
+      area="figure"
+      tools={
+        <>
+          <Segments label={text.figures.choose} current={figure} choices={FIGURES.map((key) => ({ key, label: titles[key] }))} onChoose={(key) => onView({ figure: key })} />
+          <div className="ml-auto max-w-full">
+            {figure === 'wave' ? (
+              <Segments label={text.wave.show} current={show} choices={SHOWS.map((key) => ({ key, label: text.wave.shows[key] }))} onChoose={(key) => onView({ show: key })} />
+            ) : (
+              <Looks emission={now} look={look} onLook={(next) => onView({ look: next })} text={text} />
+            )}
+          </div>
+        </>
+      }
+    >
+      <div className="flex h-full min-h-0 flex-col gap-1">
+        <div className="min-h-0 flex-1">
+          <Figure figure={figure} handle={handle} brush={brush} view={view} onLook={(angle) => onView({ look: angle })} isSmall={false} text={text} />
+        </div>
+        {figure === 'arrows' ? <SumLines emission={now} look={look} text={text} /> : null}
+        <p className="figure-note scroll-pane shrink-0 text-xs leading-4 text-muted">
+          <Notes view={view} isSwitching={before !== null} text={text} />
+        </p>
+      </div>
+    </Panel>
+  );
+}
+
+/** 選んでいない 2 つの図。広い窓だけに出る（layout.css） */
+export function MiniFigures(props: Omit<FiguresProps, 'onView'>) {
+  return (
+    <div className="minis">
+      {FIGURES.filter((key) => key !== props.view.figure).map((key) => (
+        <Panel key={key} title={props.text.figures.titles[key]}>
+          <Figure figure={key} {...props} isSmall />
+        </Panel>
+      ))}
+    </div>
+  );
+}
+
+interface FigureProps extends Omit<FiguresProps, 'onView'> {
+  readonly figure: FigureKey;
+  readonly onLook?: (angle: number) => void;
+  readonly isSmall: boolean;
+}
+
+/** 図 1 つ。どの図も、同じ描き替えのときの同じ状態から描く（UI-03） */
+function Figure({ figure, handle, brush, view: { show, look }, onLook, isSmall, text }: FigureProps) {
+  const emissions = useEmissions(handle);
+  const { now } = emissions;
+  const seen = seenOf(now, look);
+  const { angle } = seen;
+  if (figure === 'wave') {
+    const { main } = readingOf(now);
+    return <WaveFigure handle={handle} brush={brush} show={show} angle={angle} onLook={onLook} isSmall={isSmall} name={text.wave.name(main.length === 0 ? null : anglesText(text, main))} text={text} />;
+  }
+  const name = text[figure].name(lookText(text, now, look, seen, arrowsAt(now, angle)));
+  return figure === 'pattern' ? <PatternFigure emissions={emissions} angle={angle} onLook={onLook} isSmall={isSmall} name={name} /> : <ArrowsFigure emission={now} angle={angle} isSmall={isSmall} name={name} />;
+}
+
+interface LooksProps {
+  readonly emission: Emission;
+  readonly look: Look;
+  readonly onLook: (look: Look) => void;
+  readonly text: Text;
+}
+
+/** 見る向きの決め方を選ぶ（4.9）。いまの設定に無いものは、押せない */
+function Looks({ emission, look, onLook, text }: LooksProps) {
+  const { title, names, why } = text.looks;
+  const whyOf = (key: Follow): string | undefined => (key !== 'beam' && seenOf(emission, key).isMissing ? why[key] : undefined);
+  return <Segments<Look> label={title} current={look} choices={FOLLOWS.map((key) => ({ key, label: names[key], why: whyOf(key) }))} onChoose={onLook} />;
+}
+
+/** 矢印の図の下の 3 行。使わない行の場所も取り、図の大きさが変わらないようにする（4.8） */
+function SumLines({ emission, look, text }: Omit<LooksProps, 'onLook'>) {
+  const t = text.arrows;
+  const seen = seenOf(emission, look);
+  const sum = arrowsAt(emission, seen.angle);
+  const gap = gapOf(sum);
+  return (
+    <div className="sum-lines shrink-0 text-center tabular-nums">
+      <p className="font-semibold">{lookText(text, emission, look, seen, sum)}</p>
+      <p>{gap === null ? t.alone : t.gap(degrees(gap.path), degrees(gap.shift), degrees(gap.total))}</p>
+      <p className="text-muted">{gap === null || gap.same === null ? null : t.same(degrees(gap.total), degrees(gap.same))}</p>
+    </div>
+  );
+}
+
+/** 図の見かたと、単純にした点 */
+function Notes({ view: { figure, show }, isSwitching, text }: { readonly view: View; readonly isSwitching: boolean; readonly text: Text }): ReactNode {
+  if (figure === 'pattern') return `${isSwitching ? text.pattern.before : ''}${text.pattern.note}`;
+  if (figure === 'arrows') {
+    return (
+      <>
+        <i className="key is-line bg-arrow" />
+        {text.arrows.each}
+        <i className="key bg-here/55" />
+        {text.arrows.sum}　{text.arrows.note}
+      </>
+    );
+  }
+  const t = text.wave;
+  if (show === 'mean') return `${t.mean}${t.notes.mean}`;
+  return (
+    <>
+      <i className="key bg-crest" />
+      {t.crest}
+      <i className="key bg-trough outline outline-line" />
+      {t.trough}
+      <i className="key is-line bg-ink" />
+      {t.top}　{t.dials}
+      {t.notes.wave}
+    </>
+  );
+}

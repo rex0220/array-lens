@@ -1,71 +1,94 @@
-import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import type { State } from '../../engine';
-import { beamAngleOf } from '../../explain';
 import type { Show } from '../../share/view';
 import type { Text } from '../../text';
 import { type PlayerHandle, useShown } from '../hooks/use-player';
-import { type Size, useSize } from '../hooks/use-size';
+import type { Size } from '../hooks/use-size';
 import { createPainter } from '../model/paint';
 import { dialsOf, type Frame, frameOf, frontOf, lookLineOf, placesOf, type Point } from '../model/plot';
+import { Stage } from './Stage';
 
 /** 計算する画素（AD-16）。欄の大きさに合わせて、CSS で引き伸ばす */
 const [COLUMNS, ROWS] = [540, 400];
 
+/** 波の絵を、Canvas に描く */
+export type Brush = (canvas: HTMLCanvasElement, state: State, show: Show) => void;
+
+/** 計算の作業場は大きいので、画面に 1 つだけ作り、図を入れ替えても使い続ける */
+export function createBrush(): Brush {
+  const painter = createPainter(COLUMNS, ROWS);
+  const image = new ImageData(painter.pixels, COLUMNS, ROWS);
+  return (canvas, state, show) => {
+    painter.paint(state, show);
+    canvas.getContext('2d')?.putImageData(image, 0, 0);
+  };
+}
+
 interface WaveFigureProps {
   readonly handle: PlayerHandle;
+  readonly brush: Brush;
   readonly show: Show;
+  /** 見る向き（度） */
+  readonly angle: number;
+  readonly onLook?: ((angle: number) => void) | undefined;
+  readonly isSmall: boolean;
   /** 読み上げの名前 */
   readonly name: string;
   readonly text: Text;
 }
 
 /** 波の図（UI-02・05・07、4.6）。絵だけを Canvas に描き、線と文字は SVG で重ねる（AD-18） */
-export function WaveFigure({ handle, show, name, text }: WaveFigureProps) {
+export function WaveFigure({ handle, brush, show, angle, onLook, isSmall, name, text }: WaveFigureProps) {
   const { state, isRunning } = useShown(handle);
-  const [size, measure] = useSize();
-  const frame = size === null ? null : frameOf(size.width, size.height, size.rootText / 16, state.setting.elements);
+  const frameIn = ({ width, height, rootText }: Size): Frame => frameOf(width, height, rootText / 16, state.setting.elements, isSmall);
   return (
-    <div ref={measure} role="img" aria-label={name} className="relative h-full min-h-0 overflow-hidden">
-      <Picture state={state} show={show} frame={frame} />
-      {size === null || frame === null ? null : <Overlay state={state} isRunning={isRunning} frame={frame} size={size} text={text} />}
-    </div>
+    <Stage name={name} onLook={onLook} originIn={(size) => placerOf(frameIn(size))(lookLineOf(state, angle)[0])}>
+      {(size) => (
+        <>
+          <Picture brush={brush} state={state} show={show} frame={frameIn(size)} />
+          <Overlay state={state} isRunning={isRunning} angle={angle} isSmall={isSmall} frame={frameIn(size)} size={size} text={text} />
+        </>
+      )}
+    </Stage>
   );
 }
 
+/** 波長での位置を、欄の中のピクセルにする */
+const placerOf =
+  ({ left, top, width, height, scale }: Frame) =>
+  ({ x, y }: Point): Point => ({ x: left + width / 2 + x * scale, y: top + height - y * scale });
+
 /** 波の絵。状態か見せ方が替わったときに、1 回だけ描く */
-function Picture({ state, show, frame }: { readonly state: State; readonly show: Show; readonly frame: Frame | null }) {
+function Picture({ brush, state, show, frame }: { readonly brush: Brush; readonly state: State; readonly show: Show; readonly frame: Frame }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [paint] = useState(() => {
-    const painter = createPainter(COLUMNS, ROWS);
-    const image = new ImageData(painter.pixels, COLUMNS, ROWS);
-    return (target: HTMLCanvasElement, now: State, how: Show): void => {
-      painter.paint(now, how);
-      target.getContext('2d')?.putImageData(image, 0, 0);
-    };
-  });
   useLayoutEffect(() => {
-    if (canvas.current !== null) paint(canvas.current, state, show);
-  }, [paint, state, show]);
-  return <canvas ref={canvas} width={COLUMNS} height={ROWS} className="absolute" style={frame === null ? { visibility: 'hidden' } : { left: frame.left, top: frame.top, width: frame.width, height: frame.height }} />;
+    if (canvas.current !== null) brush(canvas.current, state, show);
+  }, [brush, state, show]);
+  const { left, top, width, height } = frame;
+  return <canvas ref={canvas} width={COLUMNS} height={ROWS} className="absolute" style={{ left, top, width, height }} />;
 }
 
 interface OverlayProps {
   readonly state: State;
   readonly isRunning: boolean;
+  readonly angle: number;
+  readonly isSmall: boolean;
   readonly frame: Frame;
   readonly size: Size;
   readonly text: Text;
 }
 
-/** 重ねるもの: 見る向きの破線、切り替えの点線、目盛り、素子の点とダイヤル */
-function Overlay({ state, isRunning, frame, size, text }: OverlayProps) {
+/** 重ねるもの: 見る向きの破線、切り替えの点線、目盛り、素子の点とダイヤル。小さい図では、破線と点線だけ */
+function Overlay({ state, isRunning, angle, isSmall, frame, size, text }: OverlayProps) {
   const clip = useId();
   const zoom = size.rootText / 16;
   const { scale, left, top, width, height } = frame;
-  const across = useCallback((x: number): number => left + width / 2 + x * scale, [left, width, scale]);
-  const down = useCallback((y: number): number => top + height - y * scale, [top, height, scale]);
-  const place = ({ x, y }: Point): string => `${across(x).toFixed(1)} ${down(y).toFixed(1)}`;
-  const [root, far] = lookLineOf(state, beamAngleOf(state));
+  const placed = placerOf(frame);
+  const place = (point: Point): string => {
+    const { x, y } = placed(point);
+    return `${x.toFixed(1)} ${y.toFixed(1)}`;
+  };
+  const [root, far] = lookLineOf(state, angle);
   const front = isRunning ? [] : frontOf(state); // 動いている間は出さない（AD-19）
   const reach = front[0]?.radius ?? 0;
   return (
@@ -73,33 +96,37 @@ function Overlay({ state, isRunning, frame, size, text }: OverlayProps) {
       <clipPath id={clip}>
         <rect x={left} y={top} width={width} height={height} />
       </clipPath>
-      <path data-part="look" d={`M${place(root)}L${place(far)}`} className="stroke-here" strokeWidth={2} strokeDasharray="6 5" />
+      <path data-part="look" d={`M${place(root)}L${place(far)}`} className="stroke-here" strokeWidth={isSmall ? 1.5 : 2} strokeDasharray="6 5" />
       {front.length === 0 ? null : (
         <g clipPath={`url(#${clip})`}>
           <path data-part="front" d={front.map(({ radius, from, to }) => `M${place(from)}A${radius * scale} ${radius * scale} 0 0 1 ${place(to)}`).join('')} fill="none" className="stroke-ink" strokeWidth={1.5} strokeDasharray="2 4" />
         </g>
       )}
-      {/* 図の中に、字が入るときだけ */}
-      {reach === 0 || reach > 18.5 || width < 300 * zoom ? null : (
-        <Note x={across(0)} y={down(reach) - 5} anchor="middle">
-          {text.wave.front}
-        </Note>
-      )}
-      <Dials state={state} frame={frame} across={across} />
-      <path d={`M${place({ x: 8, y: 0.7 })}H${across(13)}M${place({ x: 8, y: 0.4 })}V${down(1)}M${place({ x: 13, y: 0.4 })}V${down(1)}`} className="stroke-ink" strokeWidth={1.5} />
-      {width < 230 * zoom ? null : (
-        <Note x={across(13.2)} y={down(1.1)} anchor="end">
-          {text.wavelengths('5')}
-        </Note>
+      {isSmall ? null : (
+        <>
+          {/* 図の中に、字が入るときだけ */}
+          {reach === 0 || reach > 18.5 || width < 300 * zoom ? null : (
+            <Note at={placed({ x: 0, y: reach })} anchor="middle">
+              {text.wave.front}
+            </Note>
+          )}
+          <Dials state={state} frame={frame} across={(x) => placed({ x, y: 0 }).x} />
+          <path d={`M${place({ x: 8, y: 0.7 })}L${place({ x: 13, y: 0.7 })}M${place({ x: 8, y: 0.4 })}L${place({ x: 8, y: 1 })}M${place({ x: 13, y: 0.4 })}L${place({ x: 13, y: 1 })}`} className="stroke-ink" strokeWidth={1.5} />
+          {width < 230 * zoom ? null : (
+            <Note at={placed({ x: 13.2, y: 0.9 })} anchor="end">
+              {text.wavelengths('5')}
+            </Note>
+          )}
+        </>
       )}
     </svg>
   );
 }
 
-/** 絵の上に書く字。どの色の上でも読めるように縁を付ける */
-function Note({ x, y, anchor, children }: { readonly x: number; readonly y: number; readonly anchor: 'middle' | 'end'; readonly children: ReactNode }) {
+/** 絵の上に書く字。点の少し上に置く。どの色の上でも読めるように縁を付ける */
+function Note({ at: { x, y }, anchor, children }: { readonly at: Point; readonly anchor: 'middle' | 'end'; readonly children: ReactNode }) {
   return (
-    <text x={x} y={y} textAnchor={anchor} className="fill-ink stroke-canvas" strokeWidth={3} paintOrder="stroke">
+    <text x={x} y={y - 5} textAnchor={anchor} className="fill-ink stroke-canvas" strokeWidth={3} paintOrder="stroke">
       {children}
     </text>
   );

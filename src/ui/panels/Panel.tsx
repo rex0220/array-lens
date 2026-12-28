@@ -20,7 +20,8 @@ export function Panel({ title, heading = title, isStrong = false, tools, area = 
   return (
     <section aria-label={title} className={`flex min-h-0 min-w-0 flex-col rounded-md border border-line bg-panel px-2.5 py-1.5 ${area}`}>
       <h2 className={tools === undefined ? `text-[0.8125rem] leading-5 font-semibold ${isStrong ? 'text-ink' : 'truncate text-muted'}` : 'sr-only'}>{heading}</h2>
-      {tools === undefined ? null : <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">{tools}</div>}
+      {/* 押せないわけ（Button）は、この欄のすぐ下に出す */}
+      {tools === undefined ? null : <div className="relative mb-1 flex flex-wrap items-center gap-x-2 gap-y-1">{tools}</div>}
       {/* 送りの棒は、枠の余白の側に寄せる。字にくっつかないように */}
       <div className={`min-h-0 flex-1 ${scrolls ? 'scroll-pane -mr-1.5 pr-1.5' : ''}`}>{children}</div>
     </section>

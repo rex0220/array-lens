@@ -83,6 +83,11 @@ describe('見る向きの線（UI-04）', () => {
 });
 
 describe('絵とダイヤルの置き場所（UI-01・02・12）', () => {
+  it('小さい図では、ダイヤルの場所を取らず、欄いっぱいに描く', () => {
+    const { width, height, left, top } = frameOf(270, 230, 1, 8, true);
+    expect([width, height, left, top]).toEqual([270, 200, 0, 15]);
+  });
+
   it('どの大きさの欄でも、縦横の比は 27:20 のままで、欄からはみ出さず、ダイヤルどうしも重ならない', () => {
     for (const width of [180, 304, 470, 791, 1400]) {
       for (const height of [110, 240, 420, 640, 1000]) {

@@ -1,0 +1,21 @@
+// 読み出しを、画面の文字にする（docs/architecture.md 4.8〜4.10）。どの欄でも、同じ値は同じ文字になる。
+import { type ArrowSum, decibelsOf, type Emission, type Peak, readingOf } from '../../engine';
+import { isAlmostZero, type Look, type Seen } from '../../explain';
+import type { Text } from '../../text';
+import { decibels, degrees } from '../../text/format';
+
+/** 向きの並び。1 つも無ければ「無し」 */
+export const anglesText = (text: Text, angles: readonly number[]): string => (angles.length === 0 ? text.none : text.both(angles.map(degrees)));
+
+/** 1 つの向きの強さ。とても弱ければ「ほぼ 0」 */
+export const levelText = (text: Text, strength: number): string => (isAlmostZero(strength) ? text.zero : decibels(decibelsOf(strength)));
+
+/** 山の向きと強さ */
+export const peakText = (text: Text, peak: Peak | null): string => (peak === null ? text.none : `${anglesText(text, peak.angles)}　${decibels(decibelsOf(peak.strength))}`);
+
+/** 見ている向きと、その強さ。ビームが無いときと、選んだ向きが無いときは、そのことも書く（4.9） */
+export function lookText(text: Text, emission: Emission, look: Look, { angle, isMissing }: Seen, { strength }: ArrowSum): string {
+  const { lacks, line } = text.looks;
+  const missing = [...(readingOf(emission).main.length === 0 ? [lacks.beam] : []), ...(isMissing && typeof look === 'string' ? [lacks[look]] : [])];
+  return line(degrees(angle), levelText(text, strength), missing);
+}

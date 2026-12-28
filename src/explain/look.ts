@@ -1,13 +1,41 @@
 // 見る向きの決め方（docs/architecture.md 4.9、AD-20）。`State` には入れず、見え方として持つ。文字は含まない。
-import { type Emission, readingOf } from '../engine';
+import { type Emission, nullsOf, type Range, readingOf } from '../engine';
 
-/** sin や角度の比べで、丸めの誤差を同じとみなす幅 */
+/** 設定を変えると付いていく決め方。ビーム・消える向き・サイドローブ */
+export const FOLLOWS = ['beam', 'zero', 'side'] as const;
+export type Follow = (typeof FOLLOWS)[number];
+
+/** 見る向きの決め方。数は、自分で選んだ角度（度） */
+export type Look = Follow | number;
+
+/** 自分で選ぶ向き */
+export const LOOK_RANGE: Range = { min: -90, max: 90, step: 1 };
+
+/** 実際に見ている向き */
+export interface Seen {
+  readonly angle: number;
+  /** 選んだ「消える向き」か「サイドローブ」が、いまの設定に無いか。無ければ、代わりにビームの向きを見る */
+  readonly isMissing: boolean;
+}
+
+/** 角度の比べで、丸めの誤差を同じとみなす幅 */
 const NEAR = 1e-9;
 
-/** 「ビーム」の向き（度）。目標の角度か、位相差で決まる、正面にいちばん近い、そろう向き。同じ近さなら正の側。無ければ正面 */
+/** 小さい順に並んだ向きのうち、target にいちばん近いもの。同じ近さなら正の側 */
+const nearestTo = (target: number, angles: readonly number[]): number | null =>
+  angles.reduce<number | null>((best, angle) => (best === null || Math.abs(angle - target) <= Math.abs(best - target) + NEAR ? angle : best), null);
+
+/** 「ビーム」の向き（度）。目標の角度か、位相差で決まる、正面にいちばん近い、そろう向き。無ければ正面 */
 export function beamAngleOf(emission: Emission): number {
   const { steer } = emission.setting;
-  if (steer.by === 'angle') return steer.angle;
-  const nearest = (best: number | null, angle: number): number => (best === null || Math.abs(angle) <= Math.abs(best) + NEAR ? angle : best); // 小さい順なので、同じ近さなら、後の正の側を取る
-  return readingOf(emission).aligned.reduce<number | null>(nearest, null) ?? 0;
+  return steer.by === 'angle' ? steer.angle : (nearestTo(0, readingOf(emission).aligned) ?? 0);
+}
+
+/** 見る向き。切り替えの間は、後の向きの emission を渡す */
+export function seenOf(emission: Emission, look: Look): Seen {
+  if (typeof look === 'number') return { angle: look, isMissing: false };
+  const beam = beamAngleOf(emission);
+  if (look === 'beam') return { angle: beam, isMissing: false };
+  const found = look === 'zero' ? nearestTo(beam, nullsOf(emission)) : (readingOf(emission).side?.angles.at(-1) ?? null);
+  return { angle: found ?? beam, isMissing: found === null };
 }

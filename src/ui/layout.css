@@ -58,6 +58,49 @@
   grid-template-columns: repeat(auto-fit, minmax(max(min(6.6rem, 100%), 30%), 1fr));
 }
 
+/* 詳しい値。広ければ 2 列 */
+.value-list {
+  display: grid;
+  gap: 0 1.25rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+}
+.value-list > div {
+  display: flex;
+  flex-wrap: wrap; /* 1 行に入らなければ、語の途中で折らずに、値を次の行に送る */
+  column-gap: 0.5rem;
+  border-bottom: 1px solid var(--color-raised);
+}
+.value-list dd {
+  margin-left: auto;
+}
+/* 素子ごとの表 */
+.each-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.each-table :is(th, td) {
+  padding: 0 0.3rem;
+  border-bottom: 1px solid var(--color-raised);
+  text-align: right;
+}
+.each-table th {
+  color: var(--color-muted);
+  font-weight: 400;
+}
+.each-table th:first-child {
+  text-align: left;
+}
+
+/* 矢印の図の下の 3 行。使わない行の場所も取る */
+.sum-lines {
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.sum-lines p {
+  min-height: 1.25rem;
+}
+
 /* 図の下の、色の見本 */
 .key {
   display: inline-block;
@@ -100,6 +143,13 @@
   .minis {
     display: none;
   }
+  .sum-lines {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+  .sum-lines p {
+    min-height: 1rem;
+  }
 }
 
 /* 文字を大きくした狭い窓（1 行に入る字が、とても少ない） */
@@ -111,11 +161,26 @@
     height: auto;
     flex-shrink: 0;
   }
+  /* 窓が低ければ、解説（10rem）と、図の上と下にあるものを引いた残りにする */
   .figure [role='img'] {
-    height: max(8rem, 74vw);
+    height: max(8rem, min(74vw, 100svh - 21.6rem));
+  }
+  .figure:has(.sum-lines) [role='img'] {
+    height: max(8rem, min(74vw, 100svh - 24rem));
   }
   .sliders label {
     flex-wrap: wrap;
+  }
+  /* 表の 1 行を、入るところで折り返す */
+  .each-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--color-raised);
+  }
+  .each-table :is(th, td) {
+    border: 0;
+    padding: 0 0.1rem;
   }
 }
 
@@ -135,6 +200,9 @@
   .story {
     height: auto;
     flex: 2 1 0;
+  }
+  .figure-note {
+    max-height: 2rem; /* 図に場所を残す。続きは、中で送る */
   }
 }
 

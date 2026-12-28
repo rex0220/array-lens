@@ -1,40 +1,45 @@
 import { useState } from 'react';
-import type { Show } from '../share/view';
+import { FIRST_VIEW, type View } from '../share/view';
 import { ja } from '../text';
 import { usePlayer } from './hooks/use-player';
 import { ControlPanel } from './panels/ControlPanel';
+import { FigurePanel, MiniFigures } from './panels/Figures';
 import { Header } from './panels/Header';
 import { MetersPanel } from './panels/MetersPanel';
 import { Panel } from './panels/Panel';
-import { WavePanel } from './panels/WavePanel';
+import { ValuesPanel } from './panels/ValuesPanel';
+import { createBrush } from './panels/WaveFigure';
 
 /** 画面の全体（docs/architecture.md 4.5）。並びは layout.css が決める */
 export function App() {
   const handle = usePlayer('front-1');
   const { player, act } = handle;
-  const [show, setShow] = useState<Show>('wave');
+  const [view, setView] = useState(FIRST_VIEW);
+  const change = (part: Partial<View>): void => setView((before) => ({ ...before, ...part }));
+  const [brush] = useState(createBrush);
   const text = ja;
-  const pending = <p className="text-[0.8125rem] text-faint">{text.pending}</p>;
+  const { look } = view;
   return (
     <div className="page">
-      <Header text={text} experiment={player.experiment} onExperiment={(next) => act((p) => p.open(next))} />
-      <ControlPanel player={player} act={act} text={text} />
+      <Header
+        text={text}
+        experiment={player.experiment}
+        onExperiment={(next) => {
+          act((p) => p.open(next));
+          change({ look: FIRST_VIEW.look }); // ほかの見え方は、変えない（4.4）
+        }}
+      />
+      <ControlPanel player={player} act={act} look={look} onLook={(next) => change({ look: next })} text={text} />
       <main className="screen">
         <div className="lead">
           <Panel title={text.story.title} area="story" scrolls>
-            {pending}
+            <p className="text-[0.8125rem] text-faint">{text.pending}</p>
           </Panel>
-          <WavePanel handle={handle} show={show} onShow={setShow} text={text} />
+          <FigurePanel handle={handle} brush={brush} view={view} onView={change} text={text} />
         </div>
-        {/* 放射パターンと、矢印の足し算の場所（4.17 の 2） */}
-        <div className="minis">
-          <div className="rounded-md border border-line bg-panel px-2.5 py-1.5">{pending}</div>
-          <div className="rounded-md border border-line bg-panel px-2.5 py-1.5">{pending}</div>
-        </div>
-        <Panel title={text.values.title} area="values" scrolls>
-          {pending}
-        </Panel>
-        <MetersPanel state={player.state} text={text} />
+        <MiniFigures handle={handle} brush={brush} view={view} text={text} />
+        <ValuesPanel state={player.state} view={view} onView={change} text={text} />
+        <MetersPanel state={player.state} look={look} text={text} />
       </main>
     </div>
   );

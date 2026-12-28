@@ -14,9 +14,10 @@ interface SliderProps {
   readonly spoken?: string;
   /** 操作しているほうでなく、計算で決まる値か。薄く出す（DEF-02） */
   readonly isDerived?: boolean;
-  readonly onHold: () => void;
   readonly onSlide: (value: number) => void;
-  readonly onRelease: () => void;
+  /** 押したときと離したとき。1 回の操作としてまとめる要が無ければ、省く */
+  readonly onHold?: () => void;
+  readonly onRelease?: () => void;
   readonly className?: string;
 }
 
@@ -33,7 +34,7 @@ export function Slider({ label, range, value, written, spoken = written, isDeriv
     waiting.current?.abort();
     waiting.current = null;
     keys.current.clear();
-    onRelease();
+    onRelease?.();
   };
   const press = (pointer: number): void => {
     waiting.current?.abort();
@@ -43,7 +44,7 @@ export function Slider({ label, range, value, written, spoken = written, isDeriv
     };
     addEventListener('pointerup', up, { signal });
     addEventListener('pointercancel', up, { signal });
-    onHold();
+    onHold?.();
   };
   return (
     <label className={`flex min-w-0 items-center gap-1.5 ${className}`}>
@@ -62,7 +63,7 @@ export function Slider({ label, range, value, written, spoken = written, isDeriv
         onKeyDown={({ key, repeat }) => {
           if (!KEYS.has(key) || repeat) return;
           keys.current.add(key);
-          onHold();
+          onHold?.();
         }}
         onKeyUp={({ key }) => {
           if (keys.current.delete(key) && keys.current.size === 0) end();

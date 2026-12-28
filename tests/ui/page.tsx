@@ -42,6 +42,6 @@ export const region = (name: string): HTMLElement => screen.getByRole('region', 
 /** 計測の 6 つの値 */
 export const meters = (): Readonly<Record<string, string>> => Object.fromEntries(within(region('計測')).getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling!.textContent]));
 export const clock = (): string => within(region('操作')).getByText(/周期$/, { selector: 'p' }).textContent;
-export const figure = (): HTMLElement => within(region('波の図')).getByRole('img');
-/** 波の図に重ねたもの */
-export const parts = (name: string): Element[] => [...figure().querySelectorAll(`[data-part="${name}"]`)];
+export const figure = (title = '波の図'): HTMLElement => within(region(title)).getByRole('img');
+/** 図の中の、名前を付けた部分 */
+export const parts = (name: string, title?: string): Element[] => [...figure(title).querySelectorAll(`[data-part="${name}"]`)];
