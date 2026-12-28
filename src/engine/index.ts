@@ -11,6 +11,7 @@ export {
   type Emissions,
   emissionsOf,
   type Grating,
+  nullsOf,
   patternOf,
   type Peak,
   type Reading,

@@ -154,6 +154,18 @@ function widthOf(center: number, half: number): number | null {
   return low < -1 - NEAR || high > 1 + NEAR ? null : degreesOfSine(high) - degreesOfSine(low);
 }
 
+/** 強さが 0 になる向き。小さい順（設計書 4.3）。1 個だけなら、どの向きにも同じ強さなので、無い */
+export function nullsOf({ setting: { spacing, steer }, active }: Emission): readonly number[] {
+  const turn = phaseOf(spacing, steer) / 360;
+  const [first, last] = [-1, 1].map((edge) => (edge * spacing - turn) * active) as [number, number];
+  const sines: number[] = [];
+  for (let k = Math.floor(first); k <= Math.ceil(last); k += 1) {
+    const sine = (turn + k / active) / spacing;
+    if (k % active !== 0 && Math.abs(sine) <= 1 + NEAR) sines.push(Math.abs(sine) >= 1 - NEAR ? Math.sign(sine) : sine); // 割り切れるときは、そろう向き
+  }
+  return frozen(sines.map((sine) => degreesOfSine(sine) + 0)); // -0 を 0 にそろえる
+}
+
 /** 山のうち、いちばん強いもの。±90° の端は、山に数えない（PHY-03） */
 function sideOf({ setting: { elements, spacing }, active }: Emission, shape: Shape, center: number): Peak | null {
   const all = shape.peaks.flatMap(({ turn, strength }) =>

@@ -1,0 +1,98 @@
+import { useState } from 'react';
+import { phaseOf, type Range, RANGES, readingOf, TICKS_PER_PERIOD } from '../../engine';
+import { beamAngleOf } from '../../explain';
+import type { Text } from '../../text';
+import { degrees, fixed } from '../../text/format';
+import type { PlayerHandle } from '../hooks/use-player';
+import { type SliderKey, SLIDERS, SPEEDS, UNITS } from '../model/player';
+import { Button, Segments } from './Button';
+import { Slider } from './Slider';
+
+type ControlPanelProps = Pick<PlayerHandle, 'player' | 'act'> & { readonly text: Text };
+
+const GROUP = 'flex max-w-full flex-wrap items-center gap-1.5 text-xs whitespace-nowrap text-muted';
+
+interface Row {
+  readonly range: Range;
+  readonly value: number;
+  readonly written: string;
+  readonly spoken?: string;
+  readonly isDerived?: boolean;
+}
+
+/** 設定を変える 5 本のスライダーに出すもの（DEF-01・02・04） */
+function rowsOf({ player: { state }, text }: ControlPanelProps): Readonly<Record<SliderKey, Row>> {
+  const { setting, active } = state;
+  const { elements, spacing, steer } = setting;
+  const emission = { setting, active };
+  const phase = phaseOf(spacing, steer);
+  const angle = beamAngleOf(emission);
+  const { min, max } = RANGES.angle;
+  const isByAngle = steer.by === 'angle';
+  return {
+    angle: {
+      range: RANGES.angle,
+      value: Math.round(Math.max(min, Math.min(max, angle))),
+      written: isByAngle || readingOf(emission).aligned.length > 0 ? degrees(angle) : text.none, // そろう向きが無いとき
+      isDerived: !isByAngle,
+    },
+    phase: { range: RANGES.phase, value: Math.round(phase), written: degrees(phase), isDerived: isByAngle },
+    spacing: { range: RANGES.spacing, value: spacing, written: fixed(spacing, 2), spoken: text.wavelengths(fixed(spacing, 2)) },
+    elements: { range: RANGES.elements, value: elements, written: String(elements) },
+    active: { range: { min: 1, max: elements, step: 1 }, value: active, written: text.outOf(active, elements) },
+  };
+}
+
+/** 操作（UI-06）。狭い窓では、いつも要るもののほかを畳む（4.5） */
+export function ControlPanel({ player, act, text }: ControlPanelProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const t = text.controls;
+  const { state, session, isRunning, isAtStart, speed, unit } = player;
+  const { tick, switching, active, setting } = state;
+  const rows = rowsOf({ player, act, text });
+  const inWide = isOpen ? '' : 'max-md:hidden';
+  const periods = fixed((switching?.elapsed ?? tick) / TICKS_PER_PERIOD, 2);
+
+  return (
+    <section aria-label={t.title} className="controls relative flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border border-line bg-panel px-2.5 py-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        {/* 字が替わっても、隣がずれない幅 */}
+        <Button tone="run" className="min-w-22" onClick={() => act((p) => (isRunning ? p.pause() : p.run()))}>
+          {isRunning ? t.pause : t.run}
+        </Button>
+        <Button why={session.position === 0 ? t.why.atStart : undefined} onClick={() => act((p) => p.stepBack())}>
+          {t.stepBack}
+        </Button>
+        <Button why={unit === 'element' && active === setting.elements ? t.why.allActive : undefined} onClick={() => act((p) => p.step())}>
+          {t.step}
+        </Button>
+      </div>
+      <div className={GROUP} title={t.unitNote}>
+        <span aria-hidden="true">{t.unit}</span>
+        <Segments label={t.unit} current={unit} choices={UNITS.map((key) => ({ key, label: t.units[key], why: key === 'period' && switching === null ? t.why.notSwitching : undefined }))} onChoose={(key) => act((p) => p.setUnit(key))} />
+        {unit === 'element' ? (
+          <Button why={active === 1 ? t.why.onlyOne : undefined} note={t.oneNote} onClick={() => act((p) => p.startAtOne())}>
+            {t.one}
+          </Button>
+        ) : null}
+      </div>
+      <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)} className="rounded border border-line px-2 py-1 text-sm font-semibold hover:bg-raised md:hidden">
+        {t.more}
+      </button>
+      <div className={`${GROUP} ${inWide}`}>
+        <span aria-hidden="true">{t.speed}</span>
+        <Segments label={`${t.speed} ${t.periods}`} current={speed} choices={SPEEDS.map((key) => ({ key, label: t.speeds[key] }))} onChoose={(key) => act((p) => p.setSpeed(key))} />
+        <span aria-hidden="true">{t.periods}</span>
+      </div>
+      <Button className={inWide} why={isAtStart ? t.why.isFirst : undefined} note={t.resetNote} onClick={() => act((p) => p.reset())}>
+        {t.reset}
+      </Button>
+      <p className="ml-auto max-w-full font-mono text-[0.8125rem] font-semibold text-here tabular-nums">{switching === null ? t.time(periods) : t.sinceSwitch(periods)}</p>
+      <div className="sliders">
+        {SLIDERS.map((key) => (
+          <Slider key={key} label={text.sliders[key]} {...rows[key]} className={key === 'angle' || key === 'phase' ? '' : inWide} onHold={() => act((p) => p.hold(key))} onSlide={(value) => act((p) => p.slide(key, value))} onRelease={() => act((p) => p.release(key))} />
+        ))}
+      </div>
+    </section>
+  );
+}

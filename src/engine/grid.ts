@@ -12,6 +12,12 @@ export interface FieldGrid {
   readonly rows: number;
   readonly cos: Float32Array;
   readonly sin: Float32Array;
+  /**
+   * 初めと終わりの素子の波が着く目盛り。切り替えの経過が first 以下なら前の波だけ、last を越えたら新しい波だけで、間では混ざっている。
+   * 切り替えの間の状態で `update` したときだけ、その設定に合う。いつも求めると、間隔のドラッグが遅くなる（設計書 4.3）
+   */
+  readonly first: Uint16Array;
+  readonly last: Uint16Array;
   /** state の波にする。変わった所だけを計算し直す */
   update(state: State): void;
 }
@@ -48,8 +54,11 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
   const size = columns * rows;
   const cos = new Float32Array(size);
   const sin = new Float32Array(size);
+  const first = new Uint16Array(size);
+  const last = new Uint16Array(size);
   const waves: ElementWave[] = [];
   let waveKey = '';
+  let arrivalKey = '';
   let sumKey = '';
 
   function fillWave(wave: ElementWave, position: number): void {
@@ -67,6 +76,19 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
         wave.sin[index] = sinHere + rest * ((TABLE[2 * step + 3] as number) - sinHere);
         wave.delay[index] = ticksOver(distance);
         index += 1;
+      }
+    }
+  }
+
+  function findArrivals(elements: number): void {
+    const [head, ...others] = waves.slice(0, elements).map(({ delay }) => delay) as [Uint16Array, ...Uint16Array[]];
+    first.set(head);
+    last.set(head);
+    for (const delay of others) {
+      for (let index = 0; index < size; index += 1) {
+        const ticks = delay[index] as number;
+        if (ticks < (first[index] as number)) first[index] = ticks;
+        if (ticks > (last[index] as number)) last[index] = ticks;
       }
     }
   }
@@ -102,6 +124,8 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
     rows,
     cos,
     sin,
+    first,
+    last,
     update({ setting, active, switching }) {
       const { elements, spacing, steer } = setting;
       const nextWaveKey = `${elements} ${spacing}`;
@@ -109,6 +133,10 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
         while (waves.length < elements) waves.push({ cos: new Float32Array(size), sin: new Float32Array(size), delay: new Uint16Array(size) });
         waves.slice(0, elements).forEach((wave, n) => fillWave(wave, positionOf(n, setting)));
         waveKey = nextWaveKey;
+      }
+      if (switching !== null && arrivalKey !== waveKey) {
+        findArrivals(elements);
+        arrivalKey = waveKey;
       }
 
       const now = phaseOf(spacing, steer);

@@ -1,0 +1,390 @@
+import { describe, expect, it } from 'vitest';
+import { currentOf, endOfSwitch, type State } from '../src/engine';
+import { type ExperimentId, EXPERIMENTS } from '../src/samples';
+import { createPlayer, type Player, SLIDERS, type SliderKey, SPEEDS } from '../src/ui/model/player';
+
+// 再生と操作（STP-01〜04、UI-06、AD-25、設計書 4.4）
+
+const startOf = (id: ExperimentId): State => EXPERIMENTS.find((each) => each.id === id)!.state;
+const positionOf = ({ session }: Player): number => session.position;
+const settingOf = ({ state }: Player) => state.setting;
+/** 1 目盛りの時間（1 秒に 1 周期のとき） */
+const TICK = 1000 / 64;
+/** 端数が出ないように、ちょうどの時間で進める */
+const pass = (player: Player, ticks: number): void => {
+  for (let count = 0; count < ticks; count += 1) player.advance(TICK);
+};
+/** 「記録の数、動いているか、1 区間」 */
+const shape = (player: Player): readonly [records: number, isRunning: boolean, unit: string] => [player.session.states.length, player.isRunning, player.unit];
+const SOME: Readonly<Record<SliderKey, readonly [number, number, number]>> = { angle: [5, 12, 40], phase: [-20, 7, 100], spacing: [0.6, 0.75, 1.2], elements: [7, 5, 4], active: [6, 3, 4] };
+
+describe('開いたとき（UI-06）', () => {
+  it.each(EXPERIMENTS)('$id: 初めの状態で止まっている。切り替えの間なら、1 区間は「1 周期」', ({ id, state }) => {
+    const player = createPlayer(id);
+    expect([player.state, player.experiment, player.speed, player.isAtStart]).toEqual([state, id, 1, true]);
+    expect(shape(player)).toEqual([1, false, id === 'switch-1' ? 'period' : 'sixteenth']);
+  });
+});
+
+describe('再生（STP-02、UI-06）', () => {
+  it('Run から Pause までが 1 件。Step Back で、動かす前に戻る', () => {
+    const player = createPlayer('front-1');
+    player.run();
+    pass(player, 100);
+    expect([player.isRunning, player.state.tick, positionOf(player)]).toEqual([true, 36, 1]);
+    player.pause();
+    expect(player.isRunning).toBe(false);
+    pass(player, 5);
+    expect(player.state.tick).toBe(36); // 止まっている間は進まない
+    player.run();
+    pass(player, 3);
+    player.pause();
+    expect([player.state.tick, positionOf(player)]).toEqual([39, 2]);
+    player.stepBack();
+    player.stepBack();
+    expect(player.state).toEqual(startOf('front-1'));
+  });
+
+  it('速さを替えると、同じ時間に進む目盛りが、1/4・1/2・1 倍になる。動いている途中でも替えられる', () => {
+    const ticks = SPEEDS.map((speed) => {
+      const player = createPlayer('front-1');
+      player.setSpeed(speed);
+      player.run();
+      pass(player, 40);
+      return player.state.tick;
+    });
+    expect([SPEEDS, ticks]).toEqual([[0.25, 0.5, 1], [10, 20, 40]]);
+    const player = createPlayer('front-1');
+    player.run();
+    pass(player, 8);
+    player.setSpeed(0.25);
+    pass(player, 8);
+    expect([player.state.tick, positionOf(player), player.isRunning]).toEqual([10, 1, true]);
+  });
+
+  it('0.1 秒以下のコマなら、同じ時間を何コマに分けても、進む目盛りの差は 1 まで。同じ目盛りなら、同じ記録になる', () => {
+    for (const speed of SPEEDS) {
+      const runs = [100, 50, 1000 / 60, 1000 / 144, 7].map((gap) => {
+        const player = createPlayer('switch-1');
+        player.setSpeed(speed);
+        player.run();
+        let time = 0;
+        for (; time + gap <= 4200 + 1e-6; time += gap) player.advance(gap);
+        player.advance(4200 - time);
+        return player;
+      });
+      const elapsed = runs.map(({ state }) => state.switching!.elapsed);
+      const wanted = 4.2 * 64 * speed;
+      for (const each of elapsed) expect(Math.abs(each - wanted)).toBeLessThanOrEqual(1);
+      const groups = new Map(runs.map((player) => [player.state.switching!.elapsed, player.session.states]));
+      for (const player of runs) expect(player.session.states).toEqual(groups.get(player.state.switching!.elapsed));
+    }
+  });
+
+  it('0.1 秒を越える間は、0.1 秒とみなす。時間が戻っていたら、進めない', () => {
+    const [long, short] = [createPlayer('front-1'), createPlayer('front-1')];
+    for (const [player, gap] of [[long, 7_350], [short, 100]] as const) {
+      player.run();
+      for (let count = 0; count < 5; count += 1) player.advance(gap);
+    }
+    expect([long.state.tick, short.state.tick]).toEqual([32, 32]); // 5 × 0.1 秒で、ちょうど半周期
+    expect(long.session.states).toEqual(short.session.states);
+    long.advance(-500);
+    expect(long.state.tick).toBe(32);
+  });
+
+  it('止めると、1 目盛りに満たない端数を捨てる', () => {
+    const player = createPlayer('front-1');
+    player.run();
+    player.advance(TICK * 0.9);
+    player.pause();
+    player.run();
+    player.advance(TICK * 0.9);
+    expect(player.state.tick).toBe(0);
+  });
+
+  it('切り替えの間は、1 周期ごとに 1 件。終わったら、止めるまでが同じ 1 件で、1 区間は「1/16 周期」になる（4.4 の表）', () => {
+    const player = createPlayer('switch-1');
+    const end = endOfSwitch(startOf('switch-1').setting);
+    player.run();
+    pass(player, 640 + 10);
+    expect([positionOf(player), player.state.switching?.elapsed, player.unit]).toEqual([11, 650, 'period']);
+    pass(player, end - 650);
+    expect([player.state.switching, player.unit]).toEqual([null, 'sixteenth']);
+    const records = player.session.states.length;
+    pass(player, 500);
+    expect(player.session.states.length).toBe(records);
+    player.pause();
+    player.stepBack();
+    expect([player.state.switching?.elapsed, player.unit]).toEqual([Math.floor(end / 64) * 64, 'sixteenth']); // 途中に戻っても、1 区間は替えない
+  });
+});
+
+describe('1 区間（STP-01、4.4 の表）', () => {
+  it('Step は、選んだ区間だけ進めて止める', () => {
+    const player = createPlayer('switch-1');
+    player.step();
+    expect([player.state.switching?.elapsed, ...shape(player)]).toEqual([64, 2, false, 'period']);
+    player.setUnit('sixteenth');
+    player.run();
+    player.step();
+    expect([player.state.switching?.elapsed, ...shape(player)]).toEqual([68, 3, false, 'sixteenth']);
+  });
+
+  it('「1 周期」は、切り替えの間だけ選べる', () => {
+    const player = createPlayer('front-1');
+    player.setUnit('period');
+    expect(player.unit).toBe('sixteenth');
+    player.setUnit('element');
+    player.setUnit('period');
+    expect(player.unit).toBe('element');
+  });
+
+  it('設定を変えて切り替えが終わると「1/16 周期」に、Reset で切り替えに戻ると「1 周期」になる', () => {
+    const player = createPlayer('switch-1');
+    player.slide('spacing', 0.6);
+    expect([player.state.switching, player.unit]).toEqual([null, 'sixteenth']);
+    player.stepBack();
+    expect([player.state.switching?.elapsed, player.unit]).toEqual([0, 'sixteenth']); // Step Back では替えない
+    player.reset(); // 同じ状態なので、記録は増えないが、1 区間は初めに戻る
+    expect(shape(player)).toEqual([2, false, 'period']);
+    player.setUnit('element');
+    player.open('switch-1');
+    expect(player.unit).toBe('period');
+    player.open('front-1');
+    expect(player.unit).toBe('sixteenth');
+    player.setUnit('element');
+    player.open('wide-1');
+    expect(player.unit).toBe('element'); // 「1 周期」でなければ、そのまま
+  });
+
+  it('「1 個から」の後、Step で 1 つずつ増える。切り替えの間に押すと、切り替えは終わり、1 区間は「素子を足す」のまま', () => {
+    const player = createPlayer('switch-1');
+    pass(player, 1);
+    player.setUnit('element');
+    player.startAtOne();
+    expect([player.state.active, player.state.switching, ...shape(player)]).toEqual([1, null, 2, false, 'element']);
+    const seen = Array.from({ length: 8 }, () => {
+      player.step();
+      return player.state.active;
+    });
+    expect(seen).toEqual([2, 3, 4, 5, 6, 7, 8, 8]); // 全部出したら、もう増えない
+    expect(player.session.states).toHaveLength(9);
+  });
+});
+
+/** 4.4 の表の、記録か動きを変える操作（スライダーのほか） */
+const OPERATIONS: readonly (readonly [string, (player: Player) => void, isRunning: boolean])[] = [
+  ['Run', (player) => player.run(), true],
+  ['Pause', (player) => player.pause(), false],
+  ['Step', (player) => player.step(), false],
+  ['Step Back', (player) => player.stepBack(), false],
+  ['Reset', (player) => player.reset(), false],
+  ['「1 個から」', (player) => player.startAtOne(), false],
+  ['実験を選ぶ', (player) => player.open('wide-1'), false],
+];
+/** 操作を始める所: 止まっている、動いている、切り替えの間、素子を足している途中 */
+const PLACES: readonly (readonly [string, () => Player])[] = [
+  ['止まっている', () => made('steer-30-1', (player) => player.step())],
+  ['動いている', () => made('front-1', (player) => { player.run(); pass(player, 9); })],
+  ['切り替えの間', () => made('switch-1', (player) => { player.run(); pass(player, 70); })],
+  ['素子を足している途中', () => made('front-1', (player) => { player.setUnit('element'); player.startAtOne(); player.step(); })],
+];
+function made(id: ExperimentId, prepare: (player: Player) => void): Player {
+  const player = createPlayer(id);
+  prepare(player);
+  return player;
+}
+
+describe('どの操作も、4.4 の表のとおり（STP-01〜04）', () => {
+  describe.each(PLACES)('%s', (_, begin) => {
+    it.each(OPERATIONS)('%s: 動きと記録', (name, operate, isRunning) => {
+      const player = begin();
+      const [before, position] = [player.state, positionOf(player)];
+      operate(player);
+      expect(player.isRunning).toBe(isRunning);
+      const added = positionOf(player) - position;
+      if (name === 'Run' || name === 'Pause') expect([player.state, added]).toEqual([before, 0]);
+      else if (name === 'Step Back') expect(added).toBe(-1);
+      else if (name === '実験を選ぶ') expect([player.state, player.session.states.length]).toEqual([startOf('wide-1'), 1]);
+      else {
+        expect(added).toBe(1); // 1 件だけ足し、取り消すと、前の状態に戻る
+        player.stepBack();
+        expect(player.state).toEqual(before);
+      }
+    });
+
+    it.each(SLIDERS)('スライダー「%s」: 押してから離すまでが 1 件。動きは変えない', (key) => {
+      const player = begin();
+      const [before, position, isRunning] = [player.state, positionOf(player), player.isRunning];
+      player.hold(key);
+      expect([player.state, positionOf(player)]).toEqual([before, position]); // 押しただけでは、何も変えない
+      for (const value of SOME[key]) player.slide(key, value);
+      player.release(key);
+      expect([player.isRunning, positionOf(player)]).toEqual([isRunning, position + 1]);
+      const { steer, ...sizes } = settingOf(player);
+      const values: Readonly<Record<string, unknown>> = { ...sizes, active: player.state.active, ...steer };
+      expect(values[key]).toBe(SOME[key][2]);
+      player.stepBack();
+      expect(player.state).toEqual(before);
+    });
+  });
+
+  it('速さ・1 区間は、記録も動きも変えない。Reset は、初めの状態で止まっているときだけ、何も変えない', () => {
+    const player = createPlayer('front-1');
+    player.run();
+    pass(player, 5);
+    player.setSpeed(0.5);
+    player.setUnit('element');
+    expect([player.isRunning, player.session.states.length, player.isAtStart]).toEqual([true, 2, false]);
+    player.reset();
+    expect([player.isAtStart, player.session.states.length]).toEqual([true, 3]); // Reset も 1 件
+    player.setUnit('sixteenth');
+    player.step();
+    expect(player.isAtStart).toBe(false);
+  });
+});
+
+describe('ドラッグ（AD-25、STP-02）', () => {
+  it('動きながらのドラッグ: それまでの再生、ドラッグ、離した後の再生が 1 件ずつ。途中で記録が増え続けない', () => {
+    const player = createPlayer('front-1');
+    player.run();
+    pass(player, 10);
+    player.hold('phase');
+    pass(player, 10); // 値が変わるまでは、それまでの再生のまま
+    expect(positionOf(player)).toBe(1);
+    for (let shift = 1; shift <= 50; shift += 1) {
+      player.slide('phase', shift);
+      pass(player, 1);
+    }
+    expect(positionOf(player)).toBe(2);
+    player.release('phase');
+    pass(player, 10);
+    expect([positionOf(player), player.isRunning, player.state.tick]).toEqual([3, true, (10 + 10 + 50 + 10) % 64]);
+    player.pause();
+    player.stepBack();
+    expect([player.state.tick, settingOf(player).steer]).toEqual([70 % 64, { by: 'phase', phase: 50 }]);
+    player.stepBack();
+    expect([player.state.tick, settingOf(player).steer]).toEqual([20, { by: 'angle', angle: 0 }]);
+  });
+
+  it('1B-01: 素子の数を下げている途中で、2 本目の指で間隔を動かしても、間隔は変わらず、出している数は元に戻る', () => {
+    const player = createPlayer('front-1');
+    player.slide('active', 6);
+    player.hold('elements');
+    player.slide('elements', 6);
+    player.slide('elements', 4);
+    player.hold('spacing');
+    player.slide('spacing', 0.8);
+    player.slide('elements', 5);
+    player.slide('spacing', 0.9);
+    player.slide('elements', 8);
+    expect([settingOf(player).spacing, settingOf(player).elements, player.state.active]).toEqual([0.5, 8, 6]);
+    player.release('elements');
+    player.slide('spacing', 1);
+    expect(settingOf(player).spacing).toBe(0.5); // 先に押さえた指を離しても、押し直すまで効かない
+    player.release('spacing');
+    player.hold('spacing');
+    player.slide('spacing', 1);
+    expect(settingOf(player).spacing).toBe(1);
+  });
+
+  it('1B-02: 切り替えの間に押さえ、1 周期を越えてから値を変えると、Step Back で、値が変わる直前に戻る', () => {
+    const player = createPlayer('switch-1');
+    player.run();
+    pass(player, 40);
+    player.hold('spacing');
+    pass(player, 60);
+    expect(player.state.switching?.elapsed).toBe(100);
+    player.slide('spacing', 0.6);
+    pass(player, 100);
+    player.slide('spacing', 0.7);
+    player.release('spacing');
+    player.pause();
+    expect([player.state.switching, positionOf(player)]).toEqual([null, 3]);
+    player.stepBack();
+    expect([player.state.switching?.elapsed, settingOf(player).spacing]).toEqual([100, 0.5]);
+    player.stepBack();
+    expect(player.state.switching?.elapsed).toBe(64);
+  });
+
+  it.each(OPERATIONS)('ドラッグの途中で「%s」をすると、ドラッグは終わり、押さえたままのスライダーは、押し直すまで効かない', (_, operate) => {
+    const player = createPlayer('steer-30-1');
+    player.step();
+    player.hold('spacing');
+    player.slide('spacing', 0.6);
+    operate(player);
+    const { spacing } = settingOf(player);
+    const position = positionOf(player);
+    player.slide('spacing', 0.7);
+    expect([settingOf(player).spacing, positionOf(player)]).toEqual([spacing, position]);
+    player.slide('phase', 10); // ほかのスライダーは効く
+    expect(settingOf(player).steer).toEqual({ by: 'phase', phase: 10 });
+    player.release('spacing');
+    player.hold('spacing');
+    player.slide('spacing', 0.8);
+    expect(settingOf(player).spacing).toBe(0.8);
+  });
+
+  it('押しもキーも無しに値だけが変わったら（読み上げソフトなど）、その 1 回を 1 件とする。動いている間も同じ', () => {
+    const player = createPlayer('front-1');
+    for (const value of [10, 20, 30]) player.slide('angle', value);
+    expect(positionOf(player)).toBe(3);
+    player.run();
+    pass(player, 5);
+    player.slide('angle', 40);
+    pass(player, 5);
+    expect([positionOf(player), player.isRunning]).toEqual([6, true]);
+  });
+
+  it('元の値に戻したら、記録も、ドラッグの前に戻る。続けて動かしても、1 件のまま', () => {
+    const player = createPlayer('front-1');
+    player.step();
+    player.hold('spacing');
+    for (const value of [0.51, 0.52, 0.5]) player.slide('spacing', value);
+    expect(positionOf(player)).toBe(1);
+    player.slide('spacing', 0.6);
+    player.release('spacing');
+    expect(positionOf(player)).toBe(2);
+  });
+
+  it('別のスライダーを離しても、続いているドラッグは終わらない', () => {
+    const player = createPlayer('front-1');
+    player.hold('angle');
+    player.slide('angle', 10);
+    player.release('phase');
+    player.slide('angle', 20);
+    expect(positionOf(player)).toBe(1);
+  });
+});
+
+describe('どんな順の操作でも（STP-02・03、UI-06）', () => {
+  it('でたらめに 4,000 回操作しても、例外が出ず、「1 周期」は切り替えの間だけで、Step Back は 1 つ前の記録に戻る', () => {
+    let seed = 11;
+    const pick = (count: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return Math.floor((seed / 2147483648) * count);
+    };
+    const player = createPlayer('switch-1');
+    for (let count = 0; count < 4000; count += 1) {
+      const key = SLIDERS[pick(SLIDERS.length)]!;
+      const chosen = pick(12);
+      if (chosen < 6) OPERATIONS[pick(OPERATIONS.length - 1)]![1](player);
+      else if (chosen === 6) player.open(EXPERIMENTS[pick(EXPERIMENTS.length)]!.id);
+      else if (chosen === 7) player.hold(key);
+      else if (chosen === 8) player.release(key);
+      else if (chosen === 9) player.setUnit((['element', 'sixteenth', 'period'] as const)[pick(3)]!);
+      else if (key === 'active') player.slide(key, 1 + pick(settingOf(player).elements));
+      else player.slide(key, SOME[key][pick(3)]!);
+      player.advance(pick(120));
+      if (player.unit === 'period' && player.state.switching === null) throw new Error(`${count} 回めで、「1 周期」が残った`);
+      const { session } = player;
+      if (currentOf(session) !== session.states[session.position]) throw new Error('いまの状態が、記録と違う');
+    }
+    const { session } = player;
+    if (session.position > 0) {
+      player.stepBack();
+      expect(player.state).toBe(session.states[session.position - 1]);
+    }
+  });
+});

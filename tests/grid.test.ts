@@ -94,6 +94,52 @@ describe('製品の大きさの格子（540×400）での、素子の近くと�
   });
 });
 
+describe('新旧の波が混ざる所（PHY-08、設計書 4.3）', () => {
+  const [columns, rows] = [81, 60];
+  const grid = createFieldGrid(columns, rows);
+
+  it('初めと終わりの素子の波が着く目盛りから、前だけ・混ざる・新しいだけが、1 点ずつの計算と同じに分かれる', () => {
+    let [mixed, wrong] = [0, 0];
+    for (const start of [switchTo(make(8, 0.5, angle(0)), angle(30)), switchTo(make(2, 1.5, angle(0)), { by: 'phase', phase: 100 }), switchTo(make(12, 0.25, angle(20)), angle(-60))]) {
+      for (const ticks of [0, 1, 40, 300, 1000]) {
+        const state = advance(start, ticks);
+        grid.update(state);
+        for (let index = 0; index < columns * rows; index += 1) {
+          const [x, y] = [(((index % columns) + 0.5) / columns - 0.5) * 27, (1 - (Math.floor(index / columns) + 0.5) / rows) * 20];
+          const { elements, spacing } = state.setting;
+          const isNew = Array.from({ length: elements }, (_, n) => Math.hypot(x - (n - (elements - 1) / 2) * spacing, y) * 64 < ticks);
+          const [first, last] = [grid.first[index] as number, grid.last[index] as number];
+          const kind = ticks <= first ? 'old' : ticks > last ? 'new' : 'mixed';
+          const wanted = isNew.every(Boolean) ? 'new' : isNew.some(Boolean) ? 'mixed' : 'old';
+          if (kind !== wanted) wrong += 1;
+          if (kind === 'mixed') mixed += 1;
+        }
+      }
+    }
+    expect([wrong, mixed > 1000]).toEqual([0, true]);
+  });
+
+  it('ほかの設定から切り替えに移っても、切り替えの間の設定に合わせて、作り直す', () => {
+    const boundsOf = (state: State): number[][] => {
+      grid.update(state);
+      return [[...grid.first], [...grid.last]];
+    };
+    const freshOfBounds = (state: State): number[][] => {
+      const fresh = createFieldGrid(columns, rows);
+      fresh.update(state);
+      return [[...fresh.first], [...fresh.last]];
+    };
+    const [wide, narrow] = [switchTo(make(8, 1.5, angle(0)), angle(30)), switchTo(make(4, 0.5, angle(0)), angle(30))];
+    expect(freshOfBounds(wide)).not.toEqual(freshOfBounds(narrow));
+    for (const state of [wide, advance(narrow, 50), wide]) {
+      expect(boundsOf(state)).toEqual(freshOfBounds(state));
+      grid.update(make(6, 1, angle(0))); // 落ち着いた別の設定を挟んでも
+    }
+    grid.update(make(4, 0.5, angle(0)));
+    expect(boundsOf(narrow)).toEqual(freshOfBounds(narrow));
+  });
+});
+
 describe('素子にもっと近い点（ENG-03）', () => {
   it('細かい格子で、素子から 0.001 波長の所まで近づいても、差は 10⁻⁴ 倍まで', () => {
     const [columns, rows] = [27, 8000]; // 真ん中の列が、ちょうど素子 1 の真上になる

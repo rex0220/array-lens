@@ -30,10 +30,12 @@ const refused = <Reason extends string>(reason: Reason): Move<Reason> => frozen(
 const moved = (session: Session): Move<never> => frozen({ ok: true, session });
 const movedTo = (session: Session, position: number): Session => frozen({ ...session, position, gesture: null });
 
-/** 渡した値は、検査して写す。後で書き換えても、記録は変わらない（ENG-05） */
-export function openSession(state: State): Session {
-  const start = checked(state);
-  return frozen({ start, states: [start], position: 0, gesture: null });
+/**
+ * state から始める。start は `reset` で戻る所で、共有 URL から途中の状態を開くときだけ、別に渡す（設計書 AD-22）。
+ * 渡した値は、検査して写す。後で書き換えても、記録は変わらない（ENG-05）
+ */
+export function openSession(state: State, start = state): Session {
+  return frozen({ start: checked(start), states: [checked(state)], position: 0, gesture: null });
 }
 
 /** いまの状態 */

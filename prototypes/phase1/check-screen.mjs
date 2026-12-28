@@ -1,0 +1,48 @@
+// 製品の画面の並びを、窓 39 通りで調べる（設計書 4.5・4.16、付録 B.6）。見本を調べる check-layout.mjs から写して直した。
+// 使い方: npx vite build && npx vite preview --port 4527 --strictPort --host 127.0.0.1 を動かしておき、
+//   node prototypes/phase1/check-screen.mjs [何組目] [組の数] [文字の大きさ %]
+// 道具そのものを確かめるには、BREAK に、並びを崩す CSS を書く
+import { launch } from './chrome.mjs';
+const SIZES = [[1920,1080],[1680,1050],[1440,900],[1366,768],[1366,650],[1280,800],[1280,720],[1280,600],[1200,600],[1199,680],[1180,820],[1024,768],[1024,680],[900,700],[820,1180],[768,1024],[768,680],[767,544],[767,543],[844,390],[740,360],[667,375],[640,360],[568,320],[480,544],[480,543],[480,320],[480,272],[479,544],[430,932],[390,844],[390,667],[390,544],[360,740],[320,568],[320,544],[390,500],[360,480],[320,480]];
+const [part = 0, parts = 1, percent = 100] = process.argv.slice(2).map(Number), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/';
+const probe = `(async () => {
+  const out = {}, heights = {}; let count = 0; const big = ${percent > 100}, add = (what, where) => { (out[what] ??= []).push(where); }, box = (e) => e.getBoundingClientRect();
+  const all = (q, r = document) => [...r.querySelectorAll(q)], region = (name) => document.querySelector('section[aria-label="' + name + '"]'), button = (text) => all('button').find((b) => b.firstChild?.textContent === text), slider = (name) => all('label').find((l) => l.firstElementChild?.textContent === name && l.querySelector('input'))?.querySelector('input');
+  const set = (e, value) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, String(value)); e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
+  const drawn = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), wide = matchMedia('(min-width: 48rem)').matches;
+  const promised = !big && (innerWidth >= 1200 ? innerHeight >= 600 : innerWidth >= 768 && innerHeight >= 680), hit = (a, b, m = 1) => a.left < b.right - m && b.left < a.right - m && a.top < b.bottom - m && b.top < a.bottom - m;
+  const open = (id) => set(document.querySelector('select'), id), next = () => new Promise((ok) => setTimeout(ok)), press = async (text, times = 1) => { for (let i = 0; i < times; i += 1) { button(text).click(); await next(); } };
+  const SCENES = { 正面: () => open('front-1'), 一部: async () => { open('steer-30-1'); await press('素子を足す'); await press('1 個から'); await press('Step ▶', 2); }, 広い: () => open('wide-1'), 消す: () => open('cancel-1'), 切り替え: async () => { open('switch-1'); await next(); await press('Step ▶', 12); }, 端: async () => { open('front-1'); await press('1/16 周期'); for (const [k, v] of [['素子の数', 12], ['間隔', 1.5], ['位相差', -179], ['出す素子', 10]]) { set(slider(k), v); await next(); } await press('Step ▶', 15); } };
+  const need = [['Run', () => button('▶ Run')], ['Step Back', () => button('◀ Step Back')], ['Step', () => button('Step ▶')], ['1 区間', () => button('1/16 周期')], ['目標の角度', () => slider('目標の角度')], ['位相差', () => slider('位相差')], ['実験', () => document.querySelector('select')], ['見せ方', () => button('平均の強さ')], ['波の図', () => document.querySelector('canvas')], ['時刻', () => document.querySelector('.controls > p')]];
+  const more = [['速さ', () => button('1/4')], ['Reset', () => button('Reset')], ['間隔', () => slider('間隔')], ['素子の数', () => slider('素子の数')], ['出す素子', () => slider('出す素子')]];
+  for (const [name, go] of Object.entries(SCENES)) for (const show of ['波', '平均の強さ']) {
+    await go(); await next(); await press(show); await drawn(); count += 1; const at = name + ' ' + show;
+    if (document.documentElement.scrollWidth > innerWidth) add('横にはみ出す ' + (document.documentElement.scrollWidth - innerWidth), at);
+    const panels = all('header, .controls, .story, .figure, .minis > div, .meters-panel, .values').filter((e) => box(e).width > 0);
+    panels.forEach((a, k) => panels.slice(k + 1).forEach((b) => { if (hit(box(a), box(b))) add('欄が重なる ' + a.className.slice(0, 20) + ' / ' + b.className.slice(0, 20), at); }));
+    for (const e of panels) if (e.scrollWidth > e.clientWidth + 1) add('中身が横にはみ出す ' + (e.getAttribute('aria-label') ?? e.tagName) + ' ' + (e.scrollWidth - e.clientWidth), at);
+    for (const e of [document.querySelector('.figure'), document.querySelector('.controls')]) if (e.scrollHeight > e.clientHeight + 1) add('中身が縦にはみ出す ' + e.getAttribute('aria-label') + ' ' + (e.scrollHeight - e.clientHeight), at);
+    for (const e of all('.meters dd, .meters dt')) if (e.scrollWidth > e.clientWidth + 1) add('計測が切れる', at + ' ' + e.textContent);
+    const seen = (list, what) => { for (const [label, find] of list) { const e = find(), b = e && box(e); if (!b || b.width < 8 || b.height < 8 || b.left < -1 || b.right > innerWidth + 1) add(what + label, at); } };
+    seen(wide ? [...need, ...more] : need, '見えない ');
+    if (!wide) { button('ほかの操作').click(); await drawn(); seen(more, '開いても見えない '); if (document.documentElement.scrollWidth > innerWidth) add('開くと横にはみ出す', at); button('ほかの操作').click(); await drawn(); }
+    const m = region('計測'); if (m.scrollHeight > m.clientHeight + 1) add('計測が縦に切れる', at);
+    if (innerWidth < 768 && !big && ((innerWidth >= 480 && innerHeight >= 272) || innerHeight >= 544)) { const [a, b] = [box(document.querySelector('.story')), box(document.querySelector('.figure'))], d = Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top); if (d > innerHeight) add('解説と図が一度に入らない ' + Math.round(d - innerHeight), at); }
+    const picture = box(document.querySelector('canvas')); if (picture.height < 75) add('絵が小さすぎる ' + Math.round(picture.height), at);
+    if (innerWidth >= 1200 && !big && box(document.querySelector('.controls')).height > 72) add('操作が 3 段になる', at);
+    if (promised) { if (document.documentElement.scrollHeight > innerHeight + 1) add('約束した高さで送る ' + (document.documentElement.scrollHeight - innerHeight), at); for (const e of panels) if (box(e).bottom > innerHeight + 1) add('窓の外 ' + (e.getAttribute('aria-label') ?? ''), at); }
+    const svg = document.querySelector('[role=img] svg'), r = box(svg), texts = all('text', svg), boxes = texts.map(box);
+    boxes.forEach((b, k) => { if (b.left < r.left - 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 2) add('図の文字がはみ出す', at + ' ' + texts[k].textContent); boxes.slice(k + 1).forEach((c, j) => { if (hit(b, c, 2.5)) add('図の文字が重なる', at + ' ' + texts[k].textContent + ' × ' + texts[k + 1 + j].textContent); }); });
+    for (const e of all('[data-part=dial] circle', svg)) { const b = box(e); if (b.left < r.left - 1 || b.right > r.right + 1 || b.bottom > r.bottom + 1) add('ダイヤルがはみ出す', at); }
+    // 押せないわけ。出したときに、窓の横からはみ出さない
+    for (const why of all('.why')) { why.style.display = 'block'; const b = box(why); if (b.width > 0 && (b.left < 0 || b.right > innerWidth)) add('わけがはみ出す', at + ' ' + why.textContent.slice(0, 8)); why.style.display = ''; }
+    if (name === '正面' && show === '波') Object.assign(heights, { ページ: document.documentElement.scrollHeight, 波の図: Math.round(picture.width) + '×' + Math.round(picture.height), 操作: Math.round(box(document.querySelector('.controls')).height) });
+  }
+  return { count, heights, out: Object.entries(out).map(([k, v]) => [k, v.length, v.slice(0, 3)]) };
+})()`;
+const page = await launch({ text: (16 * percent) / 100 }); let total = 0, bad = 0;
+try { for (const [i, [w, h]] of SIZES.entries()) {
+  if (i % parts !== part) continue;
+  await page.size(w, h); await page.open(url); if (process.env.BREAK) await page.run(`document.head.appendChild(Object.assign(document.createElement('style'), { textContent: ${JSON.stringify(process.env.BREAK)} })) && 0`); const { count, heights, out } = await page.run(probe); total += count; console.log(`${w}×${h} ${JSON.stringify(heights)}`);
+  for (const [k, n, v] of out) { bad += n; console.log(`   ${k}: ${n} 例 ${v.join(' | ')}`); }
+} console.log(`${total} 通り、見つかったもの ${bad}`, page.errors); } finally { await page.close(); }

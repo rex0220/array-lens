@@ -1,0 +1,129 @@
+import { type ReactNode, useCallback, useId, useLayoutEffect, useRef, useState } from 'react';
+import type { State } from '../../engine';
+import { beamAngleOf } from '../../explain';
+import type { Show } from '../../share/view';
+import type { Text } from '../../text';
+import { type PlayerHandle, useShown } from '../hooks/use-player';
+import { type Size, useSize } from '../hooks/use-size';
+import { createPainter } from '../model/paint';
+import { dialsOf, type Frame, frameOf, frontOf, lookLineOf, placesOf, type Point } from '../model/plot';
+
+/** 計算する画素（AD-16）。欄の大きさに合わせて、CSS で引き伸ばす */
+const [COLUMNS, ROWS] = [540, 400];
+
+interface WaveFigureProps {
+  readonly handle: PlayerHandle;
+  readonly show: Show;
+  /** 読み上げの名前 */
+  readonly name: string;
+  readonly text: Text;
+}
+
+/** 波の図（UI-02・05・07、4.6）。絵だけを Canvas に描き、線と文字は SVG で重ねる（AD-18） */
+export function WaveFigure({ handle, show, name, text }: WaveFigureProps) {
+  const { state, isRunning } = useShown(handle);
+  const [size, measure] = useSize();
+  const frame = size === null ? null : frameOf(size.width, size.height, size.rootText / 16, state.setting.elements);
+  return (
+    <div ref={measure} role="img" aria-label={name} className="relative h-full min-h-0 overflow-hidden">
+      <Picture state={state} show={show} frame={frame} />
+      {size === null || frame === null ? null : <Overlay state={state} isRunning={isRunning} frame={frame} size={size} text={text} />}
+    </div>
+  );
+}
+
+/** 波の絵。状態か見せ方が替わったときに、1 回だけ描く */
+function Picture({ state, show, frame }: { readonly state: State; readonly show: Show; readonly frame: Frame | null }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [paint] = useState(() => {
+    const painter = createPainter(COLUMNS, ROWS);
+    const image = new ImageData(painter.pixels, COLUMNS, ROWS);
+    return (target: HTMLCanvasElement, now: State, how: Show): void => {
+      painter.paint(now, how);
+      target.getContext('2d')?.putImageData(image, 0, 0);
+    };
+  });
+  useLayoutEffect(() => {
+    if (canvas.current !== null) paint(canvas.current, state, show);
+  }, [paint, state, show]);
+  return <canvas ref={canvas} width={COLUMNS} height={ROWS} className="absolute" style={frame === null ? { visibility: 'hidden' } : { left: frame.left, top: frame.top, width: frame.width, height: frame.height }} />;
+}
+
+interface OverlayProps {
+  readonly state: State;
+  readonly isRunning: boolean;
+  readonly frame: Frame;
+  readonly size: Size;
+  readonly text: Text;
+}
+
+/** 重ねるもの: 見る向きの破線、切り替えの点線、目盛り、素子の点とダイヤル */
+function Overlay({ state, isRunning, frame, size, text }: OverlayProps) {
+  const clip = useId();
+  const zoom = size.rootText / 16;
+  const { scale, left, top, width, height } = frame;
+  const across = useCallback((x: number): number => left + width / 2 + x * scale, [left, width, scale]);
+  const down = useCallback((y: number): number => top + height - y * scale, [top, height, scale]);
+  const place = ({ x, y }: Point): string => `${across(x).toFixed(1)} ${down(y).toFixed(1)}`;
+  const [root, far] = lookLineOf(state, beamAngleOf(state));
+  const front = isRunning ? [] : frontOf(state); // 動いている間は出さない（AD-19）
+  const reach = front[0]?.radius ?? 0;
+  return (
+    <svg width={size.width} height={size.height} fontSize={11.5 * zoom} className="absolute top-0 left-0">
+      <clipPath id={clip}>
+        <rect x={left} y={top} width={width} height={height} />
+      </clipPath>
+      <path data-part="look" d={`M${place(root)}L${place(far)}`} className="stroke-here" strokeWidth={2} strokeDasharray="6 5" />
+      {front.length === 0 ? null : (
+        <g clipPath={`url(#${clip})`}>
+          <path data-part="front" d={front.map(({ radius, from, to }) => `M${place(from)}A${radius * scale} ${radius * scale} 0 0 1 ${place(to)}`).join('')} fill="none" className="stroke-ink" strokeWidth={1.5} strokeDasharray="2 4" />
+        </g>
+      )}
+      {/* 図の中に、字が入るときだけ */}
+      {reach === 0 || reach > 18.5 || width < 300 * zoom ? null : (
+        <Note x={across(0)} y={down(reach) - 5} anchor="middle">
+          {text.wave.front}
+        </Note>
+      )}
+      <Dials state={state} frame={frame} across={across} />
+      <path d={`M${place({ x: 8, y: 0.7 })}H${across(13)}M${place({ x: 8, y: 0.4 })}V${down(1)}M${place({ x: 13, y: 0.4 })}V${down(1)}`} className="stroke-ink" strokeWidth={1.5} />
+      {width < 230 * zoom ? null : (
+        <Note x={across(13.2)} y={down(1.1)} anchor="end">
+          {text.wavelengths('5')}
+        </Note>
+      )}
+    </svg>
+  );
+}
+
+/** 絵の上に書く字。どの色の上でも読めるように縁を付ける */
+function Note({ x, y, anchor, children }: { readonly x: number; readonly y: number; readonly anchor: 'middle' | 'end'; readonly children: ReactNode }) {
+  return (
+    <text x={x} y={y} textAnchor={anchor} className="fill-ink stroke-canvas" strokeWidth={3} paintOrder="stroke">
+      {children}
+    </text>
+  );
+}
+
+/** 素子の点と、ダイヤル。隣との針の差が、位相差になる */
+function Dials({ state, frame, across }: { readonly state: State; readonly frame: Frame; readonly across: (x: number) => number }) {
+  const { left, top, width, height, gap, dial, dialTop } = frame;
+  const places = placesOf(state.setting);
+  const base = top + height;
+  return dialsOf(state).map((turn, n) => {
+    const x = across(places[n]!);
+    const center = left + width / 2 + (n - (places.length - 1) / 2) * gap;
+    const angle = ((turn ?? 0) * Math.PI) / 180;
+    const line = turn === null ? 'stroke-line' : 'stroke-ink';
+    return (
+      <g key={n} data-part="dial" data-on={turn !== null}>
+        <path d={`M${x} ${base}L${center} ${dialTop - dial}`} className="stroke-line" />
+        <circle cx={x} cy={base} r={2.5} className={turn === null ? 'fill-line' : 'fill-ink'} />
+        <circle cx={center} cy={dialTop} r={dial} fill={turn === null ? 'none' : heightColor(Math.cos(angle))} className={line} />
+        {turn === null ? null : <path data-part="needle" d={`M${center} ${dialTop}L${center + dial * 0.95 * Math.sin(angle)} ${dialTop - dial * 0.95 * Math.cos(angle)}`} className="stroke-ink" strokeWidth={2} />}
+      </g>
+    );
+  });
+}
+/** ダイヤルの地。山に近いほど橙、谷に近いほど青 */
+const heightColor = (height: number): string => `color-mix(in srgb, var(--color-${height > 0 ? 'crest' : 'trough'}) ${(Math.abs(height) * 60).toFixed(0)}%, var(--color-raised))`;

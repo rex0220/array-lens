@@ -290,6 +290,16 @@ describe('Reset（STP-04）', () => {
     expect(currentOf(back(again))).toEqual(currentOf(session));
     expect(reset(again)).toBe(again);
   });
+
+  it('途中の状態から開くと、Reset で、別に渡した初めの状態に戻り、Step Back で、開いた状態に戻る（SHR-03、設計書 AD-22）', () => {
+    const [middle, start] = [state({ tick: 9, active: 3 }), state({ active: 4, setting: setting({ elements: 4 }) })];
+    const opened = openSession(middle, start);
+    expect([opened.states, opened.position, opened.start]).toEqual([[middle], 0, start]);
+    const again = reset(opened);
+    expect([currentOf(again), again.states.length]).toEqual([start, 2]);
+    expect(currentOf(back(again))).toEqual(middle);
+    expect(() => openSession(middle, state({ active: 9 }))).toThrow('active conflict');
+  });
 });
 
 describe('記録の上限（STP-03、設計書 3.8）', () => {

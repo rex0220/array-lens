@@ -1,0 +1,164 @@
+// 再生と操作（STP-01〜04、UI-06、docs/architecture.md 4.4）。見え方と、切り替える先の角度は、画面の側に持つ。
+// React と DOM は使わない。過ぎた時間は、外から受け取る。
+import { changeActive, changeSetting, currentOf, openSession, play, reset, type Session, type Setting, type State, step, stepBack, type StepUnit, TICKS_PER_PERIOD } from '../../engine';
+import { type ExperimentId, EXPERIMENTS } from '../../samples';
+
+/** 1 秒に動かす周期の数。1 より速くすると、点滅が速くなりすぎる（AD-19） */
+export const SPEEDS = [0.25, 0.5, 1] as const;
+export type Speed = (typeof SPEEDS)[number];
+
+export const UNITS = ['element', 'sixteenth', 'period'] as const satisfies readonly StepUnit[];
+
+/** 設定を変えるスライダー */
+export const SLIDERS = ['angle', 'phase', 'spacing', 'elements', 'active'] as const;
+export type SliderKey = (typeof SLIDERS)[number];
+
+/** 描き替えの間の上限（ミリ秒）。画面が長く固まった後に、大きく飛ばないようにする */
+const LONGEST_FRAME = 100;
+
+export interface Player {
+  readonly experiment: ExperimentId;
+  readonly session: Session;
+  /** いまの状態 */
+  readonly state: State;
+  readonly isRunning: boolean;
+  /** `reset` をしても、何も変わらないか */
+  readonly isAtStart: boolean;
+  readonly speed: Speed;
+  readonly unit: StepUnit;
+
+  run(): void;
+  /** 止める。ページを離れるときにも呼ぶ */
+  pause(): void;
+  step(): void;
+  stepBack(): void;
+  reset(): void;
+  /** 「1 個から」。波を出す素子を 1 個に戻す */
+  startAtOne(): void;
+  open(experiment: ExperimentId): void;
+  setSpeed(speed: Speed): void;
+  setUnit(unit: StepUnit): void;
+
+  /** スライダーを、指・マウス・キーで押した。離すまでの変更を 1 件にまとめる（AD-25） */
+  hold(key: SliderKey): void;
+  /** スライダーの値が変わった。範囲と刻みに合う値だけを渡す */
+  slide(key: SliderKey, value: number): void;
+  /** スライダーを離した */
+  release(key: SliderKey): void;
+
+  /** 前の描き替えから過ぎた時間（ミリ秒）だけ進める */
+  advance(milliseconds: number): void;
+}
+
+const EXPERIMENT_STATES = new Map(EXPERIMENTS.map(({ id, state }) => [id, state]));
+const opened = (experiment: ExperimentId): Session => openSession(EXPERIMENT_STATES.get(experiment)!);
+
+/** スライダーの値を、設定に入れる */
+function settingWith(setting: Setting, key: Exclude<SliderKey, 'active'>, value: number): Setting {
+  if (key === 'angle') return { ...setting, steer: { by: 'angle', angle: value } };
+  if (key === 'phase') return { ...setting, steer: { by: 'phase', phase: value } };
+  return { ...setting, [key]: value };
+}
+
+export function createPlayer(first: ExperimentId): Player {
+  let experiment = first;
+  let session = opened(first);
+  let speed: Speed = 1;
+  let unit: StepUnit = 'sixteenth';
+  /** 最後に付けた、再生とドラッグの番号（3.8） */
+  let number = 0;
+  /** いまの再生の番号。止まっていれば `null` */
+  let running: number | null = null;
+  /** 1 目盛りに満たない端数 */
+  let rest = 0;
+  /** 続いているドラッグ。番号は、値が初めて変わったときに付ける */
+  let drag: { readonly key: SliderKey; id: number | null } | null = null;
+  /** 押したまま、まだ離していないスライダー */
+  const pressed = new Set<SliderKey>();
+
+  /** 記録を替える。どの操作も、ここを通る。isFresh は、切り替えの間なら 1 区間を「1 周期」にする操作（4.4 の表） */
+  function put(next: Session, isFresh = false): void {
+    session = next;
+    const isSwitching = currentOf(next).switching !== null;
+    if (isFresh && isSwitching) unit = 'period';
+    else if (!isSwitching && unit === 'period') unit = 'sixteenth';
+  }
+  /** ドラッグを終えて、止める。スライダーのほかの、記録か動きを変える操作は、どれもドラッグを終わらせる（AD-25） */
+  function halt(): void {
+    drag = null;
+    running = null;
+    rest = 0;
+  }
+  const slid = (key: SliderKey, value: number, id: number | null): Session =>
+    key === 'active' ? changeActive(session, value, id) : changeSetting(session, settingWith(currentOf(session).setting, key, value), id);
+
+  put(session, true);
+  return {
+    get experiment() { return experiment; },
+    get session() { return session; },
+    get state() { return currentOf(session); },
+    get isRunning() { return running !== null; },
+    get isAtStart() { return running === null && reset(session) === session; },
+    get speed() { return speed; },
+    get unit() { return unit; },
+
+    run() {
+      halt();
+      running = number += 1;
+    },
+    pause: halt,
+    step() {
+      halt();
+      const move = step(session, unit);
+      if (move.ok) put(move.session);
+    },
+    stepBack() {
+      halt();
+      const move = stepBack(session);
+      if (move.ok) put(move.session);
+    },
+    reset() {
+      halt();
+      put(reset(session), true);
+    },
+    startAtOne() {
+      halt();
+      put(changeActive(session, 1));
+    },
+    open(next) {
+      halt();
+      experiment = next;
+      put(opened(next), true);
+    },
+    setSpeed: (next) => void (speed = next),
+    setUnit(next) {
+      if (next !== 'period' || currentOf(session).switching !== null) unit = next;
+    },
+
+    hold(key) {
+      pressed.add(key);
+      drag ??= { key, id: null };
+    },
+    slide(key, value) {
+      if (drag?.key === key) {
+        drag.id ??= number += 1;
+        put(slid(key, value, drag.id));
+      } else if (drag === null && !pressed.has(key)) {
+        put(slid(key, value, null)); // 押しもキーも無しに変わった。その 1 回を 1 件とする
+      }
+      // ほかのスライダーが先に動いているか、ほかの操作で終わった後に押さえたままなら、何も変えない
+    },
+    release(key) {
+      pressed.delete(key);
+      if (drag?.key === key) drag = null;
+    },
+
+    advance(milliseconds) {
+      if (running === null) return;
+      const due = (Math.min(LONGEST_FRAME, Math.max(0, milliseconds)) / 1000) * TICKS_PER_PERIOD * speed + rest;
+      const ticks = Math.floor(due);
+      rest = due - ticks;
+      if (ticks > 0) put(play(session, ticks, drag?.id ?? running));
+    },
+  };
+}
