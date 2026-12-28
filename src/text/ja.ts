@@ -1,4 +1,4 @@
-import type { Grating, StepUnit } from '../engine';
+import type { Grating, StepUnit, SwitchRefusal } from '../engine';
 import type { Follow } from '../explain';
 import type { ExperimentId } from '../samples';
 import type { FigureKey, Show, Tab } from '../share/view';
@@ -109,7 +109,7 @@ export const ja = {
   },
   values: {
     title: '詳しい値',
-    tabs: { values: '値', each: '素子ごと' } satisfies Record<Tab, string>,
+    tabs: { values: '値', each: '素子ごと', switch: '切り替え' } satisfies Record<Tab, string>,
     /** 切り替えの間の断り */
     after: '切り替えた後の値です。',
     unwrapped: '折り返す前の位相差',
@@ -124,6 +124,29 @@ export const ja = {
     /** 素子ごとの表の、上に書く文 */
     eachOf: (look: string) => `${look} の向きで、素子 0 とくらべた角度です。`,
     columns: ['素子', '道のりの分', 'ずらした分', '矢印の向き'],
+  },
+  /** 向きの切り替え（UI-10、PHY-07・08） */
+  switching: {
+    target: '切り替える先の角度',
+    start: '切り替えて動かす',
+    all: '全部出す',
+    /** 始める前の説明 */
+    before: '波の図で、変化が波の速さで広がる様子を見られます。ふだんは、設定を変えると、図の全体がすぐに変わります。実物では、位相を変える部品にも、少し時間がかかります。',
+    /** 始められないわけ */
+    why: {
+      switching: 'いまは、切り替えの途中です。終わると、次の切り替えを始められます。',
+      'not-all-active': '素子を一部だけ出しているので、始められません。「全部出す」を押すと、始められます。',
+      'same-phase': 'いまと同じ位相差になるので、切り替えても何も変わりません。ほかの角度を選んでください。',
+    } satisfies Record<SwitchRefusal, string>,
+    during: '止めると、新しい波の先が点線で出ます。その外は、まだ前の波だけです。白い線の無い帯では、前の波と新しい波が混ざっています。素子ごとに場所が違い、波の着く時がずれるためです。途中で設定を変えると、切り替えは終わります。',
+  },
+  /** 眺める（UI-11） */
+  gaze: {
+    title: '眺める',
+    open: '⛶ 眺める',
+    note: '窓いっぱいの波の図で、ビームの向きが順に変わり続けます。',
+    back: '戻る（Esc）',
+    beam: (angle: string) => `ビームの向き ${angle}`,
   },
   meters: {
     title: '計測',

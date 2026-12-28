@@ -1,7 +1,8 @@
 // 再生と操作（STP-01〜04、UI-06、docs/architecture.md 4.4）。見え方と、切り替える先の角度は、画面の側に持つ。
 // React と DOM は使わない。過ぎた時間は、外から受け取る。
-import { changeActive, changeSetting, currentOf, openSession, play, reset, type Session, type Setting, type State, step, stepBack, type StepUnit, TICKS_PER_PERIOD } from '../../engine';
+import { changeActive, changeSetting, currentOf, openSession, play, reset, type Session, type Setting, startSwitch, type State, step, stepBack, type StepUnit, type SwitchRefusal } from '../../engine';
 import { type ExperimentId, EXPERIMENTS } from '../../samples';
+import { createClock } from './clock';
 
 /** 1 秒に動かす周期の数。1 より速くすると、点滅が速くなりすぎる（AD-19） */
 export const SPEEDS = [0.25, 0.5, 1] as const;
@@ -12,9 +13,6 @@ export const UNITS = ['element', 'sixteenth', 'period'] as const satisfies reado
 /** 設定を変えるスライダー */
 export const SLIDERS = ['angle', 'phase', 'spacing', 'elements', 'active'] as const;
 export type SliderKey = (typeof SLIDERS)[number];
-
-/** 描き替えの間の上限（ミリ秒）。画面が長く固まった後に、大きく飛ばないようにする */
-const LONGEST_FRAME = 100;
 
 export interface Player {
   readonly experiment: ExperimentId;
@@ -35,6 +33,12 @@ export interface Player {
   reset(): void;
   /** 「1 個から」。波を出す素子を 1 個に戻す */
   startAtOne(): void;
+  /** 「全部出す」。波を出す素子を全部にする。動いていれば、動いたままにする */
+  startAll(): void;
+  /** 「切り替えて動かす」。角度 angle への切り替えを始めて、動かす（UI-10） */
+  switchTo(angle: number): void;
+  /** `switchTo` ができないわけ。できるなら `null` */
+  whyNotSwitch(angle: number): SwitchRefusal | null;
   open(experiment: ExperimentId): void;
   setSpeed(speed: Speed): void;
   setUnit(unit: StepUnit): void;
@@ -69,8 +73,7 @@ export function createPlayer(first: ExperimentId): Player {
   let number = 0;
   /** いまの再生の番号。止まっていれば `null` */
   let running: number | null = null;
-  /** 1 目盛りに満たない端数 */
-  let rest = 0;
+  const clock = createClock();
   /** 続いているドラッグ。番号は、値が初めて変わったときに付ける */
   let drag: { readonly key: SliderKey; id: number | null } | null = null;
   /** 押したまま、まだ離していないスライダー */
@@ -87,8 +90,14 @@ export function createPlayer(first: ExperimentId): Player {
   function halt(): void {
     drag = null;
     running = null;
-    rest = 0;
+    clock.clear();
   }
+  /** 新しい番号で動かし始める。止めるまでが 1 件になる（3.8） */
+  function begin(): void {
+    halt();
+    running = number += 1;
+  }
+  const switched = (angle: number) => startSwitch(session, { by: 'angle', angle });
   const slid = (key: SliderKey, value: number, id: number | null): Session =>
     key === 'active' ? changeActive(session, value, id) : changeSetting(session, settingWith(currentOf(session).setting, key, value), id);
 
@@ -102,10 +111,7 @@ export function createPlayer(first: ExperimentId): Player {
     get speed() { return speed; },
     get unit() { return unit; },
 
-    run() {
-      halt();
-      running = number += 1;
-    },
+    run: begin,
     pause: halt,
     step() {
       halt();
@@ -124,6 +130,20 @@ export function createPlayer(first: ExperimentId): Player {
     startAtOne() {
       halt();
       put(changeActive(session, 1));
+    },
+    startAll() {
+      drag = null;
+      put(changeActive(session, currentOf(session).setting.elements));
+    },
+    switchTo(angle) {
+      const move = switched(angle);
+      if (!move.ok) return;
+      put(move.session, true);
+      begin();
+    },
+    whyNotSwitch(angle) {
+      const move = switched(angle);
+      return move.ok ? null : move.reason;
     },
     open(next) {
       halt();
@@ -155,9 +175,7 @@ export function createPlayer(first: ExperimentId): Player {
 
     advance(milliseconds) {
       if (running === null) return;
-      const due = (Math.min(LONGEST_FRAME, Math.max(0, milliseconds)) / 1000) * TICKS_PER_PERIOD * speed + rest;
-      const ticks = Math.floor(due);
-      rest = due - ticks;
+      const ticks = clock.ticksFor(milliseconds, speed);
       if (ticks > 0) put(play(session, ticks, drag?.id ?? running));
     },
   };

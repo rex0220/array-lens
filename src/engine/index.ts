@@ -31,6 +31,7 @@ export {
   step,
   stepBack,
   type StepUnit,
+  type SwitchRefusal,
 } from './session';
 export {
   type Diagnostic,

@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import { endOfSwitch, type State, type Steer } from '../../src/engine';
+import { DIRECTIONS, gazeAt, TURN } from '../../src/ui/model/gaze';
 import { createPainter } from '../../src/ui/model/paint';
 import { createFlashCounter } from './counter';
 
@@ -24,6 +25,12 @@ export function* statesOf({ elements, spacing, from, to, tick }: Change): Genera
   }
 }
 
+/** 「眺める」の、turn 番目（0〜6）の切り替えの状態。製品の動きを、そのまま使う。前と後の 1 秒も入れる */
+export function* gazedStates(turn: number): Generator<State> {
+  const begin = (DIRECTIONS.length + turn) * TURN;
+  for (let ticks = begin - 64; ticks < begin + endOfSwitch(gazeAt(begin).setting) + 64; ticks += 1) yield gazeAt(ticks);
+}
+
 export const CHANGES = {
   /** 1A-01 の 1 つめ */
   steep: { elements: 12, spacing: 0.5, from: angle(0), to: angle(-45), tick: 8 },
@@ -34,11 +41,11 @@ export const CHANGES = {
 } satisfies Record<string, Change>;
 
 /** 全部の画素を 1 目盛りごとに見て、どの 1 秒をとっても 3 回までしか光らないことを、「波」と「平均の強さ」の両方で確かめる */
-export function expectCalm(change: Change): void {
+export function expectCalm(states: Iterable<State>): void {
   const [columns, rows] = [540, 400];
   const painter = createPainter(columns, rows);
   const [wave, mean] = [createFlashCounter(columns * rows), createFlashCounter(columns * rows)];
-  for (const state of statesOf(change)) {
+  for (const state of states) {
     painter.paint(state, 'wave');
     wave.see(painter.pixels);
     painter.paint(state, 'mean');

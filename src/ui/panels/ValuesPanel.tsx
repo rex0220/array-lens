@@ -1,35 +1,49 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { arrowsAt, emissionsOf, phaseOf, readingOf, type Setting, type State } from '../../engine';
 import { seenOf, unwrappedPhaseOf } from '../../explain';
 import { TABS, type View } from '../../share/view';
 import type { Text } from '../../text';
 import { degrees, fixed } from '../../text/format';
+import type { PlayerHandle } from '../hooks/use-player';
 import { anglesText, peakText } from '../model/words';
 import { Segments } from './Button';
 import { Panel } from './Panel';
+import { SwitchTab } from './SwitchTab';
 
-interface ValuesPanelProps {
-  readonly state: State;
+/** 切り替える先の角度の、初めの値（4.10） */
+const FIRST_TARGET = -30;
+
+interface ValuesPanelProps extends Pick<PlayerHandle, 'player' | 'act'> {
   readonly view: View;
   readonly onView: (change: Partial<View>) => void;
   readonly text: Text;
 }
 
 /** 詳しい値（UI-09、4.10）。切り替えの間は、後の向きの値を出し、そう断る */
-export function ValuesPanel({ state, view, onView, text }: ValuesPanelProps) {
+export function ValuesPanel({ player, act, view, onView, text }: ValuesPanelProps) {
   const t = text.values;
   const { tab } = view;
+  const { state } = player;
+  /** 切り替える先の角度。欄を替えても、実験を選んでも、残す */
+  const [target, setTarget] = useState(FIRST_TARGET);
   return (
     <Panel title={t.title} area="values" scrolls tools={<Segments label={t.title} current={tab} choices={TABS.map((key) => ({ key, label: t.tabs[key] }))} onChoose={(key) => onView({ tab: key })} />}>
       <div className="text-[0.8125rem] leading-5">
-        {state.switching === null ? null : <p className="text-muted">{t.after}</p>}
-        {tab === 'values' ? <Values state={state} text={text} /> : <EachElement state={state} view={view} text={text} />}
+        {state.switching === null || tab === 'switch' ? null : <p className="text-muted">{t.after}</p>}
+        {tab === 'values' ? <Values state={state} text={text} /> : null}
+        {tab === 'each' ? <EachElement state={state} view={view} text={text} /> : null}
+        {tab === 'switch' ? <SwitchTab player={player} act={act} target={target} onTarget={setTarget} text={text} /> : null}
       </div>
     </Panel>
   );
 }
 
-function Values({ state, text }: Pick<ValuesPanelProps, 'state' | 'text'>) {
+interface TabProps {
+  readonly state: State;
+  readonly text: Text;
+}
+
+function Values({ state, text }: TabProps) {
   const t = text.values;
   const { before, now } = emissionsOf(state);
   const { aligned, side, spill, gathers } = readingOf(now);
@@ -59,7 +73,7 @@ function Values({ state, text }: Pick<ValuesPanelProps, 'state' | 'text'>) {
 const rawPhaseOf = (setting: Setting): number => unwrappedPhaseOf(setting) ?? phaseOf(setting.spacing, setting.steer);
 
 /** 素子ごとの、道のりの分・ずらした分・矢印の向き。和が見えるように、±180° に直さない */
-function EachElement({ state, view: { look }, text }: Pick<ValuesPanelProps, 'state' | 'view' | 'text'>) {
+function EachElement({ state, view: { look }, text }: TabProps & Pick<ValuesPanelProps, 'view'>) {
   const t = text.values;
   const { now } = emissionsOf(state);
   const { angle } = seenOf(now, look);

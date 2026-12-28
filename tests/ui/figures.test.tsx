@@ -1,12 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { arrowsAt, decibelsOf, type Emission, emissionsOf, phaseOf, readingOf, type State, type Steer } from '../../src/engine';
-import { switchTo } from '../../src/engine/state';
 import { type ExperimentId, EXPERIMENTS } from '../../src/samples';
-import { FIRST_VIEW } from '../../src/share/view';
-import { ja } from '../../src/text';
 import { patternLineOf, polarFrameOf } from '../../src/ui/model/polar';
-import { ValuesPanel } from '../../src/ui/panels/ValuesPanel';
 import { choose, figure, hold, isOff, isPressed, meters, parts, pass, press, region, release, show, slide, slider, whyOf, written } from './page';
 import { frame, pictures } from './setup';
 
@@ -343,16 +339,16 @@ describe('詳しい値（UI-09、PHY-03〜05・08、設計書 4.10）', () => {
   });
 
   it('切り替えの間は、どちらかが折り返していれば、前と後を並べる（DEF-02、PHY-08）', () => {
-    // この設定からの切り替えは、まだ画面からは始められないので（設計書 4.17 の 3）、欄だけを描く
-    const from = (spacing: number, angle: number): State => ({ ...FRONT, setting: { ...FRONT.setting, spacing, steer: { by: 'angle', angle } } });
-    const draw = (state: State): string | undefined => {
-      const { unmount } = render(<ValuesPanel state={state} view={FIRST_VIEW} onView={() => {}} text={ja} />);
-      const seen = values()['折り返す前の位相差'];
-      unmount();
-      return seen;
-    };
-    expect(draw(switchTo(from(1.2, 0), { by: 'angle', angle: 30 }))).toBe('0° → +216°');
-    expect(draw(switchTo(from(1.2, -30), { by: 'angle', angle: 10 }))).toBe('−216° → +75.0°');
-    expect(draw(switchTo(from(0.5, -30), { by: 'angle', angle: 10 }))).toBeUndefined();
+    show();
+    for (const [spacing, from, to, seen] of [[1.2, 0, 30, '0° → +216°'], [1.2, -30, 10, '−216° → +75.0°'], [0.5, -30, 10, undefined]] as const) {
+      slide('間隔', spacing);
+      slide('目標の角度', from);
+      press('切り替え');
+      slide('切り替える先の角度', to);
+      press('切り替えて動かす');
+      press('⏸ Pause');
+      press('値');
+      expect(values()['折り返す前の位相差']).toBe(seen);
+    }
   });
 });

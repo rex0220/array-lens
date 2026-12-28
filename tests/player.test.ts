@@ -245,6 +245,72 @@ describe('どの操作も、4.4 の表のとおり（STP-01〜04）', () => {
   });
 });
 
+describe('向きの切り替え（UI-10、4.4・4.10）', () => {
+  it('「切り替えて動かす」: 始まりで 1 件、1 区間は「1 周期」。続けて動き、1 周期ごとに 1 件になる', () => {
+    const player = createPlayer('steer-30-1');
+    player.step();
+    const before = player.state;
+    player.switchTo(-30);
+    expect(player.state).toEqual({ ...before, setting: { ...before.setting, steer: { by: 'angle', angle: -30 } }, switching: { from: { by: 'angle', angle: 30 }, elapsed: 0 } });
+    expect(shape(player)).toEqual([3, true, 'period']);
+    pass(player, 64 + 5);
+    expect([player.state.switching?.elapsed, player.session.states.length]).toEqual([69, 5]);
+    for (const elapsed of [64, 0]) {
+      player.stepBack();
+      expect(player.state.switching?.elapsed).toBe(elapsed);
+    }
+    player.stepBack();
+    expect(player.state).toEqual(before);
+  });
+
+  it('動いている間も、位相差で操作していても始められる。それまでの再生とは、別の 1 件になる', () => {
+    const player = createPlayer('front-1');
+    player.slide('phase', 45);
+    player.setUnit('element');
+    player.run();
+    pass(player, 10);
+    player.switchTo(20);
+    pass(player, 3);
+    expect([player.state.switching, player.state.tick, ...shape(player)]).toEqual([{ from: { by: 'phase', phase: 45 }, elapsed: 3 }, 13, 5, true, 'period']);
+  });
+
+  it('始められないときは、わけが分かり、押しても何も変わらない', () => {
+    const cases: readonly (readonly [Player, number, string])[] = [
+      [made('switch-1', (player) => pass(player, 1)), -30, 'switching'],
+      [made('front-1', (player) => player.slide('active', 3)), -30, 'not-all-active'],
+      [made('steer-30-1', () => {}), 30, 'same-phase'],
+      // 間隔 1 では、−30° と 30° の位相差は、どちらも ±180°
+      [made('steer-30-1', (player) => player.slide('spacing', 1)), -30, 'same-phase'],
+      [made('front-1', (player) => { player.slide('active', 3); player.run(); }), -30, 'not-all-active'],
+    ];
+    for (const [player, angle, why] of cases) {
+      const [session, isRunning] = [player.session, player.isRunning];
+      expect(player.whyNotSwitch(angle)).toBe(why);
+      player.switchTo(angle);
+      expect([player.session === session, player.isRunning]).toEqual([true, isRunning]);
+    }
+    expect(createPlayer('front-1').whyNotSwitch(-30)).toBeNull();
+  });
+
+  it('「全部出す」: 1 件で全部になり、始められるようになる。動きと 1 区間は変えない', () => {
+    for (const isRunning of [false, true]) {
+      const player = createPlayer('front-1');
+      player.setUnit('element');
+      player.startAtOne();
+      if (isRunning) player.run();
+      pass(player, 6);
+      const [before, position] = [player.state, positionOf(player)];
+      player.startAll();
+      expect([player.state, positionOf(player), player.isRunning, player.unit, player.whyNotSwitch(-30)]).toEqual([{ ...before, active: 8 }, position + 1, isRunning, 'element', null]);
+      pass(player, 4);
+      player.pause();
+      for (let count = 0; count < (isRunning ? 2 : 1); count += 1) player.stepBack();
+      expect(player.state).toEqual(before);
+      player.stepBack();
+    }
+  });
+});
+
 describe('ドラッグ（AD-25、STP-02）', () => {
   it('動きながらのドラッグ: それまでの再生、ドラッグ、離した後の再生が 1 件ずつ。途中で記録が増え続けない', () => {
     const player = createPlayer('front-1');
@@ -308,7 +374,8 @@ describe('ドラッグ（AD-25、STP-02）', () => {
     expect(player.state.switching?.elapsed).toBe(64);
   });
 
-  it.each(OPERATIONS)('ドラッグの途中で「%s」をすると、ドラッグは終わり、押さえたままのスライダーは、押し直すまで効かない', (_, operate) => {
+  const all = [...OPERATIONS.map(([name, operate]) => [name, operate] as const), ['「全部出す」', (player: Player) => player.startAll()] as const, ['「切り替えて動かす」', (player: Player) => player.switchTo(-20)] as const];
+  it.each(all)('ドラッグの途中で「%s」をすると、ドラッグは終わり、押さえたままのスライダーは、押し直すまで効かない', (_, operate) => {
     const player = createPlayer('steer-30-1');
     player.step();
     player.hold('spacing');

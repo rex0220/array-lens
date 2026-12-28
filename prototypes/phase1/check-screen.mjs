@@ -1,4 +1,4 @@
-// 製品の画面の並びを、窓 39 通りで調べる（設計書 4.5・4.16、付録 B.6・B.7）。見本を調べる check-layout.mjs から写して直した。
+// 製品の画面の並びを、窓 39 通りで調べる（設計書 4.5・4.16、付録 B.6〜B.8）。見本を調べる check-layout.mjs から写して直した。
 // 使い方: npx vite build && npx vite preview --port 4527 --strictPort --host 127.0.0.1 を動かしておき、
 //   node prototypes/phase1/check-screen.mjs [何組目] [組の数] [文字の大きさ %]
 // 道具そのものを確かめるには、BREAK に、並びを崩す CSS を書く
@@ -15,7 +15,7 @@ const probe = `(async () => {
   const SCENES = { 正面: () => open('front-1'), 一部: async () => { open('steer-30-1'); await press('素子を足す'); await press('1 個から'); await press('Step ▶', 2); }, 広い: () => open('wide-1'), 消す: () => open('cancel-1'), 切り替え: async () => { open('switch-1'); await next(); await press('Step ▶', 12); }, 端: async () => { open('front-1'); await press('1/16 周期'); for (const [k, v] of [['素子の数', 12], ['間隔', 1.5], ['位相差', -179], ['出す素子', 10]]) { set(slider(k), v); await next(); } await press('Step ▶', 15); }, 無い: async () => { open('steer-30-1'); await next(); await press('矢印の足し算'); await press('サイドローブ'); for (const [k, v] of [['素子の数', 12], ['目標の角度', -47], ['出す素子', 1]]) { set(slider(k), v); await next(); } }, 越える: async () => { open('wide-1'); await next(); for (const [k, v] of [['素子の数', 12], ['間隔', 1.49], ['位相差', -179], ['見る向き', 89]]) { set(slider(k), v); await next(); } } };
   const need = [['Run', () => button('▶ Run')], ['Step Back', () => button('◀ Step Back')], ['Step', () => button('Step ▶')], ['1 区間', () => button('1/16 周期')], ['目標の角度', () => slider('目標の角度')], ['位相差', () => slider('位相差')], ['実験', () => document.querySelector('select')], ['図を選ぶ', () => button('矢印の足し算')], ['大きい図', () => document.querySelector('.figure [role=img] svg')], ['値の欄', () => button('素子ごと')], ['時刻', () => document.querySelector('.controls > p')]];
   const more = [['速さ', () => button('1/4')], ['Reset', () => button('Reset')], ['間隔', () => slider('間隔')], ['素子の数', () => slider('素子の数')], ['出す素子', () => slider('出す素子')], ['見る向き', () => slider('見る向き')]];
-  for (const [name, go] of Object.entries(SCENES)) for (const [figure, show] of [['波の図', '波'], ['波の図', '平均の強さ'], ['放射パターン', '消える向き'], ['矢印の足し算', 'サイドローブ']]) for (const tab of ['値', '素子ごと']) {
+  for (const [name, go] of Object.entries(SCENES)) for (const [figure, show] of [['波の図', '波'], ['波の図', '平均の強さ'], ['放射パターン', '消える向き'], ['矢印の足し算', 'サイドローブ']]) for (const tab of ['値', '素子ごと', '切り替え']) {
     await go(); await next(); await press(figure); await press(tab); await drawn(); count += 1; const at = name + ' ' + figure + ' ' + show + ' ' + tab;
     const choice = button(show); if (!choice) add('選ぶ欄が無い', at); else { const b = box(choice); if (b.width < 8 || b.left < -1 || b.right > innerWidth + 1) add('見えない ' + show, at); if (figure === '波の図') { choice.click(); await drawn(); } }
     if (document.documentElement.scrollWidth > innerWidth) add('横にはみ出す ' + (document.documentElement.scrollWidth - innerWidth), at);
@@ -27,6 +27,8 @@ const probe = `(async () => {
     const seen = (list, what) => { for (const [label, find] of list) { const e = find(), b = e && box(e); if (!b || b.width < 8 || b.height < 8 || b.left < -1 || b.right > innerWidth + 1) add(what + label, at); } };
     seen(wide ? [...need, ...more] : need, '見えない ');
     if (!wide) { button('ほかの操作').click(); await drawn(); seen(more, '開いても見えない '); if (document.documentElement.scrollWidth > innerWidth) add('開くと横にはみ出す', at); button('ほかの操作').click(); await drawn(); }
+    if (tab === '切り替え') { const all3 = [['先の角度', () => slider('切り替える先の角度')], ['切り替えて動かす', () => button('切り替えて動かす')], ['わけ', () => document.querySelector('.values p')]]; seen(name === '一部' || name === '端' || name === '無い' ? [...all3, ['全部出す', () => button('全部出す')]] : all3, '見えない '); }
+    if (figure === '波の図') seen([['眺める', () => button('⛶ 眺める')]], '見えない ');
     const m = region('計測'); if (m.scrollHeight > m.clientHeight + 1) add('計測が縦に切れる', at);
     if (innerWidth < 768 && !big && ((innerWidth >= 480 && innerHeight >= 272) || innerHeight >= 544)) { const [a, b] = [box(document.querySelector('.story')), box(document.querySelector('.figure'))], d = Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top); if (d > innerHeight) add('解説と図が一度に入らない ' + Math.round(d - innerHeight), at); }
     const picture = box(document.querySelector('.figure canvas') ?? document.querySelector('.figure [role=img]')); if (picture.height < 75) add('絵が小さすぎる ' + Math.round(picture.height), at);
@@ -42,6 +44,14 @@ const probe = `(async () => {
     // 押せないわけ。出したときに、窓の横からはみ出さない
     for (const why of all('.why')) { why.style.display = 'block'; const b = box(why); if (b.width > 0 && (b.left < 0 || b.right > innerWidth)) add('わけがはみ出す', at + ' ' + why.textContent.slice(0, 8)); why.style.display = ''; }
     if (name === '正面' && show === '波' && tab === '値') Object.assign(heights, { ページ: document.documentElement.scrollHeight, 波の図: Math.round(picture.width) + '×' + Math.round(picture.height), 操作: Math.round(box(document.querySelector('.controls')).height) });
+  }
+  // 眺める: 窓を余らせず、向きと「戻る」が、窓の中で重ならない。終えると、ボタンにフォーカスが戻る
+  for (const id of ['front-1', 'switch-1']) {
+    open(id); await next(); await press('波の図'); await press('⛶ 眺める'); await drawn(); count += 1; const at = '眺める ' + id, dialog = document.querySelector('dialog'), c = box(dialog.querySelector('canvas')), a = box(dialog.querySelector('p')), b = box(dialog.querySelector('button'));
+    if (c.left > 0 || c.top > 0 || c.right < innerWidth || c.bottom < innerHeight) add('窓が余る ' + [c.left, c.top, c.right, c.bottom].map(Math.round), at);
+    for (const [e, r] of [['向き', a], ['戻る', b]]) if (r.width < 8 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) add(e + 'が窓の外', at);
+    if (hit(a, b)) add('向きと「戻る」が重なる', at); if (document.activeElement !== dialog) add('フォーカスの場所', at);
+    dialog.querySelector('button').click(); await next(); if (document.querySelector('dialog') || document.activeElement !== button('⛶ 眺める')) add('フォーカスが戻らない', at);
   }
   return { count, heights, out: Object.entries(out).map(([k, v]) => [k, v.length, v.slice(0, 3)]) };
 })()`;

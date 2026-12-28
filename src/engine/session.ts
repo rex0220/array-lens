@@ -23,6 +23,9 @@ export type StepUnit = 'element' | 'sixteenth' | 'period';
 /** 動けなければ、理由を返す。元の `Session` は、そのまま使える */
 export type Move<Reason extends string> = { readonly ok: true; readonly session: Session } | { readonly ok: false; readonly reason: Reason };
 
+/** 向きの切り替えを、始められない理由（PHY-08） */
+export type SwitchRefusal = 'switching' | 'not-all-active' | 'same-phase';
+
 /** 記録の上限。いちばん長い切り替えを、1/16 周期ずつ進めても戻れる（設計書 3.8） */
 const LIMIT = 500;
 
@@ -99,7 +102,7 @@ export function changeSetting(session: Session, setting: Setting, gesture: numbe
 export const changeActive = (session: Session, active: number, gesture: number | null = null): Session => recorded(session, withActive(currentOf(session), active), gesture);
 
 /** 向きの切り替えを始める（PHY-08）。続けては始められず、素子を全部出していなければ始められない */
-export function startSwitch(session: Session, steer: Steer): Move<'switching' | 'not-all-active' | 'same-phase'> {
+export function startSwitch(session: Session, steer: Steer): Move<SwitchRefusal> {
   const state = currentOf(session);
   const { setting } = withSetting(state, { ...state.setting, steer }); // 使えない向きは、ここで例外になる
   if (state.switching !== null) return refused('switching');

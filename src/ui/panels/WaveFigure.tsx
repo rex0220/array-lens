@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
+import { type ComponentProps, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import type { State } from '../../engine';
 import type { Show } from '../../share/view';
 import type { Text } from '../../text';
@@ -45,7 +45,7 @@ export function WaveFigure({ handle, brush, show, angle, onLook, isSmall, name, 
     <Stage name={name} onLook={onLook} originIn={(size) => placerOf(frameIn(size))(lookLineOf(state, angle)[0])}>
       {(size) => (
         <>
-          <Picture brush={brush} state={state} show={show} frame={frameIn(size)} />
+          <WaveCanvas brush={brush} state={state} show={show} className="absolute" style={placeOf(frameIn(size))} />
           <Overlay state={state} isRunning={isRunning} angle={angle} isSmall={isSmall} frame={frameIn(size)} size={size} text={text} />
         </>
       )}
@@ -58,14 +58,21 @@ const placerOf =
   ({ left, top, width, height, scale }: Frame) =>
   ({ x, y }: Point): Point => ({ x: left + width / 2 + x * scale, y: top + height - y * scale });
 
+const placeOf = ({ left, top, width, height }: Frame) => ({ left, top, width, height });
+
+interface WaveCanvasProps extends Pick<ComponentProps<'canvas'>, 'className' | 'style'> {
+  readonly brush: Brush;
+  readonly state: State;
+  readonly show: Show;
+}
+
 /** 波の絵。状態か見せ方が替わったときに、1 回だけ描く */
-function Picture({ brush, state, show, frame }: { readonly brush: Brush; readonly state: State; readonly show: Show; readonly frame: Frame }) {
+export function WaveCanvas({ brush, state, show, className, style }: WaveCanvasProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     if (canvas.current !== null) brush(canvas.current, state, show);
   }, [brush, state, show]);
-  const { left, top, width, height } = frame;
-  return <canvas ref={canvas} width={COLUMNS} height={ROWS} className="absolute" style={{ left, top, width, height }} />;
+  return <canvas ref={canvas} width={COLUMNS} height={ROWS} className={className} style={style} />;
 }
 
 interface OverlayProps {

@@ -8,6 +8,7 @@ import { type PlayerHandle, useEmissions } from '../hooks/use-player';
 import { anglesText, lookText } from '../model/words';
 import { ArrowsFigure } from './ArrowsFigure';
 import { Segments } from './Button';
+import { GazeButton } from './Gaze';
 import { Panel } from './Panel';
 import { PatternFigure } from './PatternFigure';
 import { type Brush, WaveFigure } from './WaveFigure';
@@ -32,9 +33,12 @@ export function FigurePanel({ handle, brush, view, onView, text }: FiguresProps)
       tools={
         <>
           <Segments label={text.figures.choose} current={figure} choices={FIGURES.map((key) => ({ key, label: titles[key] }))} onChoose={(key) => onView({ figure: key })} />
-          <div className="ml-auto max-w-full">
+          <div className="ml-auto flex max-w-full flex-wrap gap-x-2 gap-y-1">
             {figure === 'wave' ? (
-              <Segments label={text.wave.show} current={show} choices={SHOWS.map((key) => ({ key, label: text.wave.shows[key] }))} onChoose={(key) => onView({ show: key })} />
+              <>
+                <Segments label={text.wave.show} current={show} choices={SHOWS.map((key) => ({ key, label: text.wave.shows[key] }))} onChoose={(key) => onView({ show: key })} />
+                <GazeButton brush={brush} show={show} speed={handle.player.speed} onStart={() => handle.act((p) => p.pause())} text={text} />
+              </>
             ) : (
               <Looks emission={now} look={look} onLook={(next) => onView({ look: next })} text={text} />
             )}

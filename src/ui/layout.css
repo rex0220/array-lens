@@ -168,7 +168,8 @@
   .figure:has(.sum-lines) [role='img'] {
     height: max(8rem, min(74vw, 100svh - 24rem));
   }
-  .sliders label {
+  .sliders label,
+  .values label {
     flex-wrap: wrap;
   }
   /* 表の 1 行を、入るところで折り返す */

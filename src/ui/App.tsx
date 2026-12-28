@@ -38,7 +38,7 @@ export function App() {
           <FigurePanel handle={handle} brush={brush} view={view} onView={change} text={text} />
         </div>
         <MiniFigures handle={handle} brush={brush} view={view} text={text} />
-        <ValuesPanel state={player.state} view={view} onView={change} text={text} />
+        <ValuesPanel player={player} act={act} view={view} onView={change} text={text} />
         <MetersPanel state={player.state} look={look} text={text} />
       </main>
     </div>

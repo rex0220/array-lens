@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, type Ref, useId } from 'react';
 
 const TONES = {
   usual: 'border-line text-ink not-aria-disabled:hover:bg-raised',
@@ -14,12 +14,15 @@ function Why({ id, children }: { readonly id: string; readonly children: string 
   );
 }
 /** 押せないボタンの属性。`disabled` にすると、押したばかりのボタンからキーボードの位置が外れ、わけも読めないので、`aria-disabled` にする */
-const blocked = (why: string | undefined, id: string) => (why === undefined ? {} : { 'aria-disabled': true, 'aria-describedby': id });
+const blocked = (isBlocked: boolean, id: string) => (isBlocked ? { 'aria-disabled': true, 'aria-describedby': id } : {});
 
 interface ButtonProps {
+  readonly ref?: Ref<HTMLButtonElement>;
   readonly onClick: () => void;
   /** 押せないわけ。省くと、押せる */
   readonly why?: string | undefined;
+  /** 押せないわけを、ほかの場所にいつも書いてあるときの、その場所の id。`why` の代わりに渡す */
+  readonly whyAt?: string | undefined;
   /** 目立たせる操作（Run） */
   readonly tone?: keyof typeof TONES;
   /** 重ねると出す説明 */
@@ -29,14 +32,16 @@ interface ButtonProps {
 }
 
 /** 操作のボタン。形は、ほかの Lens にそろえる（UI-12） */
-export function Button({ onClick, why, tone = 'usual', note, className = '', children }: ButtonProps) {
+export function Button({ ref, onClick, why, whyAt, tone = 'usual', note, className = '', children }: ButtonProps) {
   const id = useId();
+  const isBlocked = why !== undefined || whyAt !== undefined;
   return (
     <button
+      ref={ref}
       type="button"
-      onClick={why === undefined ? onClick : undefined}
-      title={why === undefined ? note : undefined}
-      {...blocked(why, id)}
+      onClick={isBlocked ? undefined : onClick}
+      title={isBlocked ? undefined : note}
+      {...blocked(isBlocked, whyAt ?? id)}
       className={`rounded border px-2 py-1 text-sm font-semibold whitespace-nowrap aria-disabled:cursor-not-allowed aria-disabled:border-line aria-disabled:text-faint ${TONES[tone]} ${className}`}
     >
       {children}
@@ -69,7 +74,7 @@ export function Segments<T extends string | number>({ label, choices, current, o
           type="button"
           aria-pressed={key === current}
           onClick={why === undefined ? () => onChoose(key) : undefined}
-          {...blocked(why, `${id}${key}`)}
+          {...blocked(why !== undefined, `${id}${key}`)}
           className={`border-line px-1.5 text-[0.8125rem] leading-5.5 font-semibold whitespace-nowrap not-first:border-l focus-visible:-outline-offset-2 aria-disabled:cursor-not-allowed aria-disabled:text-faint ${key === current ? 'bg-here/20 text-here underline underline-offset-4' : 'text-ink not-aria-disabled:hover:bg-raised'}`}
         >
           {text}
