@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>波の図の色の見比べ</title>
+<style>body{background:#21222c;color:#f8f8f2;font:13px system-ui;margin:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}figure{margin:0}canvas{width:100%;display:block}</style>
+<body><script src="engine.js"></script><script src="paint.js"></script><script>
+const of = (id) => engine.EXPERIMENTS.find((e) => e.id === id).state, steer = of('steer-30-1');
+const SCENES = { '正面': of('front-1'), '30°': steer, '30°、2 個だけ': { ...steer, active: 2 }, '間隔が広すぎる': of('wide-1'), '正面を消す': of('cancel-1'), '切り替えて 8 周期': { ...of('switch-1'), switching: { ...of('switch-1').switching, elapsed: 512 } } };
+const LOOKS = [['色だけ', {}], ['山の線', { crest: true }], ['平均（振れ幅）', { show: 'mean' }], ['平均（強さ）', { show: 'mean', scale: 'strength' }]];
+const painter = painterOf(540, 400); const only = new URLSearchParams(location.search).get('scenes')?.split(',').map(Number);
+Object.entries(SCENES).forEach(([name, state], i) => { if (only && !only.includes(i)) return; LOOKS.forEach(([label, look]) => { const f = document.createElement('figure'), c = document.createElement('canvas'); c.width = 540; c.height = 400; c.getContext('2d').putImageData(painter.paint({ ...state, tick: 6 }, look), 0, 0); f.append(c, `${name} ／ ${label}`); document.body.append(f); }); });
+</script>

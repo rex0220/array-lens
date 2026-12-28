@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><title>引き伸ばしたときの、ぼやけ</title>
+<style>body{background:#21222c;color:#f8f8f2;font:13px system-ui;margin:8px;display:flex;gap:8px}figure{margin:0;width:560px;overflow:hidden}div{width:560px;height:420px;overflow:hidden}canvas{width:864px;height:640px;display:block;margin:-200px 0 0 -300px}</style><body>
+<script src="engine.js"></script><script src="paint.js"></script><script>
+const state = { ...engine.EXPERIMENTS[1].state, tick: 6 };
+for (const [label, columns, rows] of [['540×400 を引き伸ばす', 540, 400], ['810×600', 810, 600], ['1080×800', 1080, 800]]) { const f = document.createElement('figure'), d = document.createElement('div'), c = document.createElement('canvas'); c.width = columns; c.height = rows; c.getContext('2d').putImageData(painterOf(columns, rows).paint(state, { crest: true }), 0, 0); d.append(c); f.append(d, label); document.body.append(f); }
+</script>
