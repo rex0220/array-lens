@@ -1,0 +1,172 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import * as engine from '../src/engine';
+import { arrowsAt, currentOf, decibelsOf, emissionsOf, fieldAt, openSession, RANGES, readingOf, STANDARD, type State, step, TICKS_PER_PERIOD } from '../src/engine';
+import { gapOf, isAlmostZero, seenOf } from '../src/explain';
+import { type ExperimentId, EXPERIMENTS } from '../src/samples';
+import { FIGURES } from '../src/share/view';
+import { LANGUAGES, type Language, TEXTS } from '../src/text';
+import * as f from '../src/text/format';
+import { HELP_TEXTS } from '../src/text/help';
+
+// README と LICENSE（REL-02、GEN-04、HLP-04）。docs/architecture.md 4.14。
+
+const BOTH = Object.keys(LANGUAGES) as Language[];
+const README: Readonly<Record<Language, string>> = { ja: 'README.ja.md', en: 'README.md' };
+const place = (name: string): string => fileURLToPath(new URL(`../${name}`, import.meta.url));
+const readme = (language: Language): string => readFileSync(place(README[language]), 'utf8');
+/** リンクと写真の先 */
+const links = (text: string): readonly string[] => [...text.matchAll(/\]\(([^)\s]+)\)|<(https:[^>]+)>/g)].map(([, inline, plain]) => (inline ?? plain)!);
+/** 文の組み立て。見出しの深さ、引用、箇条書き、表の行、写真が、同じ順に並ぶ */
+const shapeOf = (text: string): readonly string[] => text.split('\n').flatMap((line) => /^(?:#+|-|>|\||!)(?= |\[|-)/.exec(line)?.[0] ?? []);
+const sectionOf = (language: Language, index: number): string => readme(language).split(/^## /m)[index]!;
+/** 画面の文字。関数の文は入れない */
+const stringsOf = (value: unknown): readonly string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(stringsOf) : []);
+
+describe('README（GEN-04）', () => {
+  it('2 つの言語で、組み立てと、リンクの先がそろう', () => {
+    expect(shapeOf(readme('ja'))).toEqual(shapeOf(readme('en')));
+    expect(shapeOf(readme('en')).length).toBeGreaterThan(35);
+    const shared = (language: Language): readonly string[] => links(readme(language)).filter((link) => !/^README|^docs\/images\//.test(link));
+    expect([...shared('ja')].sort()).toEqual([...shared('en')].sort());
+    expect(shared('en')).toContain('https://rex0220.github.io/array-lens/');
+    expect(BOTH.map((language) => links(readme(language)).filter((link) => link.startsWith('README')))).toEqual([['README.md'], ['README.ja.md']]);
+  });
+
+  it('リポジトリの中へのリンクと、その言語の写真 2 枚が、実際にある', () => {
+    for (const language of BOTH) {
+      const inside = links(readme(language)).filter((link) => !link.startsWith('https:'));
+      expect(inside.filter((link) => !existsSync(place(link)))).toEqual([]);
+      expect(inside.filter((link) => link.startsWith('docs/images/'))).toEqual(['switch', 'arrows'].map((name) => `docs/images/${name}-${language}.png`));
+    }
+  });
+
+  it('実験と、画面の名前は、画面の文字と同じ。使わない言葉が無い', () => {
+    for (const language of BOTH) {
+      const text = readme(language).replaceAll(/```[\s\S]*?```/g, '').replaceAll(/`src\/[a-z]+\/`/g, '').replaceAll('src/samples/', '');
+      const rows = sectionOf(language, 2).split('\n').filter((line) => /^\| (?!実験 |Experiment )/.test(line));
+      expect(rows.map((line) => line.split(' | ')[0]!.slice(2))).toEqual(EXPERIMENTS.map(({ id }) => TEXTS[language].experiments[id]));
+      const screen = new Set(stringsOf(TEXTS[language]));
+      const names = [...text.matchAll(/`([^`]+)`/g)].map(([, name]) => name!).filter((name) => name !== '?');
+      expect(names.length).toBeGreaterThan(10);
+      expect(names.filter((name) => !screen.has(name))).toEqual([]);
+      const quoted = [...text.matchAll(/「([^」]+)」|“([^”]+)”/g)].map(([, ja, en]) => (ja ?? en)!).filter((each) => !each.includes(']('));
+      expect(quoted).toEqual([TEXTS[language].experiments['steer-30-1']]);
+      expect(text).not.toMatch(/モデル|見本|初めて|唯一|\bmodels?\b|\bsamples?\b|for the first time|the only\b/i);
+    }
+  });
+
+  it('実物との違いと、仮の値があることを書く（GEN-04、PHY-01・05〜08）', () => {
+    for (const word of ['距離の平方根に反比例', '弱まる分を戻して', '色で止めています', '素子どうしの影響、偏波、反射、受信は計算しません', '裏側にも', '位相を変える部品にも、少し時間', '図の全体がすぐに変わります', 'とても遅くしています', 'アンテナを設計する道具でもありません', '同じ 1 つの計算', 'サーバーに送りません']) expect(sectionOf('ja', 3)).toContain(word);
+    for (const word of ['falls with the square root of the distance', 'the loss with distance is made up for', 'the color stops', 'The effect of elements on each other, polarization, reflection and receiving are left out', 'also goes out behind', 'the parts that shift the phase also take a little time', 'changes the whole figure at once', 'slowed down enormously', 'not a tool for designing antennas', 'one and the same calculation', 'not sent to a server']) expect(sectionOf('en', 3)).toContain(word);
+    for (const [language, mark] of [['ja', '**仮の値**'], ['en', '**placeholder value**']] as const) {
+      expect(sectionOf(language, 4)).toContain(mark);
+      expect(links(sectionOf(language, 4))).toEqual(['https://www.bipm.org/en/publications/si-brochure']);
+      // 案内の出典と、同じ文書
+      const title = { ja: '国際単位系（SI）', en: 'The International System of Units (SI)' }[language];
+      for (const text of [sectionOf(language, 4), stringsOf(HELP_TEXTS[language].about[4]).join()]) expect(text).toContain(title);
+    }
+  });
+});
+
+describe('README に書いた数（HLP-04）', () => {
+  const stateOf = (id: ExperimentId): State => EXPERIMENTS.find((each) => each.id === id)!.state;
+  const readingIn = (state: State) => readingOf(emissionsOf(state).now);
+  const NUMBER: Readonly<Record<Language, RegExp>> = {
+    ja: /[0-9]|[一二三四五六七八九十半倍]/,
+    en: /[0-9]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|half|once|twice|both)\b/i,
+  };
+  /** 数と関わらない言い回しと、題名や文書の名前。画面の名前は、上のテストで比べている */
+  const USUAL: Readonly<Record<Language, RegExp>> = {
+    ja: /Z80|5G|1 命令ずつ|1 ビートずつ|1 つずつ|一緒|十分に|一瞬|1 本のビーム/g,
+    en: /Z80|5G|one (?:instruction|beat) at a time|one at a time|first steps|at once|are both in Japanese|lines? up in one direction/g,
+  };
+
+  it('どれも、計算と決まりから求めた値と同じで、確かめていない数が無い', () => {
+    const [front, steer, wide, cancel, turning] = (['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1'] as const).map(stateOf) as [State, State, State, State, State];
+    const width = (state: State): string => f.plainDegrees(readingIn(state).width!);
+    const gap = (state: State): string => f.fixed(state.setting.spacing, 2);
+    const count = (state: State): number => state.setting.elements;
+    const side = f.decibels(decibelsOf(readingIn(front).side!.strength));
+    const shift = f.sizeDegrees(readingIn(steer).phase);
+    const [, middle, away] = readingIn(wide).aligned;
+    expect([readingIn(front).main, readingIn(front).phase, readingIn(steer).main, middle, readingIn(cancel).main, readingIn(cancel).phase]).toEqual([[0], 0, [30], 0, [-90, 90], 180]);
+    expect(isAlmostZero(arrowsAt(emissionsOf(cancel).now, 0).strength)).toBe(true);
+    expect(emissionsOf(turning).before).toEqual(emissionsOf(front).now);
+    // 切り替えの 8 周期後。5 波長の所は 30° のビーム、16 波長の所は正面のビームと同じ強さ
+    const later: State = { ...turning, switching: { ...turning.switching!, elapsed: 8 * TICKS_PER_PERIOD } };
+    for (const [radius, settled] of [[5, steer], [16, front]] as const) for (const [x, y] of [[0, 1], [0.5, Math.sqrt(0.75)]] as const) expect(fieldAt(later, radius * x, radius * y).mean).toBeCloseTo(fieldAt(settled, radius * x, radius * y).mean, 12);
+    // 写真 2: 消える向き
+    const { now } = emissionsOf(steer);
+    const seen = seenOf(now, 'zero').angle;
+    const sum = arrowsAt(now, seen);
+    expect([sum.arrows.length, isAlmostZero(sum.strength)]).toEqual([8, true]);
+    const turn = f.sizeDegrees(gapOf(sum)!.total);
+    // `Step` の初めの 1 区間は、1/16 周期
+    const moved = step(openSession(front), 'sixteenth');
+    expect(moved.ok && currentOf(moved.session).tick).toBe(TICKS_PER_PERIOD / 16);
+    const { elements, spacing } = RANGES;
+    expect([FIGURES.length, EXPERIMENTS.length]).toEqual([3, 5]);
+    // 10 GHz の電波
+    const light = 299_792_458;
+    expect([1e9 / 10e9, Math.round((light / 10e9) * 100)]).toEqual([0.1, 3]);
+    expect(1 / (2 * fieldAt({ ...front, active: 1 }, -1.75, 0).mean)).toBeCloseTo(0.05, 12);
+
+    const words: Readonly<Record<Language, readonly string[]>> = {
+      ja: [
+        '8.00 周期後の画面', '新しい波が +30° へ', '波を 1/16 周期ずつ', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '5 つの実験', '波長を 1 とした', '正面が 0° です',
+        `| ${count(front)} 素子、間隔 ${gap(front)}、ずらさない。ビームは 0° を向き、幅は ${width(front)}。いちばん強いサイドローブは ${side} |`, `| 30° に曲げる | 同じアンテナで、隣どうしを ${shift} ずつずらす。ビームは +30° を向き、幅は ${width(steer)}。`, `| ${count(wide)} 素子、間隔 ${gap(wide)}。±${f.sizeDegrees(away!)} にも`, `| ${count(cancel)} 素子、間隔 ${gap(cancel)}、ずれは 180°。正面では打ち消し合って 0 になり、±90° で`, `| ${count(turning)} 素子を、0° から 30° へ切り替える。8 周期の後、アンテナから 5 波長の所のビームは曲がっているが、16 波長の所は`,
+        '「30° に曲げる」', `左に、${f.degrees(seen)} の向き`, `8 本の矢印が ${turn} ずつ回って`, '10 GHz の電波なら、1 周期は 0.1 ナノ秒、1 波長は約 3 cm', '同じ 1 つの計算', `光の速さ ${light.toLocaleString('en-US')} m/s`, '第 9 版。10 GHz の電波の、1 波長の長さ', '距離に足す 0.05 波長', 'Node.js 22.12 以上（23 と 25 を除く）',
+      ],
+      en: [
+        'The screen 8.00 periods after', 'head toward +30°', 'the waves by 1/16 of a period', `choose ${elements.min} to ${elements.max} elements, ${f.fixed(spacing.min, 2)} to ${f.fixed(spacing.max, 2)} wavelengths apart`, '1 wavelength per period', 'Compare three figures', 'Five experiments', 'the five experiments', '0° is straight ahead.',
+        `| ${count(front)} elements, spacing ${gap(front)}, no shift. The beam points to 0° and is ${width(front)} wide. The strongest side lobes are at ${side} |`, `| Steer to 30° | The same antenna with a shift of ${shift} between neighbors. The beam points to +30° and is ${width(steer)} wide.`, `| ${count(wide)} elements, spacing ${gap(wide)}. Beams of the same strength also appear at ±${f.sizeDegrees(away!)} |`, `| ${count(cancel)} elements, spacing ${gap(cancel)}, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |`, `| ${count(turning)} elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths`,
+        '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths added', 'Node.js 22.12 or later (except 23 and 25)',
+      ],
+    };
+    for (const language of BOTH) {
+      const text = readme(language).replaceAll(/```[\s\S]*?```/g, '').replaceAll(/\]\([^)\s]+\)|<https:[^>]+>/g, ']').replace(/\*\*/g, '');
+      expect(words[language].filter((word) => !text.includes(word))).toEqual([]);
+      const left = text.split('\n').map((line) => words[language].reduce((now_, word) => now_.replaceAll(word, ''), line).replace(/`[^`]+`/g, '').replace(USUAL[language], '')).filter((line) => NUMBER[language].test(line));
+      expect(left).toEqual([]);
+    }
+  });
+});
+
+describe('README のコードと、ライセンス（GEN-04、REL-02）', () => {
+  it('コードの例は、2 つの言語で同じで、書いてあるとおりに動く', () => {
+    const code = (language: Language): string => /```ts\n([\s\S]*?)```/.exec(readme(language))![1]!;
+    const bare = (language: Language): string => code(language).replace(/ *\/\/.*$/gm, '');
+    expect(bare('ja')).toBe(bare('en'));
+    // 読み込みの行を、同じ部品の受け取りに替えて動かす。終わりの 5 つの式の値を集める
+    const body = bare('en').replace(/^import \{(.*)\} from '\.\/src\/engine';$/m, 'const {$1} = engine;').replace(/^(?:fieldAt|before|readingOf).*;$/gm, (line) => `out.push(${line.slice(0, -1)});`);
+    const out = new Function('engine', `const out = [];\n${body}\nreturn out;`)(engine) as readonly unknown[];
+    const [far, near] = out as readonly number[];
+    const calm = (y: number): number => fieldAt(EXPERIMENTS[0]!.state, 0, y).mean;
+    expect(far).toBeCloseTo(calm(16), 12); // まだ強い
+    expect(near! / calm(5)).toBeLessThan(0.05); // もう曲がっている
+    expect(out.slice(2)).toEqual([[0], [30], expect.closeTo(14.8, 1)]);
+    // 後ろに書いた説明の数。動かした値と、コードの中の数と比べる
+    const { elements, spacing } = STANDARD.setting;
+    expect(spacing).toBe(0.5);
+    const width = (out[4] as number).toFixed(1);
+    const notes: Readonly<Record<Language, readonly string[]>> = {
+      ja: [`${elements} 素子、間隔は半波長、正面を向く`, `8 周期の後（1 周期は ${TICKS_PER_PERIOD} 目盛り）`, '正面の 16 波長先の、', '正面の 5 波長先。', '', JSON.stringify(out[2]), JSON.stringify(out[3]), `およそ ${width} 度`],
+      en: [`${elements} elements, half a wavelength apart, pointing straight ahead`, `8 periods later (${TICKS_PER_PERIOD} ticks each)`, '16 wavelengths straight ahead', '5 wavelengths straight ahead', '', JSON.stringify(out[2]), JSON.stringify(out[3]), `about ${width} degrees`],
+    };
+    expect([...bare('en').matchAll(/8 \* 64|, 0, \d+/g)].map(([each]) => each)).toEqual(['8 * 64', ', 0, 16', ', 0, 5']);
+    for (const language of BOTH) {
+      const written = [...code(language).matchAll(/\/\/ (.*)$/gm)].map(([, note]) => note!);
+      expect(written).toHaveLength(notes[language].length);
+      expect(written.filter((note, i) => !note.includes(notes[language][i]!))).toEqual([]);
+      for (const [i, note] of written.entries()) expect(note.replace(notes[language][i]!, '')).not.toMatch(/\d/);
+    }
+  });
+
+  it('Node.js の版と、ライセンス', () => {
+    const { engines, license } = JSON.parse(readFileSync(place('package.json'), 'utf8')) as { engines: { node: string }; license: string };
+    expect([engines.node, license]).toEqual(['^22.12.0 || ^24.0.0 || >=26.0.0', 'MIT']);
+    expect(readFileSync(place('LICENSE'), 'utf8')).toMatch(/^MIT License\n\nCopyright \(c\) 2026 rex0220\n/);
+  });
+});

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { type ExperimentId, EXPERIMENTS } from '../../samples';
 import { type Language, LANGUAGES, type Text } from '../../text';
 import { Segments } from './Button';
+import { HelpButton } from './HelpButton';
 
 const LANGUAGE_CHOICES = (Object.keys(LANGUAGES) as Language[]).map((key) => ({ key, label: key.toUpperCase(), name: LANGUAGES[key], lang: key }));
 
@@ -15,7 +16,7 @@ interface HeaderProps {
   readonly children: ReactNode;
 }
 
-/** 題名と、実験と言語を選ぶ欄 */
+/** 題名と、実験と言語を選ぶ欄と、使い方の案内を開く `?`。`?` は、いつも右の端（HLP-01、4.15） */
 export function Header({ text, language, onLanguage, experiment, onExperiment, children }: HeaderProps) {
   return (
     <header className="flex flex-wrap items-center gap-x-3 gap-y-1 max-[32rem]:gap-x-1">
@@ -33,6 +34,7 @@ export function Header({ text, language, onLanguage, experiment, onExperiment, c
       <div className="ml-auto flex shrink-0 items-center gap-2 max-[32rem]:gap-1">
         {children}
         <Segments label={text.language} current={language} choices={LANGUAGE_CHOICES} onChoose={onLanguage} />
+        <HelpButton language={language} />
       </div>
     </header>
   );

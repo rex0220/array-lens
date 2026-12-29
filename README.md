@@ -2,38 +2,60 @@
 
 **How can an antenna steer its beam without moving?** — [日本語](README.ja.md)
 
-Array Lens will be a browser teaching tool. You step the waves from a row of small antennas forward and back, and see how they add up to a beam. If each element sends its wave slightly shifted from its neighbor, the crests line up in one direction and cancel in others. Change the shift, and the beam turns while the antenna stays still. This is how radar, satellite links and 5G base stations can change direction so quickly. It is a sibling of [Z80 Lens](https://github.com/rex0220/z80-lens), which steps through a Z80 CPU one instruction at a time, [Watch Lens](https://github.com/rex0220/watch-lens), which steps through a mechanical watch one beat at a time, and [Engine Lens](https://github.com/rex0220/engine-lens), which steps through a gasoline engine.
+Array Lens is a browser teaching tool about antennas. You step the waves from a row of small antennas (elements) forward and back, and see how they add up to a beam. If each element sends its wave slightly shifted from its neighbor, the crests line up in one direction and cancel in others. Change the shift, and the beam turns while the antenna stays still. This is how radar, satellite links and 5G base stations can change direction so quickly. It is a sibling of [Z80 Lens](https://github.com/rex0220/z80-lens), which steps through a Z80 CPU one instruction at a time, [Watch Lens](https://github.com/rex0220/watch-lens), which steps through a mechanical watch one beat at a time, [Engine Lens](https://github.com/rex0220/engine-lens), which steps through an engine by crank angle, [Reactor Lens](https://github.com/rex0220/reactor-lens), which looks into a nuclear reactor, and [Acoustic Lens](https://github.com/rex0220/acoustic-lens), which looks into the sound of strings and pipes.
 
-> **Work in progress.** Only the calculation engine is finished. There is no page to open yet.
+**Try it:** <https://rex0220.github.io/array-lens/>
 
-## What the engine does
+![The screen 8.00 periods after switching direction. In the wave figure on the left, the new waves inside the dotted line head toward +30°, while the old waves outside it still head straight ahead. On the right are an explanation that waves that have already left cannot be bent, the pattern, the arrow sum and the values](docs/images/switch-en.png)
 
-- **Waves from 2 to 12 elements.** It adds up the wave from every element at any point in front of the antenna. You choose the spacing, and either the direction of the beam or the phase shift between neighbors.
-- **A beam that turns at the speed of the wave.** When you switch direction, waves that have already left keep going the old way. The new beam grows outward from the antenna, one wavelength per period.
-- **The reason for each direction.** For a chosen direction, it shows the wave from each element as an arrow and joins the arrows. They form a straight line where the beam is strong, and close into a loop where the waves cancel.
-- **Beam readings.** It finds the direction and width of the main beam, the strongest side lobe, and any extra beam of the same strength (a grating lobe).
-- **Forward and back.** You move by adding one element, or by 1/16 of a period. While the beam is switching, you can also move by a whole period. When you go back, every value is exactly as it was.
+## What you can do
+
+- **Step forward and back.** `Step ▶` moves the waves by 1/16 of a period, and `◀ Step Back` takes them back, with every value exactly as it was. `▶ Run` keeps them moving.
+- **Add the elements one at a time.** `Start at 1` begins with waves that spread in circles. With each element you add, the waves gather and the beam gets narrower.
+- **Steer the beam.** Move the `Target angle` or `Phase step` slider, and all the figures change together. You can choose 2 to 12 elements, 0.25 to 1.50 wavelengths apart.
+- **Watch the waves travel.** Press `Switch and run`, and the waves that have already left keep going the old way. The new beam grows outward from the antenna, 1 wavelength per period.
+- **Read why it points that way.** The calculated values are turned into sentences that say why the crests line up, or why the waves cancel. The wave of each element is also shown as an arrow. Joined together, the arrows form a straight line where the waves are strong, and close into a loop where they cancel.
+- **Compare three figures.** `Wave figure`, `Pattern` and `Arrow sum` always show the same settings at the same time.
+- **Just watch.** Press `⛶ Just watch`, and the wave figure fills the whole page while the beam keeps changing direction.
+- **Share it.** A link made with `Copy URL` opens the same settings at the same time, with the same view.
+- **Read the guide.** The `?` at the top right opens a guide with first steps, the parts of the screen, the terms, and what is calculated. Nothing stops while it is open.
+
+You can switch the screen between English and Japanese.
 
 ## Five experiments
 
 Spacing is measured in wavelengths. 0° is straight ahead.
 
-| Experiment | What happens |
+| Experiment | What to look for |
 |---|---|
-| Straight ahead | 8 elements, spacing 0.5, no shift. The beam points to 0° and is 12.8° wide. The largest side lobes are 12.8 dB weaker |
-| Turned to 30° | The same antenna with a shift of 90° between neighbors. The beam points to +30° and is 14.8° wide. Add the elements one at a time, and the beam grows stronger and narrower |
-| Too far apart | 4 elements, spacing 1.2. **Beams of the same strength also appear at ±56.4°** |
-| Silence straight ahead | 2 elements, spacing 0.5, shift 180°. The waves cancel at 0° and are strongest at ±90° |
-| The moment of switching | 8 elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths it still points straight ahead |
+| Straight ahead | 8 elements, spacing 0.50, no shift. The beam points to 0° and is 12.8° wide. The strongest side lobes are at −12.8 dB |
+| Steer to 30° | The same antenna with a shift of 90° between neighbors. The beam points to +30° and is 14.8° wide. Add the elements one at a time, and the beam gets narrower |
+| Spacing too wide | 4 elements, spacing 1.20. **Beams of the same strength also appear at ±56.4°** |
+| Cancel the front | 2 elements, spacing 0.50, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |
+| The moment it switches | 8 elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths it still points straight ahead |
+
+![The screen of “Steer to 30°”, looking in a direction where the waves cancel out. On the left is the arrow sum toward +14.5°: 8 arrows each turn by 45° and make a loop back to where they started. On the right are an explanation that the waves cancel out in this direction, the wave figure, the pattern and the values](docs/images/arrows-en.png)
 
 ## How this differs from a real antenna
 
-- The waves spread over a flat surface, so they weaken with the square root of the distance. Real radio waves spread in three dimensions and weaken in proportion to the distance.
-- Every element sends equally in all directions. The effect of elements on each other, polarization, reflections and reception are left out.
-- The phase changes instantly. In a real antenna, the parts that shift the phase also take time.
-- Apart from switching direction, a change of settings applies to the whole picture at once.
+- The waves are calculated as spreading over a flat plane, so their amplitude falls with the square root of the distance. Real radio waves spread in all directions of space, and fall with the distance.
+- In the wave figure, the loss with distance is made up for, so that you can see the beam far away too. Very near an element, the color stops at its deepest.
+- Every element sends equally in all directions. The effect of elements on each other, polarization, reflection and receiving are left out.
+- A beam of the same shape also goes out behind. The figures show only the front.
+- The phase changes in an instant. In a real antenna, the parts that shift the phase also take a little time.
+- Apart from switching direction, a change of settings changes the whole figure at once.
+- The screen is slowed down enormously. For radio waves at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm.
 
-It does not reproduce a real product, and it is not a tool for designing antennas.
+It does not reproduce a real product, and it is not a tool for designing antennas. Everything that moves on the screen and every value comes from one and the same calculation.
+
+Everything runs in your browser, and your settings are not sent to a server. Only your choice of language is remembered in the browser. It has been tested in Chrome on macOS.
+
+## Sources
+
+| Value | Source |
+|---|---|
+| Speed of light, 299,792,458 m/s | [The International System of Units (SI)](https://www.bipm.org/en/publications/si-brochure), 9th edition, BIPM. Used to work out the length of 1 wavelength at 10 GHz |
+| 0.05 wavelengths added to the distance on top of an element | A **placeholder value**, chosen for the look of the figure and not measured on a real antenna |
 
 ## Development
 
@@ -41,12 +63,14 @@ You need Node.js 22.12 or later (except 23 and 25).
 
 ```sh
 npm install
+npm run dev        # the screen, for development
 npm run typecheck
 npm run lint
 npm test
+npm run build
 ```
 
-The engine in `src/engine/` is TypeScript that uses neither the DOM nor any external package. The settings of the five experiments are in [`src/samples/`](src/samples/).
+The calculation in `src/engine/` is TypeScript that uses neither the DOM nor any outside library, so it also runs in Node.js. The settings of the five experiments are in [`src/samples/`](src/samples/).
 
 ```ts
 import { currentOf, emissionsOf, fieldAt, openSession, play, readingOf, STANDARD, startSwitch } from './src/engine';
@@ -65,8 +89,8 @@ readingOf(now).main; // [30]
 readingOf(now).width; // about 14.8 degrees
 ```
 
-The [requirements](docs/requirements.md) and the [design](docs/architecture.md) are written in Japanese.
+The requirements are in [docs/requirements.md](docs/requirements.md) and the design is in [docs/architecture.md](docs/architecture.md). They are both in Japanese.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The licenses of the bundled libraries are on the site ([React](https://rex0220.github.io/array-lens/third-party-licenses.md), [Tailwind CSS](https://rex0220.github.io/array-lens/tailwindcss-license.txt)).

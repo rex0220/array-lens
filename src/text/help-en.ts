@@ -1,0 +1,208 @@
+import type { HelpTexts } from './help';
+
+// 使い方の案内（英語）。形と、書く決まりは help-ja.ts と同じ。
+
+export const helpEn: HelpTexts = {
+  open: 'Help',
+  title: 'How to use Array Lens',
+  close: 'Close',
+  tabList: 'Help topics',
+  tabs: { start: 'Start here', screen: 'The screen', moving: 'Moving it', words: 'Terms', about: 'About the calculation' },
+  readme: 'More details (README)',
+  newTab: '(opens in a new tab)',
+  start: {
+    intro: 'Array Lens lets you step the waves of a row of small antennas forward and back, to see why an antenna that does not move can steer its beam. The calculation is kept simple so that you can see how it works, so it cannot be used to design a real antenna.',
+    before: 'You can follow these steps from the first screen. If [Steer to 30°] is already chosen, press [Reset] first to go back to how the experiment started. On a narrow screen, [Reset] is under [More controls].',
+    steps: [
+      ['Choose [Steer to 30°] under [Experiment], and choose [Wave figure] and [Waves] above the figure.', 'The 8 elements send their waves with a step of 90° from each to the next. The crests line up toward 30°, to the right of straight ahead. Orange is a crest, and dark blue is a trough.'],
+      ['Choose [Add element] under [Section], and press [Start at 1].', 'Only 1 element is sending now. Its waves spread in circles, and [Beam direction] under [Meters] is [none]. One element alone cannot choose a direction.'],
+      ['Press [Step ▶] 7 times.', 'The elements join in one at a time, and the waves toward 30° gather into a narrower and narrower beam. [Beam width] is 90.0° with 2 elements, 30.9° with 4 and 14.8° with 8.'],
+      ['Press [◀ Step Back], and then [Step ▶].', 'It goes back to 7 elements, and then to 8 again. Every value is the same as before.'],
+      ['Choose [Arrow sum] above the figure, and [Beam] next to it.', 'Each thin arrow is the wave of 1 element. The path toward 30° is shorter for the elements on the right, and they send their waves later by just that much. The two cancel out, so the 8 arrows line up straight and their sum is as long as it can be.'],
+      ['Then choose [Cancels out].', 'Now you are looking toward 14.5°. Each arrow turns by 45°, and the chain makes a loop back to where it started, so the sum is [about 0]. In this direction, the waves cancel out.'],
+      ['Choose [Pattern] above the figure, and move [Target angle] to +45°.', 'The beam now points 45° to the right. The antenna has not moved. Only the step between the waves has changed: [Phase step] is now 127.3°.'],
+      ['Choose [The moment it switches] under [Experiment], choose [Wave figure] above the figure, and press [▶ Run]. After a few seconds, press [⏸ Pause].', 'It starts just as a beam straight ahead is switched to a beam toward 30°. When paused, a dotted line shows the front of the new waves. Beyond it, the old waves are still heading straight ahead.'],
+      ['Press [Reset], check that [Section] is set to [1 period], and press [Step ▶] 8 times.', 'With each press, the new waves go 1 wavelength farther. After 8 presses, the waves near the antenna head toward 30°, while those farther out still head straight ahead. Waves that have already left cannot be bent.'],
+      ['Press [⛶ Just watch] above the figure.', 'The wave figure fills the whole page, and the beam keeps changing direction. [Back (Esc)] takes you back.'],
+    ],
+    notes: [
+      'Nothing stops while this guide is open. Close it to try something, and it opens again where you left off.',
+      'On a narrow screen, press [More controls] to see [Speed], [Reset], [Spacing], [Elements], [Sending] and [Look toward].',
+      'If your device is set to reduce motion, [⛶ Just watch] shows [Mean strength] instead of waves.',
+    ],
+    experiments: {
+      heading: 'What to look for in the 5 experiments',
+      rows: [
+        ['[Straight ahead]', 'The 8 elements send their waves together, with no step between them.', 'Look for: straight ahead, the paths from all the elements are equally long, so crest falls on crest. [Beam width] is 12.8°. There is also a weak [Side lobe] in other directions, −12.8 dB at the strongest.'],
+        ['[Steer to 30°]', 'The same antenna, with a [Phase step] of 90°.', 'Look for: the beam goes where the difference in path and the phase step cancel out exactly. A beam steered to the side is wider: 14.8°.'],
+        ['[Spacing too wide]', '4 elements stand 1.20 wavelengths apart.', 'Look for: besides straight ahead, there is a beam of the same strength 56.4° to each side. With [Spacing] at 0.50, only the beam straight ahead is left.'],
+        ['[Cancel the front]', '2 elements send their waves 180° apart.', 'Look for: straight ahead, crest meets trough and they cancel out. The waves are strongest directly to the sides, toward −90° and +90°. The beam goes past the edge of the figure, so [Beam width] reads [undefined].'],
+        ['[The moment it switches]', 'While the waves are being sent, a beam straight ahead is switched to a beam toward 30°.', 'Look for: after 8 periods, the beam already points toward 30° at 5 wavelengths from the antenna, but still points straight ahead at 16 wavelengths. Nothing has to move, so the only wait is for the waves to travel.'],
+      ],
+      note: 'Each experiment starts paused, with [Look toward] back at [Beam]. The large figure and the part of [Details] you chose stay as they are.',
+    },
+  },
+  screen: [
+    {
+      heading: 'Explanation and figures',
+      rows: [
+        ['[What is happening]', 'Explains what is going on now, using the calculated values. Except while switching, the last paragraph is about the arrows for [Look toward].'],
+        ['[Wave figure]', 'The waves seen from above. The elements stand along the bottom, and the figure covers 27 wavelengths across and 20 wavelengths out. In [Waves], orange is a [crest], dark blue is a [trough], and a white line is the [top of a crest]. In [Mean strength], a larger amplitude is brighter.', 'The hands below show how far each element’s wave is shifted. Straight up is a crest, and the difference between neighboring hands is the [Phase step]. An element with an empty ring is not sending.'],
+        ['[Pattern]', 'The strength in each direction, far enough away. Straight ahead is up. The outer circle is 0 dB, and each circle inside it is 10 dB weaker. 0 dB is the strength with all the elements in line.', 'While switching, a dashed line shows the pattern before the switch.'],
+        ['[Arrow sum]', 'A thin arrow is the [wave of 1 element], and the thick arrow is the [sum of the waves]. The longer the thick arrow, the stronger the waves in that direction.', 'Below it, the difference between neighboring arrows is split into the path and the phase step. When these two cancel out, the arrows line up straight.'],
+      ],
+      note: 'Choose one figure to see large. The other two are shown small (not on a narrow screen). All the figures show the same settings at the same time.',
+    },
+    {
+      heading: 'The direction you look',
+      rows: [
+        ['[Look toward]', 'The direction in which the arrows are added up. The figures show it as a yellow dashed line. Choose it with the slider, or by pressing the large [Wave figure] or [Pattern].'],
+        ['[Beam], [Cancels out], [Side lobe]', 'These are above [Pattern] and [Arrow sum]. The direction you choose is followed even when you change the settings. When the settings give no [Cancels out] or [Side lobe], you cannot press it.'],
+      ],
+    },
+    {
+      heading: 'Values',
+      rows: [
+        ['[Meters]', '[Beam direction], [Phase step], [Beam width], [Side lobe], [Beams elsewhere] and [Look strength]. While switching, the first three are shown both before and after the switch.'],
+        ['[Values]', '[Waves line up toward] (every such direction), [Strongest side lobe], [Strength edging in], [Forms a beam within the wave figure], [Array width] and [Target angle]. When the calculated phase step goes past ±180°, you also see [Phase step before wrapping].'],
+        ['[Each element]', 'Where the arrow of each element points, for [Look toward]. [Path] plus [Phase] gives [Arrow].'],
+        ['[Switch]', 'This is where you switch the direction of the beam. The next tab, “Moving it”, tells you how.'],
+      ],
+    },
+  ],
+  moving: [
+    {
+      heading: 'Forward and back',
+      rows: [
+        ['[▶ Run], [⏸ Pause]', 'Starts and stops the motion. The two take turns in the same place.'],
+        ['[Speed]', 'How many periods go by in a second: [1/4], [1/2] or [1].'],
+        ['[Step ▶]', 'Goes forward by the [Section] you chose, and stops there.'],
+        ['[Section]', '[Add element] makes one more element send. [1/16 period] is for following the waves closely. [1 period] can be chosen only while switching, because settled waves repeat after 1 period.'],
+        ['[Start at 1]', 'Goes back to 1 sending element. It appears when [Section] is set to [Add element].'],
+        ['[◀ Step Back]', 'Goes back to the state before. It also undoes a change to the settings. Moving a slider counts as one change, from pressing it to letting go. A run counts as one up to where you paused it, but while switching it goes back 1 period at a time.'],
+        ['[Reset]', 'Goes back to how the experiment started, and stops. [◀ Step Back] undoes it.'],
+      ],
+    },
+    {
+      heading: 'Steering the beam',
+      rows: [
+        ['[Target angle]', 'Where you want the beam to point. Straight ahead is 0°, right is + and left is −. The [Phase step] is calculated from it.'],
+        ['[Phase step]', 'How far the wave of each element is shifted from its neighbor’s. If you move this one, the direction of the beam is calculated instead.'],
+        ['[Spacing]', 'How far apart neighboring elements are, in wavelengths. Wider spacing gives a narrower beam, but if it is too wide, beams of the same strength appear in other directions.'],
+        ['[Elements]', 'How many elements the array has. The more there are, the narrower the beam.'],
+        ['[Sending]', 'How many of them are sending now, starting from the left end.'],
+      ],
+      note: 'You can move any slider while it is running. The arrow keys work too.',
+    },
+    {
+      heading: 'Switching, and watching the waves travel',
+      rows: [
+        ['[Switch to]', 'This is under [Switch] in [Details]. Choose where the beam should point next.'],
+        ['[Switch and run]', 'Keeps sending, changes the phase step of all the elements at once, and starts the motion. You can start from any setting, but not to an angle that gives the same [Phase step] as now.'],
+        ['[Send from all]', 'A switch cannot start while only some of the elements are sending. This button appears then, and makes the rest send too.'],
+        ['When paused', 'A dotted line shows the front of the new waves. In the band without white lines, old and new waves are mixed.'],
+        ['The end', 'The switch ends when the new waves have reached every part of the figure. Changing a setting on the way also ends it.'],
+      ],
+    },
+    {
+      heading: 'Just watching',
+      rows: [['[⛶ Just watch]', 'This is above the large [Wave figure]. The wave figure fills the whole page, and the beam keeps changing direction. It uses the speed you chose, and [Waves] or [Mean strength], whichever you chose.', 'The label and the button fade if you leave them alone, and come back when you move the mouse or touch the screen. [Back (Esc)] takes you back to where you were, paused.']],
+    },
+    {
+      heading: 'Showing it to others',
+      rows: [['[Copy URL]', 'Copies a URL that opens your settings at the same time, with the same figure. On a narrow screen, it is the button with a chain on it. A switch that is under way and [Look toward] are included. The language and [Speed] stay as set by the person who opens it. The page opens paused.']],
+    },
+    {
+      heading: 'What reloading clears',
+      rows: [
+        ['After reloading', 'Closing or reloading the page takes you back to the start of [Straight ahead]. If you opened a shared URL and have not moved or changed anything since, you go back to what the URL shows. To keep what you have, use [Copy URL].'],
+        ['Kept without a URL', 'Japanese or English. It is remembered if your browser allows storage.'],
+      ],
+    },
+  ],
+  words: [
+    {
+      heading: 'Waves',
+      rows: [
+        ['Wavelength, period', 'The wavelength is the length from a crest to the next one. The period is the time of one swing. In 1 period, a wave goes just 1 wavelength.'],
+        ['Crest, trough', 'Where the wave is above 0, and where it is below 0. Crest on crest makes the waves stronger, and crest on trough cancels them.'],
+        ['Phase step', 'How far a wave is shifted from the wave of the neighboring element. It is an angle: 360° is a shift of exactly 1 period.'],
+        ['Amplitude, strength', 'The amplitude is the size of the swing. The strength goes with the square of the amplitude: 2 times the amplitude is 4 times the strength.'],
+        ['dB (decibel)', 'A way to write how many times stronger or weaker something is. −3 dB is about a half, −10 dB is 1/10, and −20 dB is 1/100.'],
+      ],
+    },
+    {
+      heading: 'Antennas',
+      rows: [
+        ['Element', 'One of the small antennas that send waves.'],
+        ['Array', 'Elements standing in a straight line, equally far apart. [Array width] is the length from the element at one end to the element at the other.'],
+        ['Phased array', 'An antenna that steers its beam by shifting the wave of each element. This is what you see here.'],
+        ['Switching', 'Changing the phase step of all the elements at the same time while they keep sending.'],
+      ],
+    },
+    {
+      heading: 'Beams',
+      rows: [
+        ['Beam (main lobe)', 'The strongest bundle of waves, where the crests line up.'],
+        ['Beam width', 'The angle between the points on each side where the strength drops to half of the middle of the beam (about −3 dB). The smaller it is, the narrower the beam.'],
+        ['Side lobe', 'A weaker bundle of waves in another direction than the beam.'],
+        ['Grating lobe', 'When the spacing is too wide, a beam of the same strength that appears in another direction. [Meters] shows it as [Beams elsewhere].'],
+        ['Null', 'A direction in which all the waves cancel out and the strength is 0.'],
+        ['Radiation pattern', 'The strength in each direction, far enough away from the antenna.'],
+      ],
+    },
+  ],
+  about: [
+    {
+      heading: 'What is calculated',
+      rows: [
+        ['The wave of each element', 'At every point of the figure, the wave of each element is worked out from its path and the time, and they are added up. The shape of the beam is not given in advance. It is what the sum comes to.'],
+        ['One calculation for everything', 'The figures, the values and the numbers in the explanation all come from the same calculation with the same settings.'],
+        ['How much to shift', 'Toward the target angle, the paths of neighboring elements differ by spacing × sin(target angle) wavelengths. Each wave is shifted by that much, with 1 wavelength as 360°.'],
+        ['Switching', 'After a switch, the new waves spread from each element at 1 wavelength per period. Where they have not arrived yet, the old waves remain.'],
+      ],
+    },
+    {
+      heading: 'What is not calculated',
+      rows: [
+        ['Real products', 'This does not reproduce any real antenna or satellite, and it is not a tool for designing antennas.'],
+        ['The direction of an element', 'A real element sends more strongly in some directions than in others. Here, every element sends equally in all directions.'],
+        ['Elements affecting each other', 'In a real antenna, nearby elements affect each other’s waves. Here, each element sends its wave regardless of the others.'],
+        ['Polarization', 'This is the direction in which a radio wave swings. No difference is made here.'],
+        ['Reflection', 'Waves bouncing off the ground or buildings are left out.'],
+        ['Receiving', 'Only sending is calculated, not receiving.'],
+        ['Strength and frequency of each element', 'All the elements send at the same strength and the same frequency. Neither can be changed.'],
+        ['Arrays with several rows', 'The elements always stand in a single straight line.'],
+      ],
+    },
+    {
+      heading: 'How the real thing differs',
+      rows: [
+        ['Getting weaker', 'The waves are calculated as spreading over a flat plane, so the amplitude falls with the square root of the distance. Real radio waves spread in all directions of space, and fall with the distance.'],
+        ['Color far away', 'In the [Wave figure], the loss with distance is made up for, so that you can see the beam far away too.'],
+        ['Color near an element', 'Very near an element, the color stops at its deepest or its brightest.'],
+        ['Wave figure and pattern', '[Pattern] shows the strength far enough away. The [Wave figure] covers a nearer range, so they are not the same. If the array is wide, the waves may not gather into a beam within the figure.'],
+        ['Behind the antenna', 'The elements send in all directions, so a beam of the same shape also goes out behind. The figures show only the front.'],
+        ['Changing a setting', 'Except for a switch, changing a setting changes the whole figure at once to the settled waves. In a real antenna, the change spreads at the speed of the waves.'],
+        ['Time to shift the phase', 'The phase step changes in an instant here. In a real antenna, the parts that shift the phase also take a little time.'],
+        ['The mean while switching', 'While switching, [Mean strength] is the mean if the waves now arriving went on as they are. It is not the mean over the last period.'],
+      ],
+    },
+    {
+      heading: 'How fast it really is',
+      rows: [
+        ['Radio waves at 10 GHz', '1 period is 0.1 nanoseconds (1/10,000,000,000 of a second), and 1 wavelength is about 3 cm.'],
+        ['Speed on the screen', 'With [Speed] at [1], you see waves of 10 GHz at 1/10,000,000,000 of their real speed.'],
+        ['8 periods after a switch', 'Only 0.8 nanoseconds have passed. In that time, the waves go about 24 cm.'],
+      ],
+      note: '10 GHz is only an example, to give you an idea. Lengths are counted in wavelengths and time in periods, so the figures are the same at any frequency.',
+    },
+    {
+      heading: 'Values with a source, and placeholders',
+      rows: [
+        ['Speed of light', '299,792,458 m/s, from the 9th edition of “The International System of Units (SI)” by the BIPM. It gives the lengths under “How fast it really is”.'],
+        ['On top of an element (placeholder)', 'Right on top of an element, the amplitude would grow without limit, so 0.05 wavelengths are added to the distance when the amplitude is worked out. This value was chosen for the look of the figure, not measured on a real antenna. It is not used for [Pattern] or [Arrow sum].'],
+      ],
+    },
+  ],
+};

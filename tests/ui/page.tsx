@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { vi } from 'vitest';
 import type { ExperimentId } from '../../src/samples';
@@ -56,3 +56,28 @@ export const clock = (): string => within(region('操作')).getByText(/周期$/,
 export const figure = (title = '波の図'): HTMLElement => within(region(title)).getByRole('img');
 /** 図の中の、名前を付けた部分 */
 export const parts = (name: string, title?: string): Element[] => [...figure(title).querySelectorAll(`[data-part="${name}"]`)];
+
+export const dialogOrNull = (): HTMLDialogElement | null => document.querySelector('dialog');
+export function dialog(): HTMLDialogElement {
+  const found = dialogOrNull();
+  if (found === null) throw new Error('案内が開いていません');
+  return found;
+}
+/** `?` を押す。クリックではボタンにフォーカスが移らないブラウザーと同じに、フォーカスは動かさない */
+export function openHelp(name = '使い方'): HTMLDialogElement {
+  press(name);
+  return dialog();
+}
+/** Esc。ブラウザーは cancel を出し、止められなければ閉じる */
+export function pressEscape(): void {
+  const element = dialog();
+  act(() => {
+    if (element.dispatchEvent(new Event('cancel', { cancelable: true }))) element.close();
+  });
+}
+/** 案内のほかの画面。自動で付く ID は、案内を開くと番号がずれるので、除く */
+export function background(): string {
+  const page = document.body.cloneNode(true) as HTMLElement;
+  page.querySelector('dialog')?.remove();
+  return page.innerHTML.replace(/_r_[0-9a-z]+_/g, 'id');
+}

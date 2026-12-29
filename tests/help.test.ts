@@ -1,0 +1,452 @@
+import { describe, expect, it } from 'vitest';
+import { arrowsAt, currentOf, decibelsOf, emissionsOf, endOfSwitch, fieldAt, openSession, play, phaseOf, RANGES, readingOf, type Setting, type State, step as stepIn, TICKS_PER_PERIOD, VIEW } from '../src/engine';
+import { explain, gapOf, isAlmostZero, seenOf } from '../src/explain';
+import { type ExperimentId, EXPERIMENTS } from '../src/samples';
+import { FIGURES } from '../src/share/view';
+import { LANGUAGES, type Language, TEXTS, tellStory } from '../src/text';
+import * as f from '../src/text/format';
+import { HELP_TABS, HELP_TEXTS, helpParts, type HelpSection, type HelpTexts, README_URLS } from '../src/text/help';
+import { createPlayer, type Player } from '../src/ui/model/player';
+import { RINGS } from '../src/ui/model/polar';
+
+// 使い方の案内の文と決まり（HLP-02・04、GEN-04）。docs/architecture.md 4.14。ダイアログは tests/ui/help.test.tsx、README は tests/readme.test.ts。
+
+const BOTH = Object.keys(LANGUAGES) as Language[];
+
+/** 文字だけを、鍵の道と組にして並べる。関数の文は、画面の名前ではないので入れない */
+function stringsOf(value: unknown, path = ''): (readonly [path: string, text: string])[] {
+  if (typeof value === 'string') return [[path, value]];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]) => stringsOf(inner, `${path}.${key}`));
+}
+const namesIn = (text: string): readonly string[] => helpParts(text).filter(({ kind }) => kind === 'name').map((part) => part.text);
+const allOf = (value: unknown): string => stringsOf(value).map(([, text]) => text).join('\n');
+
+/** 画面の名前と、その鍵の道 */
+function screenNames(language: Language): ReadonlyMap<string, ReadonlySet<string>> {
+  const names = new Map<string, Set<string>>();
+  for (const [path, text] of stringsOf(TEXTS[language])) names.set(text, (names.get(text) ?? new Set()).add(path));
+  return names;
+}
+const NAMES: Readonly<Record<Language, ReadonlyMap<string, ReadonlySet<string>>>> = { ja: screenNames('ja'), en: screenNames('en') };
+
+describe('案内の文（HLP-04）', () => {
+  it('日本語と英語で、鍵と、行と手順の数がそろう。空の文と、使わない言葉が無い', () => {
+    const [ja, en] = BOTH.map((language) => stringsOf(HELP_TEXTS[language]));
+    expect(en!.map(([path]) => path)).toEqual(ja!.map(([path]) => path));
+    expect(ja!.length).toBeGreaterThan(180);
+    for (const [path, text] of [...ja!, ...en!]) {
+      expect(text.trim(), path).not.toBe('');
+      expect(text, path).not.toMatch(/モデル|見本|初めて(?!開)|唯一|\bmodels?\b|\bsamples?\b|for the first time/i);
+    }
+    for (const [path, text] of en!) expect(text, path).not.toMatch(/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]/);
+  });
+
+  it.each(BOTH)('%s: [名前] は、どれも画面の文字と、記号も含めて一字ずつ同じ', (language) => {
+    const names = stringsOf(HELP_TEXTS[language]).flatMap(([path, text]) => namesIn(text).map((name) => ({ path, name })));
+    expect(names.length).toBeGreaterThan(150);
+    expect(names.filter(({ name }) => !NAMES[language].has(name))).toEqual([]);
+  });
+
+  it('対になる文は、画面の同じ項目を、漏れなく指す', () => {
+    const [ja, en] = BOTH.map((language) => stringsOf(HELP_TEXTS[language]).map(([path, text]) => ({ path, marks: namesIn(text).map((name) => ({ name, keys: NAMES[language].get(name) ?? new Set<string>() })) })));
+    type Mark = (typeof ja & object)[number]['marks'][number];
+    const alone = (from: readonly Mark[], others: readonly Mark[]): readonly string[] => from.filter(({ keys }) => !others.some((other) => [...keys].some((key) => other.keys.has(key)))).map(({ name }) => name);
+    expect(ja!.flatMap(({ path, marks }, i) => [...alone(marks, en![i]!.marks), ...alone(en![i]!.marks, marks)].map((name) => `${path}: ${name}`))).toEqual([]);
+  });
+
+  it('印は閉じていて、見出しと題には無い', () => {
+    for (const language of BOTH) {
+      const all = stringsOf(HELP_TEXTS[language]);
+      expect(all.filter(([, text]) => helpParts(text).some(({ kind, text: part }) => kind === 'text' && /[[\]]/.test(part)))).toEqual([]);
+      const plain = all.filter(([path]) => /^\.(?:open|title|close|tabList|tabs|readme|newTab)\b|\.heading$/.test(path));
+      expect(plain.length).toBeGreaterThan(25);
+      expect(plain.filter(([, text]) => helpParts(text).some(({ kind }) => kind !== 'text'))).toEqual([]);
+    }
+  });
+
+  it('並べて描くときに見分ける文が、重ならない', () => {
+    for (const language of BOTH) {
+      const { start, screen, moving, words, about } = HELP_TEXTS[language];
+      const lists: readonly (readonly string[])[] = [
+        start.steps.map(([action]) => action),
+        start.notes,
+        ...[[start.experiments], screen, moving, words, about].flatMap((sections) => [sections.map(({ heading }) => heading), ...sections.map(({ rows }) => rows.map(([name]) => name))]),
+      ];
+      for (const list of lists) expect(new Set(list).size).toBe(list.length);
+    }
+  });
+
+  it('文を、印で部品に分ける。閉じていない印と、HTML の形は、ただの文字', () => {
+    expect(helpParts('まず [Step ▶]、次に [Reset]。')).toEqual([
+      { kind: 'text', text: 'まず ' },
+      { kind: 'name', text: 'Step ▶' },
+      { kind: 'text', text: '、次に ' },
+      { kind: 'name', text: 'Reset' },
+      { kind: 'text', text: '。' },
+    ]);
+    expect(['[名前', '<b>&amp;</b>', ''].map(helpParts)).toEqual([[{ kind: 'text', text: '[名前' }], [{ kind: 'text', text: '<b>&amp;</b>' }], []]);
+    // 重なった印は、内側だけを名前とする
+    expect(helpParts('[外 [中]')).toEqual([{ kind: 'text', text: '[外 ' }, { kind: 'name', text: '中' }]);
+  });
+
+  it('くわしい説明は、画面の言語の README', () => {
+    expect(BOTH.map((language) => README_URLS[language].replace('https://github.com/rex0220/array-lens/blob/main/', ''))).toEqual(['README.ja.md', 'README.md']);
+  });
+});
+
+describe('案内の中身（HLP-02、GEN-04）', () => {
+  it('タブは 5 つ。すべての実験の見どころが、選ぶ欄と同じ順にある', () => {
+    expect(HELP_TABS).toHaveLength(5);
+    for (const language of BOTH) {
+      const { rows } = HELP_TEXTS[language].start.experiments;
+      expect(rows.map(([name]) => name)).toEqual(EXPERIMENTS.map(({ id }) => `[${TEXTS[language].experiments[id]}]`));
+      expect(rows.filter(([, , look]) => look === undefined)).toEqual([]);
+    }
+  });
+
+  it.each(BOTH)('%s: 画面の欄と操作を、すべて説明している', (language) => {
+    const t = TEXTS[language];
+    const told = (sections: readonly HelpSection[]): ReadonlySet<string> => new Set(sections.flatMap(({ rows }) => rows.flatMap(([name]) => namesIn(name))));
+    const { screen, moving, start } = HELP_TEXTS[language];
+    const shown = [t.story.title, ...Object.values(t.figures.titles), t.looks.title, ...Object.values(t.looks.names), t.meters.title, ...Object.values(t.values.tabs)];
+    expect(shown.filter((name) => !told(screen).has(name))).toEqual([]);
+    const { controls: c, sliders, switching, gaze, share } = t;
+    const { look, ...settings } = sliders;
+    expect(look).toBe(t.looks.title);
+    const controls = [c.run, c.pause, c.speed, c.step, c.unit, c.one, c.stepBack, c.reset, ...Object.values(settings), switching.target, switching.start, switching.all, gaze.open, share.copy];
+    expect(controls.filter((name) => !told(moving).has(name))).toEqual([]);
+    const row = (name: string, sections: readonly HelpSection[]) => sections.flatMap(({ rows }) => rows).find(([first]) => namesIn(first).includes(name))!;
+    expect(namesIn(row(c.unit, moving)[1])).toEqual(Object.values(c.units));
+    expect(namesIn(row(c.speed, moving)[1])).toEqual([c.speeds[0.25], c.speeds[0.5], c.speeds[1]]);
+    const { beam, phase, width, side, grating, look: level } = t.meters;
+    expect(namesIn(row(t.meters.title, screen)[1])).toEqual([beam, phase, width, side, grating, level]);
+    const { aligned, side: strongest, spill, gathers, width: long, target, unwrapped } = t.values;
+    expect(namesIn(row(t.values.tabs.values, screen)[1])).toEqual([aligned, strongest, spill, gathers, long, target, unwrapped]);
+    expect(namesIn(row(t.values.tabs.each, screen)[1])).toEqual([t.looks.title, ...t.values.columns.slice(1)]);
+    // 狭い窓で畳む操作
+    expect(namesIn(start.notes[1]!).filter((name) => name !== c.more).sort()).toEqual([c.speed, c.reset, sliders.spacing, sliders.elements, sliders.active, sliders.look].sort());
+  });
+
+  it('実物の設計に使えないことを、前文に書く。対象外（要件 2.2）を、漏れなく書く', () => {
+    expect([HELP_TEXTS.ja.start.intro, HELP_TEXTS.en.start.intro]).toEqual([expect.stringContaining('実物のアンテナの設計には使えません'), expect.stringContaining('cannot be used to design a real antenna')]);
+    const all = (language: Language): string => allOf(HELP_TEXTS[language].about[1]);
+    for (const word of ['実在のアンテナや衛星', '設計する道具', '素子どうしの影響', '偏波', '地面や建物', '受信', 'どの向きにも同じ強さ', '周波数', '縦にも並べたアレイ']) expect(all('ja')).toContain(word);
+    for (const word of ['real antenna or satellite', 'tool for designing', 'Elements affecting each other', 'Polarization', 'ground or buildings', 'Receiving', 'equally in all directions', 'frequency', 'several rows']) expect(all('en')).toContain(word);
+  });
+
+  it('実物との違い（設計書 4.14 の表）を、1 行ずつ、すべて書く（PHY-01・05〜08、UI-07）', () => {
+    const rows = (language: Language) => HELP_TEXTS[language].about[2]!.rows.map(([, text]) => text);
+    const words: Readonly<Record<Language, readonly string[]>> = {
+      ja: ['距離の平方根に反比例して小さくなります。立体に広がる実物の電波では、距離に反比例', '弱まる分を戻して', '色で止めています', '同じにはなりません', '裏側にも、同じ形', 'すぐに変わります。実物では、変化は、波の速さで', '位相を変える部品にも、少し時間', 'そのまま続くとしたときの平均'],
+      en: ['falls with the square root of the distance. Real radio waves spread in all directions of space, and fall with the distance', 'the loss with distance is made up for', 'the color stops', 'they are not the same', 'also goes out behind', 'at once to the settled waves. In a real antenna, the change spreads at the speed of the waves', 'the parts that shift the phase also take a little time', 'if the waves now arriving went on'],
+    };
+    for (const language of BOTH) {
+      expect(rows(language)).toHaveLength(words[language].length);
+      words[language].forEach((word, i) => expect(rows(language)[i]).toContain(word));
+    }
+  });
+
+  it('出典のある値と、仮の値を、見分けられるように書く', () => {
+    for (const [language, mark] of [['ja', '（仮の値）'], ['en', '(placeholder)']] as const) {
+      const { rows } = HELP_TEXTS[language].about[4]!;
+      expect(rows.map(([name]) => name.includes(mark))).toEqual([false, true]);
+      expect(rows[0]![1]).toMatch(language === 'ja' ? /国際度量衡局「国際単位系（SI）」/ : /“The International System of Units \(SI\)” by the BIPM/);
+      expect(rows[1]![1]).toMatch(language === 'ja' ? /実物を測ったものではありません/ : /not measured on a real antenna/);
+    }
+  });
+});
+
+const stateOf = (id: ExperimentId): State => EXPERIMENTS.find((each) => each.id === id)!.state;
+const readingIn = (state: State) => readingOf(emissionsOf(state).now);
+const widthIn = (state: State): string => f.plainDegrees(readingIn(state).width!);
+const withSetting = (state: State, change: Partial<Setting>): State => ({ ...state, setting: { ...state.setting, ...change } });
+/** 矢印の足し算 */
+const sumIn = (state: State, look: 'beam' | 'zero') => {
+  const { now } = emissionsOf(state);
+  const { angle } = seenOf(now, look);
+  const sum = arrowsAt(now, angle);
+  return { angle, strength: sum.strength, gap: gapOf(sum)!, count: sum.arrows.length };
+};
+/** 波の図の中で、原点から radius 波長の所の、いちばん強い向き */
+const strongestAt = (state: State, radius: number): number => {
+  const angles = Array.from({ length: 121 }, (_, i) => i - 60);
+  const means = angles.map((angle) => fieldAt(state, radius * Math.sin((angle * Math.PI) / 180), radius * Math.cos((angle * Math.PI) / 180)).mean);
+  return angles[means.indexOf(Math.max(...means))]!;
+};
+
+/** 5 波長の所は、落ち着いた 30° のビームと、16 波長の所は、落ち着いた正面のビームと、同じ強さ。近い所では、いちばん強い向きが、ちょうど 30° にはならない */
+function expectTurning(state: State): void {
+  const [front, steer] = [stateOf('front-1'), stateOf('steer-30-1')];
+  for (const [radius, settled, other] of [[5, steer, front], [16, front, steer]] as const) {
+    const mean = (each: State, angle: number): number => fieldAt(each, radius * Math.sin((angle * Math.PI) / 180), radius * Math.cos((angle * Math.PI) / 180)).mean;
+    for (const angle of [0, 15, 30]) expect(mean(state, angle)).toBeCloseTo(mean(settled, angle), 12);
+    expect(strongestAt(state, radius)).not.toBe(strongestAt(other, radius));
+  }
+}
+
+/** 確かめた言葉。文と組にする */
+const told: Record<Language, (readonly [text: string, word: string])[]> = { ja: [], en: [] };
+type Pick = (texts: HelpTexts) => string;
+const expectWords = (pick: Pick, ja: readonly string[], en: readonly string[]): void => {
+  for (const [language, words] of [['ja', ja], ['en', en]] as const) {
+    const text = pick(HELP_TEXTS[language]);
+    for (const word of words) {
+      expect(text).toContain(word);
+      told[language].push([text, word]);
+    }
+  }
+};
+const step = (number: number): Pick => (texts) => texts.start.steps[number - 1]!.join('\n');
+const look = (index: number): Pick => (texts) => texts.start.experiments.rows[index]!.join('\n');
+type Tab = Exclude<(typeof HELP_TABS)[number], 'start'>;
+const rowOf = (tab: Tab, section: number, row: number): Pick => (texts) => texts[tab][section]!.rows[row]!.join('\n');
+const noteOf = (tab: Tab, section: number): Pick => (texts) => texts[tab][section]!.note!;
+
+/** 目盛りの数だけ進める。速さは、1 秒に 1 周期 */
+const pass = (player: Player, ticks: number): void => {
+  for (let i = 0; i < ticks; i += 1) player.advance(1000 / TICKS_PER_PERIOD);
+};
+const PERIOD = TICKS_PER_PERIOD;
+
+/** 文に書いた数の確かめ。最後に、確かめていない数が残らないことを見る */
+const CHECKS: Readonly<Record<string, () => void>> = {
+  '「はじめに」の手順（HLP-04）': () => {
+    const player = createPlayer('front-1');
+    player.open('steer-30-1');
+    const { setting } = player.state;
+    const { phase, main } = readingIn(player.state);
+    expect([setting.elements, phase, main]).toEqual([8, 90, [30]]);
+    expectWords(step(1), ['8 個の素子が、隣どうし 90° ずつ', '右へ 30° の向き'], ['The 8 elements', 'a step of 90°', 'toward 30°, to the right']);
+
+    player.setUnit('element');
+    player.startAtOne();
+    expect([player.state.active, readingIn(player.state).main]).toEqual([1, []]);
+    expectWords(step(2), ['素子が 1 個だけになります', '1 個だけでは、向きを選べません'], ['Only 1 element is sending', 'One element alone']);
+
+    const widths = new Map<number, string>();
+    let presses = 0;
+    for (; player.state.active < setting.elements; presses += 1) {
+      player.step();
+      widths.set(player.state.active, widthIn(player.state));
+    }
+    expectWords(step(3), [`[Step ▶] を ${presses} 回`, '1 個ずつ増え、30° へ', `2 個で ${widths.get(2)}、4 個で ${widths.get(4)}、8 個で ${widths.get(8)}`], [`[Step ▶] ${presses} times`, 'one at a time', 'toward 30°', `${widths.get(2)} with 2 elements, ${widths.get(4)} with 4 and ${widths.get(8)} with 8`]);
+
+    const whole = player.state;
+    player.stepBack();
+    expect(player.state.active).toBe(7);
+    player.step();
+    expect(player.state).toEqual(whole);
+    expectWords(step(4), ['7 個に戻り、また 8 個に'], ['back to 7 elements, and then to 8 again']);
+
+    const straight = sumIn(player.state, 'beam');
+    expect([straight.angle, straight.count, straight.gap.total, Math.sign(straight.gap.path), Math.sign(straight.gap.shift)]).toEqual([30, 8, 0, -1, 1]);
+    expect(straight.strength).toBeCloseTo(1, 12);
+    expectWords(step(5), ['矢印 1 本が、素子 1 つの波', '30° への道のり', '2 つが打ち消し合う', '8 本がまっすぐ'], ['the wave of 1 element', 'toward 30°', 'The two cancel out', 'the 8 arrows line up']);
+    const loop = sumIn(player.state, 'zero');
+    expect([isAlmostZero(loop.strength), loop.gap.total]).toEqual([true, 45]);
+    expect(loop.angle).toBeGreaterThan(0);
+    expectWords(step(6), [`${f.sizeDegrees(loop.angle)} の向き`, `${f.sizeDegrees(loop.gap.total)} ずつ回って`], [`toward ${f.sizeDegrees(loop.angle)}`, `turns by ${f.sizeDegrees(loop.gap.total)}`]);
+
+    player.slide('angle', 45);
+    expect(readingIn(player.state).main).toEqual([45]);
+    const turned = f.sizeDegrees(readingIn(player.state).phase);
+    expectWords(step(7), [`${f.degrees(45)} まで`, '右へ 45° を', `${turned} になりました`], [`to ${f.degrees(45)}`, 'points 45° to the right', `is now ${turned}`]);
+
+    player.open('switch-1');
+    const { before, now } = emissionsOf(player.state);
+    expect([readingOf(before!).main, readingOf(now).main, player.unit]).toEqual([[0], [30], 'period']);
+    player.run();
+    pass(player, 4 * PERIOD); // 数秒たっても、まだ切り替えの途中
+    player.pause();
+    expect(player.state.switching?.elapsed).toBe(4 * PERIOD);
+    expectWords(step(8), ['30° へのビームに'], ['toward 30°']);
+    player.reset();
+    expect([player.unit, player.state.switching?.elapsed]).toEqual(['period', 0]);
+    for (let i = 1; i <= 8; i += 1) {
+      player.step();
+      expect(player.state.switching?.elapsed).toBe(i * PERIOD);
+    }
+    expectTurning(player.state);
+    expectWords(step(9), ['[Step ▶] を 8 回', '1 回押すたびに、新しい波が 1 波長ずつ', '8 回押した所', '手前の波は 30° へ'], ['[Step ▶] 8 times', 'go 1 wavelength farther', 'After 8 presses', 'toward 30°']);
+  },
+  '5 つの実験の見どころ': () => {
+    expect(EXPERIMENTS).toHaveLength(5);
+    expectWords((texts) => texts.start.experiments.heading, ['5 つの実験'], ['the 5 experiments']);
+    const [front, steer, wide, cancel, turning] = (['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1'] as const).map(stateOf) as [State, State, State, State, State];
+    const side = f.decibels(decibelsOf(readingIn(front).side!.strength));
+    expect(readingIn(front).phase).toBe(0);
+    expectWords(look(0), [`${front.setting.elements} 個の素子`, `は ${widthIn(front)} です`, `${side} です`], [`The ${front.setting.elements} elements`, `is ${widthIn(front)}`, `${side} at the strongest`]);
+    expect(readingIn(steer).width!).toBeGreaterThan(readingIn(front).width!);
+    expectWords(look(1), [`[位相差] を ${f.sizeDegrees(readingIn(steer).phase)} に`, `幅は ${widthIn(steer)} です`], [`[Phase step] of ${f.sizeDegrees(readingIn(steer).phase)}`, `is wider: ${widthIn(steer)}`]);
+
+    const { aligned } = readingIn(wide);
+    expect(aligned).toEqual([expect.closeTo(-aligned[2]!, 9), 0, expect.any(Number)]);
+    const away = f.sizeDegrees(aligned[2]!);
+    const near = readingIn(withSetting(wide, { spacing: 0.5 }));
+    expect([near.aligned, near.grating]).toEqual([[0], 'none']);
+    expectWords(look(2), [`${wide.setting.elements} 個の素子を、${f.fixed(wide.setting.spacing, 2)} 波長ずつ`, `左右の ${away} にも`, '0.50 まで狭くすると、正面の 1 本だけ'], [`${wide.setting.elements} elements stand ${f.fixed(wide.setting.spacing, 2)} wavelengths apart`, `strength ${away} to each side`, 'at 0.50, only']);
+
+    const { main, width, phase } = readingIn(cancel);
+    expect([main, width, isAlmostZero(arrowsAt(emissionsOf(cancel).now, 0).strength)]).toEqual([[-90, 90], null, true]);
+    expectWords(look(3), [`${cancel.setting.elements} 個の素子の波を、${f.sizeDegrees(phase)} ずらします`, `真横の ${f.degrees(-90)} と ${f.degrees(90)}`], [`${cancel.setting.elements} elements send their waves ${f.sizeDegrees(phase)} apart`, `toward ${f.degrees(-90)} and ${f.degrees(90)}`]);
+
+    const later: State = { ...turning, switching: { ...turning.switching!, elapsed: 8 * PERIOD } };
+    expectTurning(later);
+    expect(readingIn(later).main).toEqual([30]);
+    expectWords(look(4), ['30° へのビームに切り替えます', '8 周期たつと、アンテナから 5 波長の所では 30° へのビーム', '16 波長の所は、まだ正面'], ['switched to a beam toward 30°', 'after 8 periods, the beam already points toward 30° at 5 wavelengths', 'straight ahead at 16 wavelengths']);
+  },
+  画面の見かた: () => {
+    // 切り替えの間のほかは、おしまいの段落が、見る向きのこと
+    for (const { state } of EXPERIMENTS) {
+      const story = explain(state, 'beam');
+      expect(story.toward === null).toBe(state.switching !== null);
+      for (const language of BOTH) expect(tellStory(story, TEXTS[language]).paragraphs.length).toBe(2);
+    }
+    expect(FIGURES).toHaveLength(3);
+    expectWords(rowOf('screen', 0, 1), [`横は ${VIEW.width} 波長、奥行きは ${VIEW.depth} 波長`], [`${VIEW.width} wavelengths across and ${VIEW.depth} wavelengths out`]);
+    expect([RINGS[0], ...RINGS.slice(1).map((ring, i) => RINGS[i]! - ring)]).toEqual([0, 10, 10, 10]);
+    expectWords(rowOf('screen', 0, 2), ['外の円が 0 dB、円 1 つ内側に入るごとに 10 dB', '0 dB は、素子の全部'], ['The outer circle is 0 dB, and each circle inside it is 10 dB weaker', '0 dB is the strength with all']);
+    expectWords(rowOf('screen', 0, 3), ['この 2 つが'], ['When these two']);
+    expectWords(noteOf('screen', 0), ['1 つ選びます。ほかの 2 つは'], ['Choose one figure', 'The other two']);
+    expectWords(rowOf('screen', 2, 0), ['初めの 3 つを'], ['the first three', 'both before and after']);
+    expect([RANGES.phase.min, RANGES.phase.max]).toEqual([-180, 180]);
+    expectWords(rowOf('screen', 2, 1), ['±180° を越える'], ['past ±180°']);
+  },
+  動かし方: () => {
+    expectWords(rowOf('moving', 0, 0), [], ['The two take turns']);
+    expectWords(rowOf('moving', 0, 1), ['1 秒に動かす周期'], ['in a second']);
+    // 落ち着いた波は、1 周期で元に戻る
+    const { state } = createPlayer('steer-30-1');
+    expect(currentOf(play(openSession(state), PERIOD, 1))).toEqual(state);
+    expect(stepIn(openSession(state), 'period').ok).toBe(false);
+    expectWords(rowOf('moving', 0, 3), ['素子を 1 個ずつ', '波は、1 周期で元に'], ['one more element', 'repeat after 1 period']);
+    expectWords(rowOf('moving', 0, 4), ['素子を 1 個に'], ['back to 1 sending element']);
+    // Step Back が戻す分
+    const player = createPlayer('steer-30-1');
+    player.hold('spacing');
+    for (const value of [0.6, 0.7, 0.8]) player.slide('spacing', value);
+    player.release('spacing');
+    player.run();
+    pass(player, 100);
+    player.pause();
+    player.stepBack();
+    expect([player.state.tick, player.state.setting.spacing]).toEqual([0, 0.8]);
+    player.stepBack();
+    expect(player.state).toEqual(state);
+    player.open('switch-1');
+    player.run();
+    pass(player, 2.5 * PERIOD);
+    player.pause();
+    const back = [0, 1, 2].map(() => {
+      player.stepBack();
+      return player.state.switching!.elapsed;
+    });
+    expect(back).toEqual([2 * PERIOD, PERIOD, 0]);
+    expectWords(rowOf('moving', 0, 5), ['1 つ前の状態', '離すまでを 1 回と数えます', '止めるまでを 1 回と', '1 周期ごとに戻ります'], ['counts as one change', 'A run counts as one', 'back 1 period at a time']);
+    // Reset は、Step Back で取り消せる
+    player.slide('angle', 12);
+    const changed = player.state;
+    player.reset();
+    expect([player.state, player.isRunning]).toEqual([stateOf('switch-1'), false]);
+    player.stepBack();
+    expect(player.state).toEqual(changed);
+    // 正の角度は、素子の番号が増える側（右）。間隔と素子の数を増やすと、細くなる
+    expect(phaseOf(0.5, { by: 'angle', angle: 10 })).toBeGreaterThan(0);
+    expectWords(rowOf('moving', 1, 0), ['正面が 0° で、右が +、左が −'], ['Straight ahead is 0°, right is + and left is −']);
+    expectWords(rowOf('moving', 1, 1), [], ['this one']);
+    const width = (change: Partial<Setting>): number => readingIn(withSetting(stateOf('front-1'), change)).width!;
+    expect([width({ spacing: 0.6 }) < width({}), readingIn({ ...withSetting(stateOf('front-1'), { elements: 9 }), active: 9 }).width! < width({})]).toEqual([true, true]);
+    // 同じ位相差になる角度には、切り替えられない。一部だけ出している間も
+    const still = createPlayer('steer-30-1');
+    expect([still.whyNotSwitch(30), still.whyNotSwitch(-30)]).toEqual(['same-phase', null]);
+    still.slide('active', 3);
+    expect(still.whyNotSwitch(-30)).toBe('not-all-active');
+    expectWords(rowOf('moving', 2, 1), ['位相差を一度に変えて'], []);
+  },
+  ことば: () => {
+    // 波は、1 周期に 1 波長
+    const single: State = { ...stateOf('front-1'), active: 1 };
+    /** 素子から distance 波長の所の、弱まる分を戻した波 */
+    const swing = (distance: number, tick: number): number => fieldAt({ ...single, tick }, -1.75, distance).value * Math.sqrt(distance + 0.05);
+    for (const ticks of [16, PERIOD - 1]) expect(swing(7.1 + ticks / PERIOD, ticks)).toBeCloseTo(swing(7.1, 0), 9);
+    expect(Math.abs(swing(7.1, 16) - swing(7.1, 0))).toBeGreaterThan(0.1);
+    expectWords(rowOf('words', 0, 0), ['波が 1 回揺れる時間', '1 周期の間に、波は 1 波長だけ'], ['the time of one swing', 'to the next one', 'In 1 period, a wave goes just 1 wavelength']);
+    expectWords(rowOf('words', 0, 1), ['0 より高い'], ['above 0', 'below 0']);
+    expectWords(rowOf('words', 0, 2), ['360° が、ちょうど 1 周期'], ['360° is a shift of exactly 1 period']);
+    // 2 個がそろうと、振れ幅は 2 倍、強さは 4 倍
+    const strengthOf = (active: number): number => arrowsAt(emissionsOf({ ...stateOf('front-1'), active }).now, 0).strength;
+    expect(strengthOf(2) / strengthOf(1)).toBeCloseTo(4, 9);
+    expectWords(rowOf('words', 0, 3), ['振れ幅の 2 乗', '振れ幅が 2 倍なら、強さは 4 倍'], ['2 times the amplitude is 4 times the strength']);
+    expect([decibelsOf(1 / 2), decibelsOf(1 / 10), decibelsOf(1 / 100)]).toEqual([expect.closeTo(-3, 1), expect.closeTo(-10, 9), expect.closeTo(-20, 9)]);
+    expectWords(rowOf('words', 0, 4), ['−3 dB で約半分、−10 dB で 10 分の 1、−20 dB で 100 分の 1'], ['−3 dB is about a half, −10 dB is 1/10, and −20 dB is 1/100']);
+    expectWords(rowOf('words', 1, 0), ['アンテナの 1 つ'], ['One of the small antennas']);
+    expectWords(rowOf('words', 1, 1), [], ['at one end']);
+    // 幅の端は、ビームの真ん中の半分の強さ
+    const { now } = emissionsOf(stateOf('front-1'));
+    expect(arrowsAt(now, readingOf(now).width! / 2).strength).toBeCloseTo(1 / 2, 9);
+    expectWords(rowOf('words', 2, 1), ['真ん中の半分（約 −3 dB）'], ['drops to half of the middle of the beam (about −3 dB)']);
+    const nulls = sumIn(stateOf('front-1'), 'zero');
+    expect(isAlmostZero(nulls.strength)).toBe(true);
+    expectWords(rowOf('words', 2, 4), ['強さが 0 になる向き'], ['the strength is 0']);
+  },
+  この計算について: () => {
+    expectWords(rowOf('about', 0, 0), ['素子 1 つずつの波'], []);
+    expectWords(rowOf('about', 0, 1), ['1 つの計算から'], ['One calculation']);
+    for (const [spacing, angle] of [[0.5, 30], [0.7, -20]] as const) expect(phaseOf(spacing, { by: 'angle', angle })).toBeCloseTo(360 * spacing * Math.sin((angle * Math.PI) / 180), 9);
+    expectWords(rowOf('about', 0, 2), ['1 波長を 360° として'], ['1 wavelength as 360°']);
+    expectWords(rowOf('about', 0, 3), ['1 周期に 1 波長ずつ'], ['1 wavelength per period']);
+    expectWords(noteOf('about', 3), ['10 GHz は、目安'], ['10 GHz is only an example']);
+    // 時間の目安。光の速さは、国際単位系（SI）の定義の値
+    const [light, hertz, giga] = [299_792_458, 10e9, 1e-9];
+    const slow = 10_000_000_000;
+    expect([1 / hertz / giga, hertz, Math.round((light / hertz) * 100)]).toEqual([expect.closeTo(0.1, 12), slow, 3]);
+    expectWords(rowOf('about', 3, 0), ['10 GHz の電波', '1 周期は 0.1 ナノ秒（100 億分の 1 秒）、1 波長は約 3 cm'], ['waves at 10 GHz', `1 period is 0.1 nanoseconds (1/${slow.toLocaleString('en-US')} of a second), and 1 wavelength is about 3 cm`]);
+    expectWords(rowOf('about', 3, 1), ['10 GHz の電波を、100 億分の 1 の速さ'], [`waves of 10 GHz at 1/${slow.toLocaleString('en-US')} of their real speed`]);
+    expect([(8 / hertz / giga).toFixed(1), Math.round(((8 * light) / hertz) * 100)]).toEqual(['0.8', 24]);
+    expectWords(rowOf('about', 3, 2), ['8 周期後', '0.8 ナノ秒しか', '約 24 cm'], ['8 periods after', 'Only 0.8 nanoseconds', 'about 24 cm']);
+    const speed = light.toLocaleString('en-US');
+    expectWords(rowOf('about', 4, 0), [`${speed} m/s`, '第 9 版'], [`${speed} m/s`, 'the 9th edition']);
+    // 素子の真上での振れ幅は 1 / √(0 + 仮の値)、平均した強さは、その 2 乗の半分
+    const single: State = { ...stateOf('front-1'), active: 1 };
+    const softening = 1 / (2 * fieldAt(single, -1.75, 0).mean);
+    expect(softening).toBeCloseTo(0.05, 12);
+    expectWords(rowOf('about', 4, 1), ['距離に 0.05 波長を足します'], ['0.05 wavelengths are added to the distance']);
+    expectWords(rowOf('about', 2, 4), ['前の半分だけ'], []);
+    expectWords(rowOf('about', 2, 7), ['直前の 1 周期'], []);
+    // 切り替えは、図のすべてに届くと終わる
+    expect(endOfSwitch(stateOf('switch-1').setting)).toBeGreaterThan(Math.hypot(VIEW.width / 2, VIEW.depth) * PERIOD);
+  },
+};
+/** 計算や決まりと関わらない、数の入った言い回し */
+const USUAL: Readonly<Record<Language, RegExp>> = {
+  ja: /一直線|一列|一部|もう一度|一瞬|十分に|1 つずつの波|波長の何倍か/g,
+  en: /from the first screen|\bfirst to go back|\bat once\b/gi,
+};
+const NUMBER: Readonly<Record<Language, RegExp>> = {
+  ja: /[0-9]|[一二三四五六七八九十半倍]/,
+  en: /[0-9]|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|half|halve|once|twice|both)\b/i,
+};
+/** 画面の名前は、上のテストで画面の文字と比べているので、除く */
+const restOf = (language: Language, text: string, words: readonly string[]): string => words.reduce((now, word) => now.replaceAll(word, ''), text).replace(/\[[^\]]+\]/g, '').replace(USUAL[language], '');
+
+describe('案内に書いた数（HLP-04）', () => {
+  /** 済んだ確かめ。1 つだけ選んで動かしても、最後の確かめが成り立つようにする */
+  const done = new Set<string>();
+  const run = (name: string): void => {
+    if (!done.has(name)) CHECKS[name]!();
+    done.add(name);
+  };
+  it.each(Object.keys(CHECKS))('%s は、計算と決まりから求めた値と同じ', run);
+
+  it('確かめていない数と、数の言葉が、文に残っていない', () => {
+    Object.keys(CHECKS).forEach(run);
+    for (const language of BOTH) {
+      const left = stringsOf(HELP_TEXTS[language]).flatMap(([path, text]) => {
+        const rest = restOf(language, text, told[language].filter(([whole]) => whole.includes(text)).map(([, word]) => word));
+        return NUMBER[language].test(rest) ? [`${path}: ${rest}`] : [];
+      });
+      expect(left).toEqual([]);
+    }
+  });
+});

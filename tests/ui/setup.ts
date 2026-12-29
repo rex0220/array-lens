@@ -23,6 +23,14 @@ export function frame(milliseconds = 16): void {
 }
 export const isBooked = (): boolean => frames.size > 0;
 
+/** 本物のブラウザーは、`<dialog>` の close の出来事を、閉じた後の別の仕事として届ける。ためておき、`deliverClose` で届ける */
+const closing: HTMLDialogElement[] = [];
+export function deliverClose(): void {
+  act(() => {
+    for (const element of closing.splice(0)) element.dispatchEvent(new Event('close'));
+  });
+}
+
 /** 図の欄の大きさ（ピクセル）。happy-dom は並べないので、決めて渡す */
 const BOX = { left: 0, top: 0, width: 790, height: 640 };
 
@@ -56,10 +64,20 @@ beforeEach(() => {
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(BOX as DOMRect);
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ putImageData: ({ data }: ImageData) => void pictures.push(data.slice()) } as unknown as null);
+  vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function (this: HTMLDialogElement) {
+    if (!this.open) return;
+    this.removeAttribute('open');
+    closing.push(this);
+  });
   vi.spyOn(console, 'error');
 });
 
 afterEach(() => {
+  // 閉じた知らせが後から届いても、もう何も変わらない
+  const now = (): readonly unknown[] => [document.querySelector('dialog'), document.activeElement];
+  const before = now();
+  deliverClose();
+  expect(now()).toEqual(before);
   cleanup();
   expect(isBooked()).toBe(false); // 画面が消えたら、描き替えの予約も残らない
   // React の知らせ（鍵の重なりや、誤った入れ子など）が、1 つも無い

@@ -1,0 +1,137 @@
+// 使い方の案内を、本物の Chrome で、キーと、マウスと、指で使う（HLP-01〜04、設計書 4.14、付録 B.11）。並びは check-help.mjs。
+// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。
+// 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/check-guide.mjs [ja / en] [幅] [高さ]
+import { launch } from './chrome.mjs';
+const [only, width = 1366, height = 768] = process.argv.slice(2), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/', q = JSON.stringify;
+const page = await launch(); let bad = 0, good = 0;
+const rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const same = (what, now, want) => { if (q(now) === q(want)) good += 1; else { bad += 1; console.log(`✗ ${what}: ${q(now)}（あるはず: ${q(want)}）`); } };
+const KEYS = { Tab: 9, Enter: 13, Escape: 27, ' ': 32, PageDown: 34, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40 };
+async function key(name, { shift = false, ms = 25 } = {}) {
+  const code = name === ' ' ? 'Space' : name, text = name === 'Enter' ? '\r' : KEYS[name] === undefined || name === ' ' ? name : undefined;
+  const event = { key: name, code, modifiers: shift ? 8 : 0, windowsVirtualKeyCode: KEYS[name] ?? 0 };
+  await page.send('Input.dispatchKeyEvent', { type: text === undefined ? 'rawKeyDown' : 'keyDown', text, ...event });
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event }); await rest(ms);
+}
+const mouse = async (type, [x, y], more = {}) => { await page.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...more }); await rest(20); };
+const drag = async (from, to) => { await mouse('mousePressed', from); await mouse('mouseMoved', to); await mouse('mouseReleased', to); await rest(50); };
+/** ページの中で使う小さな道具 */
+const TOOLS = `const seen = (e) => e.getBoundingClientRect().width > 0 && e.checkVisibility({ visibilityProperty: true }), name = (e) => (e.getAttribute('aria-label') ?? e.textContent).trim();
+const mark = document.querySelector('header [aria-haspopup=dialog]'), dialog = document.querySelector('dialog'), panel = dialog?.querySelector('[role=tabpanel]');
+const all = () => (document.body.innerText + ' ' + [...document.querySelectorAll('[aria-valuetext]')].map((e) => e.getAttribute('aria-valuetext')).join(' ')).replaceAll('\\u00a0', ' ');`;
+const see = (code) => page.run(`(() => { ${TOOLS} ${code} })()`);
+/** Tab だけで、その名前のものへ行く */
+async function reach(name, inside = 'body') {
+  for (let count = 0; count < 90; count += 1) {
+    if (await see(`const e = document.activeElement; return e.closest(${q(inside)}) !== null && e !== document.body && (name(e) === ${q(name)} || e.firstChild?.textContent === ${q(name)} || (e.closest('label')?.textContent ?? '').startsWith(${q(name)}))`)) return;
+    await key('Tab', { ms: 4 });
+  }
+  throw new Error(`Tab で行けない: ${name}`);
+}
+const press = async (name) => { await reach(name); if (await see(`return document.activeElement.getAttribute('aria-disabled') === 'true' || document.activeElement.disabled === true`)) throw new Error(`押せない: ${name}`); await key('Enter', { ms: 60 }); };
+/** 実験を選ぶ。欄の上で、名前の初めの字を打つ */
+const choose = async (label, name) => { await reach(label, 'header'); await key(name[0], { ms: 120 }); const now = await see(`return document.activeElement.selectedOptions?.[0].textContent`); if (now !== name) throw new Error(`選べない: ${name}（いま ${now}）`); };
+const isOpen = () => see(`return dialog !== null && dialog.open`), reading = () => see(`return dialog === null ? null : [dialog.querySelector('[aria-selected=true]').textContent, Math.round(panel.scrollTop)]`), focused = () => see(`return document.activeElement === mark ? '?' : name(document.activeElement)`);
+const clock = () => see(`return document.querySelector('.controls > p').textContent`);
+/** 案内のほかの画面の文字と、つまみ */
+const behind = () => see(`const root = document.body.cloneNode(true); root.querySelector('dialog')?.remove(); return root.textContent + [...document.querySelectorAll('input')].map((e) => e.value).join()`);
+async function start(language) { await page.size(Number(width), Number(height)); await page.open('about:blank'); await page.open(url); await see(`document.querySelector('button[lang=${language}]').click(); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => {} } })`); /* 道具の間違いで「URL をコピー」を押しても、クリップボードに書かない */ await rest(100); await see(`document.activeElement.blur()`); }
+
+async function useGuide(language) {
+  const open = language === 'ja' ? '使い方' : await see(`return name(mark)`);
+  await start(language);
+  await reach(open);
+  const first = await behind();
+  await key('Enter', { ms: 80 });
+  same('Enter で開く', await isOpen(), true);
+  const tabs = await see(`return [...dialog.querySelectorAll('[role=tab]')].map(name)`);
+  same('はじめのタブにフォーカス。枠が見える', [await focused(), await see(`return document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`)], [tabs[0], true]);
+  // Tab を続けて押しても、後ろへは行かない（ブラウザー自身の欄に出たときは、body になる）
+  for (const shift of [false, true]) {
+    const stops = []; for (let i = 0; i < 14; i += 1) { await key('Tab', { shift, ms: 5 }); stops.push(await see(`const e = document.activeElement; return e === document.body || e === dialog ? '-' : dialog.contains(e) ? (e.getAttribute('role') ?? e.tagName) : '後ろ ' + name(e)`)); }
+    same('Tab で、案内の中だけを回る', [stops.some((each) => each.startsWith('後ろ')), [...new Set(stops)].filter((each) => each !== '-').sort()], [false, ['A', 'BUTTON', 'tab', 'tabpanel']]);
+  }
+  await reach(tabs[0], 'dialog');
+  const visited = []; for (const each of ['ArrowRight', 'ArrowRight', 'End', 'ArrowRight', 'ArrowLeft']) { await key(each); visited.push(await focused()); }
+  same('← → End で、タブが替わる', visited, [1, 2, 4, 0, 4].map((i) => tabs[i]));
+  await key('Tab'); await key('PageDown', { ms: 400 });
+  const at = await reading();
+  same('中身を、キーで送れる', at[0] === tabs[4] && at[1] > 100, true);
+  same('案内を使っても、後ろは変わらない', await behind(), first);
+  await key('Escape', { ms: 60 });
+  same('Esc で閉じ、? に戻る', [await isOpen(), await focused()], [false, '?']);
+  await key(' ', { ms: 80 });
+  same('Space で開くと、続きから', [await isOpen(), await reading(), await focused()], [true, at, tabs[4]]);
+  await reach(await see(`return name([...dialog.querySelectorAll('button')].at(-1))`), 'dialog'); await key('Enter', { ms: 60 });
+  same('「閉じる」で閉じ、? に戻る', [await isOpen(), await focused()], [false, '?']);
+
+  // マウスと指。案内の外は、後ろの操作のボタンの上を選ぶ
+  const spots = await see(`mark.click(); return null`) ?? await (async () => { await rest(80); return see(`const r = dialog.getBoundingClientRect(), inside = [r.left + r.width / 2, r.top + r.height / 2]; const over = [...document.querySelectorAll('button')].filter((e) => !dialog.contains(e) && seen(e)).map((e) => e.getBoundingClientRect()).map((b) => [b.left + b.width / 2, b.top + b.height / 2]).filter(([x, y]) => y > 0 && y < innerHeight && x > 0 && x < innerWidth && (x < r.left - 1 || x > r.right + 1 || y < r.top - 1 || y > r.bottom + 1)); return { inside, over, corner: [2, 2] }`); })();
+  const outside = spots.over[0] ?? spots.corner;
+  await drag(spots.inside, outside); same('中で押して外で離しても、閉じない', await isOpen(), true);
+  await drag(outside, spots.inside); same('外で押して中で離しても、閉じない', await isOpen(), true);
+  await drag(spots.inside, [spots.inside[0] + 60, spots.inside[1]]); same('中で文字を選んでも、閉じない', await isOpen(), true);
+  for (const point of [outside, spots.corner]) { await drag(point, point); same('外を押すと閉じ、後ろのボタンは押されない', [await isOpen(), await behind(), await focused()], [false, first, '?']); await see(`mark.click()`); await rest(60); }
+  const touch = async (from, to) => { await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from[0], y: from[1] }] }); await rest(30); if (from !== to) await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: to[0], y: to[1] }] }); await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await rest(120); };
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await touch(spots.inside, spots.inside); same('指で中に触れても、閉じない', await isOpen(), true);
+  await touch(outside, outside); same('指で外に触れると閉じ、後ろは変わらない', [await isOpen(), await behind()], [false, first]);
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+
+  // 動いている間と、アドレスの # の後ろ
+  await see(`document.querySelector('.controls button').click()`); await rest(300); await see(`mark.click()`); await rest(60);
+  // 波の絵を 5 コマごとに、時刻の文字を毎コマ見る（時刻は 1 秒に 5 回書き替わり、1 周期で元に戻る）
+  const [waves, looks, times, frames] = await page.run(`new Promise((ok) => { let n = 0, looks = 0; const waves = new Set(), times = new Set(), end = performance.now() + 700; const go = () => { n += 1; times.add(document.querySelector('.controls > p').textContent); if (n % 5 === 0) { looks += 1; waves.add(document.querySelector('.figure canvas').getContext('2d').getImageData(200, 100, 20, 20).data.join()); } if (performance.now() < end) requestAnimationFrame(go); else ok([waves.size, looks, times.size, n]); }; requestAnimationFrame(go); })`);
+  same('開いている間も、動きは止まらない', [looks > 3, waves === looks, times > 2], [true, true, true]);
+  await see(`location.hash = 'v=1&e=wide-1&n=4&d=1.2&a=0&on=4&t=0'`); await rest(200);
+  same('# が替わると、後ろだけが替わる', [await isOpen(), await see(`return document.querySelector('header select').value`), await see(`return document.querySelector('.meters').textContent.includes('10.9°')`)], [true, 'wide-1', true]);
+  await key('Escape', { ms: 60 });
+  console.log(`${language}: 開く・閉じる・タブ・後ろ（動いている間に案内を開いて、0.7 秒に ${frames} 回の描き替え）`);
+}
+
+async function followSteps(language) {
+  const ja = language === 'ja';
+  await start(language); await see(`mark.click()`); await rest(80);
+  const guide = await see(`return [...dialog.querySelectorAll('ol li')].map((li) => { const [action, result] = li.querySelectorAll('p'), strong = (e) => [...e.querySelectorAll('strong')].map((s) => s.textContent); return { action: action.textContent, names: strong(action), result: result.textContent, resultNames: strong(result), numbers: result.textContent.match(/[−+]?\\d[\\d.]*°/g) ?? [] }; })`);
+  await key('Escape', { ms: 60 });
+  // [ほかの操作] の中にあるものは、狭い窓では、先に開く
+  await see(`const b = document.querySelector('.controls button[aria-expanded=false]'); if (b && seen(b)) b.click()`); await rest(60);
+  const label = ja ? '実験' : await see(`return document.querySelector('header label span').textContent`);
+  const names = (i, wanted) => { const found = wanted.filter((each) => guide[i].names.includes(each)); if (found.length !== wanted.length) throw new Error(`案内に無い名前: ${wanted.filter((each) => !found.includes(each))}`); return wanted; };
+  const W = ja
+    ? { steer: '30° に曲げる', change: '向きを切り替えた瞬間', wave: '波の図', show: '波', unit: '素子を足す', one: '1 個から', step: 'Step ▶', back: '◀ Step Back', arrows: '矢印の足し算', beam: 'ビーム', zero: '消える向き', pattern: '放射パターン', angle: '目標の角度', run: '▶ Run', pause: '⏸ Pause', reset: 'Reset', gaze: '⛶ 眺める' }
+    : { steer: guide[0].names[0], change: guide[7].names[0], wave: guide[0].names[2], show: guide[0].names[3], unit: guide[1].names[0], one: guide[1].names.at(-1), step: 'Step ▶', back: '◀ Step Back', arrows: guide[4].names[0], beam: guide[4].names.at(-1), zero: guide[5].names[0], pattern: guide[6].names[0], angle: guide[6].names[1], run: '▶ Run', pause: '⏸ Pause', reset: 'Reset', gaze: guide[9].names[0] };
+  const times = (i) => Number(/ (\d+) (?:回|times)/.exec(guide[i].action)[1]);
+  const twice = async (n, name) => { for (let i = 0; i < n; i += 1) await press(name); };
+  let early = '';
+  const go = [
+    async () => { names(0, [W.steer, W.wave, W.show]); await choose(label, W.steer); await press(W.wave); await press(W.show); },
+    async () => { names(1, [W.unit, W.one]); await press(W.unit); await press(W.one); },
+    async () => { names(2, [W.step]); for (let i = 0; i < times(2); i += 1) { await press(W.step); early += await see(`return all()`); } },
+    async () => { names(3, [W.back, W.step]); const whole = await behind(); await press(W.back); const less = await behind(); await press(W.step); same('戻して進めると、同じ画面', [less === whole, await behind()], [false, whole]); },
+    async () => { names(4, [W.arrows, W.beam]); await press(W.arrows); await press(W.beam); },
+    async () => { names(5, [W.zero]); await press(W.zero); },
+    async () => { names(6, [W.pattern, W.angle]); await press(W.pattern); await reach(W.angle); for (let i = 0; i < 15; i += 1) await key('ArrowRight', { ms: 8 }); await rest(100); },
+    async () => { names(7, [W.change, W.wave, W.run, W.pause]); await choose(label, W.change); await press(W.wave); await press(W.run); await rest(2500); await press(W.pause); await rest(80); same('止めると、点線が出る', await see(`return document.querySelectorAll('.figure [data-part=front]').length`), 1); },
+    async () => { names(8, [W.reset, W.step]); await press(W.reset); await twice(times(8), W.step); same('時刻が、押した回数の周期', (await clock()).replace(/[^\d.]/g, '').startsWith(String(times(8))), true); },
+    async () => { names(9, [W.gaze]); const before = await clock(); await press(W.gaze); await rest(400); const r = await see(`const e = [...document.querySelectorAll('dialog, [role=dialog]')].find(seen)?.getBoundingClientRect(); return e ? [Math.round(e.width), Math.round(e.height)] : null`); same('窓いっぱい', r, [Number(width), Number(height)]); await key('Escape', { ms: 150 }); same('Esc で戻る', [await clock(), await see(`return [...document.querySelectorAll('dialog, [role=dialog]')].some(seen)`)], [before, false]); },
+  ];
+  same('手順の数', guide.length, go.length);
+  for (const [i, { result, numbers }] of guide.entries()) {
+    early = '';
+    try { await go[i](); } catch (error) { bad += 1; console.log(`✗ ${language} ${i + 1}: ${error.message}`); break; }
+    const now = `${early} ${await see(`return all()`)}`, missing = numbers.filter((n) => !now.includes(n));
+    same(`${language} ${i + 1} の結果に書いた角度が、どれも画面に出る`, missing, []);
+    console.log(`${language} ${i + 1}: ${await clock()}、${numbers.join('、') || '角度は無し'}${process.env.TALK ? `\n   案内: ${result}` : ''}`);
+  }
+}
+
+try {
+  for (const language of only ? [only] : ['ja', 'en']) { await start(language); await useGuide(language); await followSteps(language); }
+  for (const [file, words] of [['license.txt', ['MIT License']], ['third-party-licenses.md', ['react', 'react-dom', 'scheduler', 'MIT']], ['tailwindcss-license.txt', ['MIT License', 'Tailwind Labs']]]) {
+    const text = await page.run(`fetch(new URL(${q(file)}, document.baseURI)).then(async (r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
+    same(`${file} が配られる`, words.filter((each) => !text.includes(each)), []);
+  }
+  if (page.errors.length > 0) { bad += 1; console.log(page.errors); }
+  console.log(`\n合ったもの ${good}、違ったもの ${bad}`);
+} finally { await page.close(); }
