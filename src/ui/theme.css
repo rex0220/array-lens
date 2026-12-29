@@ -1,5 +1,6 @@
 /* Array Lens の配色。地と文字と強調の色は、ほかの Lens（Dracula 系のダークテーマ）にそろえる（UI-12） */
-@import 'tailwindcss';
+/* クラスの名前を拾うのは、このフォルダーの中だけ。省くと、文書やテストに書いた語まで拾い、公開するスタイルが変わる */
+@import 'tailwindcss' source('.');
 @import './layout.css';
 
 @theme static {
