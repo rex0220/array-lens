@@ -69,7 +69,7 @@ function beamText(state: State, text: Text): string {
 function GazeDialog({ brush, show, speed, text, onClose }: GazeProps & { readonly onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const isFinished = useRef(false);
-  /** 文字と「戻る」が消えている間に押したか。指では、押してすぐに出した「戻る」に、そのままクリックが届く */
+  /** 指かマウスで、文字と「戻る」が消えている間に押したか。指では、押してすぐに出した「戻る」に、そのままクリックが届く */
   const isBlind = useRef(false);
   const state = useGaze(speed);
   const isCalm = useIsCalm();
@@ -118,8 +118,8 @@ function GazeDialog({ brush, show, speed, text, onClose }: GazeProps & { readonl
         <p className={`${LABEL} tabular-nums`}>{text.gaze.beam(beam)}</p>
         <button
           type="button"
-          onClick={() => {
-            if (isBlind.current) isBlind.current = false; // 初めの 1 回は、出すだけ
+          onClick={({ detail }) => {
+            if (isBlind.current && detail > 0) isBlind.current = false; // 初めの 1 回は、出すだけ。キーと読み上げソフトから押すと、detail は 0
             else finish();
           }}
           onFocus={() => setIsOnBack(true)}

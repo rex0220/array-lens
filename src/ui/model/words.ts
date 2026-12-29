@@ -1,5 +1,5 @@
 // 読み出しを、画面の文字にする（docs/architecture.md 4.8〜4.10）。どの欄でも、同じ値は同じ文字になる。
-import { type ArrowSum, decibelsOf, type Emission, type Peak, readingOf } from '../../engine';
+import { type ArrowSum, decibelsOf, type Emission, type Peak, type Reading, readingOf } from '../../engine';
 import { isAlmostZero, type Look, type Seen } from '../../explain';
 import type { Text } from '../../text';
 import { decibels, degrees } from '../../text/format';
@@ -12,6 +12,16 @@ export const levelText = (text: Text, strength: number): string => (isAlmostZero
 
 /** 山の向きと強さ */
 export const peakText = (text: Text, peak: Peak | null): string => (peak === null ? text.none : `${anglesText(text, peak.angles)}　${decibels(decibelsOf(peak.strength))}`);
+
+/** 素子の全部を出したときの値を書く。一部だけ出しているなら、そう断る（PHY-04） */
+export const whenAll = (text: Text, { setting, active }: Emission, value: string): string => (active < setting.elements ? text.whenAll(value) : value);
+
+/** 別の向きのビームの、欄の名前と区分。そろう向きが無ければ、出かかっているのは、ビームそのもの（4.10） */
+export function gratingText(text: Text, emission: Emission, { grating, aligned }: Reading): readonly [label: string, value: string] {
+  const t = text.meters;
+  const isItself = grating === 'spilling' && aligned.length === 0;
+  return [isItself ? t.edge : t.grating, whenAll(text, emission, isItself ? t.edging : t.gratings[grating])];
+}
 
 /** 見ている向きと、その強さ。ビームが無いときと、選んだ向きが無いときは、そのことも書く（4.9） */
 export function lookText(text: Text, emission: Emission, look: Look, { angle, isMissing }: Seen, { strength }: ArrowSum): string {

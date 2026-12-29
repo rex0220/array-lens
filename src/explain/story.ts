@@ -32,6 +32,8 @@ export interface Toward {
   readonly gap: Gap | null;
   /** 足した長さの、まっすぐ並んだときとの比 */
   readonly share: number;
+  /** 本当に 0 になる向きか。「輪」と「行って戻る」は、わずかに残る向きでも同じ形になる */
+  readonly isGone: boolean;
 }
 
 export interface Story {
@@ -43,6 +45,9 @@ export interface Story {
   /** ビームがあるのに、波の図の範囲の中では、まとまらないか（PHY-05） */
   readonly isLoose: boolean;
 }
+
+/** 足した長さの比が、これより小さければ、残っているのは計算の誤差だけ（4.9） */
+const GONE = 1e-10;
 
 const sinDegrees = (angle: number): number => Math.sin((angle * Math.PI) / 180);
 
@@ -76,13 +81,15 @@ function towardOf(emission: Emission, { main }: Reading, look: Look): Toward {
   const { setting, active } = emission;
   const { angle, isMissing } = seenOf(emission, look);
   const sum = arrowsAt(emission, angle);
+  const share = (Math.sqrt(sum.strength) * setting.elements) / active;
   return {
     angle,
     hasBeam: main.length > 0,
     missing: isMissing && (look === 'zero' || look === 'side') ? look : null,
     shape: shapeOf(sum, setting.elements),
     gap: gapOf(sum),
-    share: (Math.sqrt(sum.strength) * setting.elements) / active,
+    share,
+    isGone: share < GONE,
   };
 }
 

@@ -22,6 +22,8 @@ export const ja = {
   zero: 'ほぼ 0',
   /** 2 つの値を並べる */
   both: (values: readonly string[]) => values.join(' と '),
+  /** 素子を一部だけ出している間に、全部を出したときの値を書く（PHY-04） */
+  whenAll: (value: string) => `全部出すと、${value}`,
   /** 切り替えの前と後（PHY-08） */
   change: '→',
   /** 文と文の間 */
@@ -67,15 +69,15 @@ export const ja = {
     /** 場面 1・2 */
     switched: {
       title: 'いま、ビームの向きを切り替えました',
-      body: (before: string, now: string) => `${before}から、${now}に切り替えたところです。図は、まだどこも変わっていません。すでに出た波は、曲げられないからです。変化は、それぞれの素子の所から、波の速さで広がります。`,
+      body: (before: string, now: string) => `${before}から、${now}に切り替えたところです。波の図は、まだどこも変わっていません。すでに出た波は、曲げられないからです。変化は、それぞれの素子の所から、波の速さで広がります。`,
       beam: (place: string) => `${place}に向かうビーム`,
       beams: (place: string) => `${place}に向かうビーム`,
       noBeam: 'ビームの無い状態',
     },
     spreading: {
       title: (periods: string) => `${periods} 周期の間に、新しい波が ${periods} 波長まで進みました`,
-      old: (periods: string, place: string) => `どの素子からも ${periods} 波長より遠い所にあるのは、切り替える前に出た波だけです。まだ、${place}へ進んでいます。すでに出た波は、曲げられません。`,
-      oldPlain: (periods: string) => `どの素子からも ${periods} 波長より遠い所にあるのは、切り替える前に出た波だけです。すでに出た波は、曲げられません。`,
+      old: (place: string) => `新しい波の先より外にあるのは、切り替える前に出た波だけです。まだ、${place}へ進んでいます。すでに出た波は、曲げられません。`,
+      oldPlain: '新しい波の先より外にあるのは、切り替える前に出た波だけです。すでに出た波は、曲げられません。',
     },
     switching: {
       grows: (beam: string) => `新しい波が、アンテナの側から、${beam}を作っていきます。`,
@@ -118,7 +120,10 @@ export const ja = {
     },
     spilling: {
       title: (edges: string) => `${edges} の端に、別のビームが出かかっています`,
-      body: (place: string, edges: string, level: string) => `ビームは、${place}に出ています。${edges} の強さは ${level} です。間隔をもう少し広げると、そこにも、同じ強さのビームが出ます。`,
+      titleBoth: (edges: string) => `${edges} の両方の端に、別のビームが出かかっています`,
+      body: (place: string, edges: string, level: string) => `ビームは、${place}に出ています。${edges} の強さは ${level} です。`,
+      wider: '間隔を広げていくと、この端の側にも、同じ強さのビームが出ます。',
+      widerBoth: '間隔を広げていくと、どちらの端の側にも、同じ強さのビームが出ます。',
     },
     steered: {
       title: (phase: string, place: string) => `隣を ${phase} ずつずらすと、${place}でそろいます`,
@@ -144,8 +149,11 @@ export const ja = {
       cancels: (path: string, shift: string) => `道のりの分（${path}）と、ずらした分（${shift}）が打ち消し合い、矢印がまっすぐ並びます。`,
       turns: (path: string, shift: string, total: string) => `道のりの分（${path}）と、ずらした分（${shift}）を足すと、${total} です。360° 回ると同じ向きになるので、矢印がまっすぐ並びます。`,
       almost: (gap: string) => `隣の矢印との差が ${gap} だけなので、ほぼまっすぐ並びます。`,
-      loop: (gap: string) => `矢印が ${gap} ずつ回って、元の所に戻ります。波が打ち消し合って、消えます。`,
-      zigzag: '矢印が、右と左に交互に進んで、元の所に戻ります。波が打ち消し合って、消えます。',
+      loop: (gap: string) => `矢印が ${gap} ずつ回って、`,
+      zigzag: '矢印が、右と左に交互に進んで、',
+      /** 本当に 0 になる向きと、わずかに残る向き */
+      closes: '元の所に戻ります。波が打ち消し合って、消えます。',
+      almostCloses: 'ほぼ元の所に戻ります。波がほとんど打ち消し合って、ごくわずかしか残りません。',
       bend: (gap: string, share: string) => `矢印が ${gap} ずつ曲がるので、足した長さは、まっすぐ並んだときの ${share}です。`,
       percent: (count: number) => `${count}% `,
       tiny: '1% 未満',
@@ -175,7 +183,7 @@ export const ja = {
     trough: '谷',
     top: '山の頂上',
     dials: '下の針は、素子ごとの波のずれ。真上が山です。',
-    mean: '明るさは、振れ幅（強さの平方根）に比例します。切り替えの間は、いま届いている波が続くとしたときの平均です。',
+    mean: '振れ幅（強さの平方根）が大きいほど、明るい色です。切り替えの間は、いま届いている波が続くとしたときの平均です。',
     /** 単純にした点（GEN-04、UI-07、PHY-06） */
     notes: {
       wave: '遠くで弱まる分は、戻しています。素子のすぐ近くは、いちばん濃い色で止めます。裏側にも同じ波が出ますが、描いていません。',
@@ -227,7 +235,7 @@ export const ja = {
     /** 始められないわけ */
     why: {
       switching: 'いまは、切り替えの途中です。終わると、次の切り替えを始められます。',
-      'not-all-active': '素子を一部だけ出しているので、始められません。「全部出す」を押すと、始められます。',
+      'not-all-active': '素子を一部だけ出しているので、始められません。まず、「全部出す」を押してください。',
       'same-phase': 'いまと同じ位相差になるので、切り替えても何も変わりません。ほかの角度を選んでください。',
     } satisfies Record<SwitchRefusal, string>,
     during: '止めると、新しい波の先が点線で出ます。その外は、まだ前の波だけです。白い線の無い帯では、前の波と新しい波が混ざっています。素子ごとに場所が違い、波の着く時がずれるためです。途中で設定を変えると、切り替えは終わります。',
@@ -248,6 +256,9 @@ export const ja = {
     side: 'サイドローブ',
     grating: '別の向きのビーム',
     gratings: { none: '無し', spilling: '端に出かかっている', appears: 'ある' } satisfies Record<Grating, string>,
+    /** 出かかっているのが、別のビームではなく、ビームそのもののとき */
+    edge: '端のビーム',
+    edging: '出かかっている',
     look: '見る向きの強さ',
   },
 };

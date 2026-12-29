@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decibels, degrees, fixed, plainDegrees, signed, sizeDegrees, trimmed, unbroken } from '../src/text/format';
+import { chunks, decibels, degrees, fixed, plainDegrees, signed, sizeDegrees, trimmed, unbroken } from '../src/text/format';
 
 // 数の書き方（PHY-03、設計書 4.2）
 
@@ -17,6 +17,11 @@ describe('数の書き方', () => {
   it('大きさだけの角度と、終わりの 0 を省いた数（UI-08）', () => {
     expect([sizeDegrees(-90), sizeDegrees(55.623), sizeDegrees(0)]).toEqual(['90°', '55.6°', '0°']);
     expect([trimmed(0.25, 3), trimmed(0.1546, 3), trimmed(0.0044, 3), trimmed(1, 3), trimmed(100, 1), trimmed(10, 0)]).toEqual(['0.25', '0.155', '0.004', '1', '100', '10']);
+  });
+
+  it('折り返してもよい所で分ける。数は途中で折らず、つなぎの字は前の数から離さない（1E-04）', () => {
+    const cases: readonly (readonly string[])[] = [['−19.5° と', '+19.5° →', '+30°'], ['決まらない →', '22.3°'], ['22.3° →', 'undefined'], ['−19.5° &', '+19.5° →', 'none'], ['−12.8 dB'], ['全部出すと、端に出かかっている'], ['none, if all send']];
+    for (const each of cases) expect(chunks(each.join(' '))).toEqual(each);
   });
 
   it('数と、すぐ後の単位や語の間だけを、折れない空白にする', () => {

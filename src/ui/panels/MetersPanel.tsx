@@ -1,36 +1,38 @@
+import { Fragment } from 'react';
 import { arrowsAt, decibelsOf, emissionsOf, type Reading, readingOf, type State } from '../../engine';
 import { type Look, seenOf } from '../../explain';
 import type { Text } from '../../text';
-import { decibels, degrees, plainDegrees } from '../../text/format';
-import { anglesText, levelText } from '../model/words';
+import { chunks, decibels, degrees, plainDegrees } from '../../text/format';
+import { anglesText, gratingText, levelText } from '../model/words';
 
 /** 計測（UI-09、4.10）。切り替えの間、向き・位相差・幅は、前と後を並べる */
 export function MetersPanel({ state, look, text }: { readonly state: State; readonly look: Look; readonly text: Text }) {
   const t = text.meters;
   const { before, now } = emissionsOf(state);
   const [old, reading] = [before === null ? null : readingOf(before), readingOf(now)];
-  const both = (write: (each: Reading) => string): readonly string[] => (old === null ? [write(reading)] : [`${write(old)} ${text.change}`, write(reading)]);
+  const both = (write: (each: Reading) => string): string => (old === null ? write(reading) : `${write(old)} ${text.change} ${write(reading)}`);
   const { strength } = arrowsAt(now, seenOf(now, look).angle);
-  const rows: readonly (readonly [label: string, values: readonly string[]])[] = [
+  const rows: readonly (readonly [label: string, value: string])[] = [
     [t.beam, both(({ main }) => anglesText(text, main))],
     [t.phase, both(({ phase }) => degrees(phase))],
     [t.width, both(({ width }) => (width === null ? text.unsure : plainDegrees(width)))],
-    [t.side, [reading.side === null ? text.none : decibels(decibelsOf(reading.side.strength))]],
-    [t.grating, [t.gratings[reading.grating]]],
-    [t.look, [levelText(text, strength)]],
+    [t.side, reading.side === null ? text.none : decibels(decibelsOf(reading.side.strength))],
+    gratingText(text, now, reading),
+    [t.look, levelText(text, strength)],
   ];
   return (
     <section aria-label={t.title} className="meters-panel rounded-md border border-line bg-panel px-2.5 py-1.5">
       <dl className="meters">
-        {rows.map(([label, values]) => (
+        {rows.map(([label, value]) => (
           <div key={label} className="min-w-0">
             <dt className="truncate text-[0.71875rem] leading-4 text-muted">{label}</dt>
-            {/* 前と後は、狭ければ 2 行に分ける */}
+            {/* 狭ければ折り返す。数は、途中で折らない */}
             <dd className="font-mono text-[0.84rem] leading-5 font-semibold tabular-nums">
-              {values.map((value, index) => (
-                <span key={index} className="whitespace-nowrap">
-                  {index === 0 ? value : ` ${value}`}
-                </span>
+              {chunks(value).map((chunk, index) => (
+                <Fragment key={index}>
+                  {index === 0 ? null : ' '}
+                  <span className={/\d/.test(chunk) ? 'whitespace-nowrap' : undefined}>{chunk}</span>
+                </Fragment>
               ))}
             </dd>
           </div>

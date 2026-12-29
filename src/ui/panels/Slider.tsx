@@ -26,25 +26,34 @@ interface SliderProps {
  * 離したことは、欄の外で離しても分かるように、窓で待つ。
  */
 export function Slider({ label, range, value, written, spoken = written, isDerived = false, onHold, onSlide, onRelease, className = '' }: SliderProps) {
-  const keys = useRef(new Set<string>());
+  /** 押さえているもの。指かマウスの番号と、キーの名前。マウスで動かしながら、キーを押すこともある */
+  const held = useRef(new Set<number | string>());
   /** 指やマウスを離すのを待つのをやめる。待っていなければ `null` */
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
   const end = (): void => {
     waiting.current?.abort();
     waiting.current = null;
-    keys.current.clear();
+    held.current.clear();
     onRelease?.();
   };
-  const press = (pointer: number): void => {
-    waiting.current?.abort();
+  /** 1 つを離した。全部を離したら終わり */
+  const lift = (one: number | string): void => {
+    if (held.current.delete(one) && held.current.size === 0) end();
+  };
+  const press = (one: number | string): void => {
+    lift(one); // 離したことが届かないまま、もう一度押された
+    held.current.add(one);
+    onHold?.();
+  };
+  /** macOS では、Cmd を押している間に離したキーの知らせが届かないので、Cmd を離したときに、キーは全部離したとみなす */
+  const liftKeys = (): void => [...held.current].filter((one) => typeof one === 'string').forEach(lift);
+  const watch = (): void => {
+    if (waiting.current !== null) return;
     const { signal } = (waiting.current = new AbortController());
-    const up = ({ pointerId }: PointerEvent): void => {
-      if (pointerId === pointer) end();
-    };
+    const up = ({ pointerId }: PointerEvent): void => lift(pointerId);
     addEventListener('pointerup', up, { signal });
     addEventListener('pointercancel', up, { signal });
-    onHold?.();
   };
   return (
     <label className={`flex min-w-0 items-center gap-1.5 ${className}`}>
@@ -57,17 +66,15 @@ export function Slider({ label, range, value, written, spoken = written, isDeriv
         value={value}
         aria-valuetext={spoken}
         onPointerDown={({ button, pointerId }) => {
-          if (button === 0) press(pointerId); // 右のボタンでは、つまみは動かない
+          if (button !== 0) return; // 右のボタンでは、つまみは動かない
+          press(pointerId);
+          watch();
         }}
-        onLostPointerCapture={end}
+        onLostPointerCapture={({ pointerId }) => lift(pointerId)}
         onKeyDown={({ key, repeat }) => {
-          if (!KEYS.has(key) || repeat) return;
-          keys.current.add(key);
-          onHold?.();
+          if (KEYS.has(key) && !(repeat && held.current.has(key))) press(key);
         }}
-        onKeyUp={({ key }) => {
-          if (keys.current.delete(key) && keys.current.size === 0) end();
-        }}
+        onKeyUp={({ key }) => (key === 'Meta' ? liftKeys() : lift(key))}
         onBlur={end}
         onChange={({ target }) => onSlide(Number(target.value))}
         className="w-12 min-w-12 flex-1 accent-accent"

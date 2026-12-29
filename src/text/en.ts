@@ -19,6 +19,7 @@ export const en: Text = {
   unsure: 'undefined',
   zero: 'about 0',
   both: (values) => values.join(' & '),
+  whenAll: (value) => `${value}, if all send`,
   change: '→',
   gap: ' ',
   controls: {
@@ -56,15 +57,15 @@ export const en: Text = {
     place: { front: 'straight ahead (0°)', toward: (angles) => `toward ${listed(angles)}` },
     switched: {
       title: 'The beam has just been switched',
-      body: (before, now) => `The antenna has just switched from ${before} to ${now}. Nothing in the figure has changed yet, because waves that have already left cannot be bent. The change spreads from each element at the speed of the waves.`,
+      body: (before, now) => `The antenna has just switched from ${before} to ${now}. Nothing in the wave figure has changed yet, because waves that have already left cannot be bent. The change spreads from each element at the speed of the waves.`,
       beam: (place) => `a beam ${place}`,
       beams: (place) => `beams ${place}`,
       noBeam: 'no beam',
     },
     spreading: {
       title: (periods) => `In ${periods} periods, the new waves went ${periods} wavelengths`,
-      old: (periods, place) => `Places more than ${periods} wavelengths from every element have only waves that left before the switch, still heading ${place}. Waves that have already left cannot be bent.`,
-      oldPlain: (periods) => `Places more than ${periods} wavelengths from every element have only waves that left before the switch. Waves that have already left cannot be bent.`,
+      old: (place) => `Beyond the front of the new waves, there are only waves that left before the switch, still heading ${place}. Waves that have already left cannot be bent.`,
+      oldPlain: 'Beyond the front of the new waves, there are only waves that left before the switch. Waves that have already left cannot be bent.',
     },
     switching: {
       grows: (beam) => `The new waves build ${beam}, starting at the antenna.`,
@@ -107,7 +108,10 @@ export const en: Text = {
     },
     spilling: {
       title: (edges) => `Another beam is edging in at ${edges}`,
-      body: (place, edges, level) => `The beam points ${place}. At ${edges}, the strength is ${level}. A little more spacing, and a beam of the same strength appears there too.`,
+      titleBoth: (edges) => `Two more beams are edging in, one at each end (${edges})`,
+      body: (place, edges, level) => `The beam points ${place}. At ${edges}, the strength is ${level}.`,
+      wider: 'With more spacing, a beam of the same strength appears on that side too.',
+      widerBoth: 'With more spacing, beams of the same strength appear on both sides too.',
     },
     steered: {
       title: (phase, place) => `A step of ${phase} lines the crests up ${place}`,
@@ -131,8 +135,10 @@ export const en: Text = {
       cancels: (path, shift) => `the path (${path}) and the phase step (${shift}) cancel out, so the arrows line up straight.`,
       turns: (path, shift, total) => `the path (${path}) and the phase step (${shift}) add up to ${total}. A turn of 360° points the same way again, so the arrows line up straight.`,
       almost: (gap) => `neighboring arrows differ by only ${gap}, so they line up almost straight.`,
-      loop: (gap) => `each arrow turns by ${gap}, and the chain comes back to where it started. The waves cancel out.`,
-      zigzag: 'the arrows go right and left in turn, and the chain comes back to where it started. The waves cancel out.',
+      loop: (gap) => `each arrow turns by ${gap}, and the chain comes `,
+      zigzag: 'the arrows go right and left in turn, and the chain comes ',
+      closes: 'back to where it started. The waves cancel out.',
+      almostCloses: 'almost back to where it started. The waves nearly cancel out, and very little is left.',
       bend: (gap, share) => `each arrow turns by ${gap}, so the sum is ${share} of the length of a straight chain.`,
       percent: (count) => `${count}%`,
       tiny: 'less than 1%',
@@ -157,7 +163,7 @@ export const en: Text = {
     trough: 'trough',
     top: 'top of a crest',
     dials: 'The hands below show how far each element’s wave is shifted. Straight up is a crest.',
-    mean: 'Brightness follows the amplitude (the square root of the strength). While switching, it is the mean if the waves now arriving went on.',
+    mean: 'Brighter means a larger amplitude (square root of the strength). While switching, it is the mean if the waves now arriving went on.',
     notes: {
       wave: 'The loss with distance is made up for. Very near an element, the color stops at its deepest. The same waves also go out behind, but are not drawn.',
       mean: 'The loss with distance is made up for. Very near an element, the color stops at its brightest. The same waves also go out behind, but are not drawn.',
@@ -201,7 +207,7 @@ export const en: Text = {
     before: 'In the wave figure, you can watch the change spread at the speed of the waves. Otherwise, changing a setting changes the whole figure at once. In a real antenna, the parts that shift the phase also take a little time.',
     why: {
       switching: 'A switch is under way. When it ends, you can start the next one.',
-      'not-all-active': 'Only some of the elements are sending, so it cannot start. “Send from all” makes it possible.',
+      'not-all-active': 'Only some of the elements are sending, so it cannot start. First, press “Send from all”.',
       'same-phase': 'The phase step would be the same as now, so switching would change nothing. Choose another angle.',
     },
     during: 'When paused, a dotted line shows the front of the new waves. Beyond it are still only the old waves. In the band without white lines, old and new waves are mixed, because the elements are in different places and their waves arrive at different times. Changing a setting ends the switch.',
@@ -221,6 +227,8 @@ export const en: Text = {
     side: 'Side lobe',
     grating: 'Beams elsewhere',
     gratings: { none: 'none', spilling: 'edging in', appears: 'yes' },
+    edge: 'Beam at the edge',
+    edging: 'edging in',
     look: 'Look strength',
   },
 };

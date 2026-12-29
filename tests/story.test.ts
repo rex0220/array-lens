@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowsAt, emissionsOf, readingOf, type Setting, type State, type Steer } from '../src/engine';
+import { arrowsAt, emissionsOf, nullsOf, readingOf, type Setting, type State, type Steer } from '../src/engine';
 import { explain, type Look, type Scene, type Shape, shapeOf } from '../src/explain';
 import { EXPERIMENTS } from '../src/samples';
 import { type Language, TEXTS, tellStory } from '../src/text';
@@ -39,10 +39,10 @@ describe('場面を選ぶ（UI-08、設計書 4.11 の表）', () => {
     ['30° に曲げる', experiment('steer-30-1'), 'steered', /^隣を 90° ずつずらすと、\+30° でそろいます\n\+30° への道のりは、右の素子ほど、1 つにつき 0\.25 波長（90°）短くなります。波を 90° ずつ遅らせて.*アンテナは動いていません/],
     ['間隔が広すぎる', experiment('wide-1'), 'grating', /^同じ強さのビームが、3 つ.*\n間隔が 1\.20 波長あるので、−56\.4° と \+56\.4° でも.*0° とくらべて、ちょうど 1 波長だけ.*グレーティングローブ.*角度のまま、間隔を 0\.99 波長まで/],
     ['正面を消す', experiment('cancel-1'), 'pair', /^.*左右に 1 つずつ.*\n隣どうしが 180°.*消し合います。−90° と \+90° では.*0\.5 波長より狭く.*片方だけを残すことはできません/],
-    ['向きを切り替えた瞬間', experiment('switch-1'), 'switched', /^いま、.*\n正面（0°）に向かうビームから、\+30° に向かうビームに.*まだどこも変わっていません.*波の速さで広がります/],
+    ['向きを切り替えた瞬間', experiment('switch-1'), 'switched', /^いま、.*\n正面（0°）に向かうビームから、\+30° に向かうビームに.*波の図は、まだどこも変わっていません.*波の速さで広がります/],
     ['負の角度では、長くなるので早める', at(8, 0.5, angle(-30)), 'steered', /−30° でそろいます\n−30° への道のりは.*0\.25 波長（90°）長くなります。波を 90° ずつ早めて/],
     ['位相差で操作しているとき', at(8, 0.5, phase(-90)), 'steered', /^隣を 90° ずつずらすと、−30° で.*\n.*早めて/],
-    ['切り替えの途中', switched(8, 0.5, angle(0), angle(-20), 512), 'spreading', /^8\.00 周期の間に、新しい波が 8\.00 波長まで.*\nどの素子からも 8\.00 波長より遠い所.*まだ、正面（0°）へ進んでいます/],
+    ['切り替えの途中', switched(8, 0.5, angle(0), angle(-20), 512), 'spreading', /^8\.00 周期の間に、新しい波が 8\.00 波長まで.*\n新しい波の先より外にあるのは、切り替える前に出た波だけです。まだ、正面（0°）へ進んでいます/],
     ['前にビームが無い、切り替えの途中', switched(4, 0.25, phase(180), angle(0), 1), 'spreading', /^0\.02 周期.*\n.*出た波だけです。すでに出た波は/],
     ['素子 1 個', at(8, 0.5, angle(30), 1), 'single', /素子 1 個だけです\n.*どの向きにも同じ強さ.*8 個の全部がそろったときとくらべて −18\.1 dB/],
     ['素子を足している', at(8, 0.5, angle(30), 5), 'adding', /^5 個の波がそろって、振れ幅は 5 倍です\n\+30° では、5 個の波が.*8 個の全部がそろったときとくらべて −4\.1 dB です。ビームの幅は 24\.2° です。1 個少ないと、30\.9° に広がります/],
@@ -56,8 +56,8 @@ describe('場面を選ぶ（UI-08、設計書 4.11 の表）', () => {
     ['一部だけ出していて、そろう向きが無い', at(4, 0.26, phase(171), 3), 'none', /171° ずれています。.*93\.6° まで/],
     ['2 波長ずれる向きもある', at(4, 1.5, angle(40)), 'grating', /^同じ強さのビームが、3 つ.*\n.*\+40° とくらべて、ちょうど 1 波長か、その整数倍だけ/],
     ['位相差のまま狭くする', at(8, 1, phase(90)), 'grating', /いまの位相差のまま、間隔を 0\.74 波長まで狭く/],
-    ['端に出かかっている', at(8, 0.6, angle(35)), 'spilling', /^−90° の端に、別のビームが.*\nビームは、\+35° に出ています。−90° の強さは −3\.0 dB です。/],
-    ['両方の端に出かかっている', at(8, 0.95, angle(0)), 'spilling', /^−90° と \+90° の端に.*\nビームは、正面（0°）に出ています。/],
+    ['端に出かかっている', at(8, 0.6, angle(35)), 'spilling', /^−90° の端に、別のビームが.*\nビームは、\+35° に出ています。−90° の強さは −3\.0 dB です。間隔を広げていくと、この端の側にも、/],
+    ['両方の端に出かかっている', at(8, 0.95, angle(0)), 'spilling', /^−90° と \+90° の両方の端に.*\nビームは、正面（0°）に出ています。.*どちらの端の側にも、/],
   ])('%s', (_, state, kind, expected) => {
     expect(kindOf(state)).toBe(kind);
     expect(all(state)).toMatch(expected);
@@ -131,6 +131,40 @@ describe('書いてある数（UI-08、GEN-02）', () => {
     }
     expect(count).toBeGreaterThan(1000);
     expect(told(at(8, 0.5, angle(0)), 87).paragraphs[1]).toMatch(/の 1% 未満です。$/); // 消える向き（+90°）のすぐそば
+  });
+
+  it('「この端の側にも出る」は、本当。間隔を広げると、出かかっていた側に、もう 1 つのビームが出る。向きは、±90° とは限らない（1C-04）', () => {
+    let [count, inside] = [0, 0];
+    for (const { elements, spacing, steer } of SETTINGS) {
+      const { scene } = explain(at(elements, spacing, steer), 'beam');
+      if (scene.kind !== 'spilling') continue;
+      let wider = spacing;
+      let beams: readonly number[] = [];
+      while (beams.length < 2) {
+        wider = Math.round(wider * 100 + 1) / 100;
+        beams = readingOf({ setting: { elements, spacing: wider, steer }, active: elements }).aligned;
+      }
+      const [first, last] = [beams[0]!, beams.at(-1)!];
+      for (const edge of scene.edges) expect(edge < 0 ? first : last, JSON.stringify([elements, spacing, steer])).toSatisfy((beam: number) => Math.sign(beam) === Math.sign(edge) && Math.abs(beam) > 45);
+      count += 1;
+      if (Math.abs(first) < 90 && Math.abs(last) < 90) inside += 1;
+    }
+    expect([count > 20, inside > 10]).toEqual([true, true]);
+    expect(readingOf({ setting: { elements: 8, spacing: 0.67, steer: angle(30) }, active: 8 }).aligned[0]).toBeCloseTo(-83, 1);
+  });
+
+  it('両端に出かかっているときは、英語でも 2 つと分かる（1E-07）', () => {
+    expect(told(at(8, 0.6, angle(35)), 'beam', 'en')).toMatchObject({ title: 'Another beam is edging in at −90°', paragraphs: [expect.stringMatching(/a beam of the same strength appears on that side too\.$/), expect.anything()] });
+    expect(told(at(8, 0.95, angle(0)), 'beam', 'en')).toMatchObject({ title: 'Two more beams are edging in, one at each end (−90° & +90°)', paragraphs: [expect.stringMatching(/beams of the same strength appear on both sides too\.$/), expect.anything()] });
+  });
+
+  it('切り替えの途中の、丸めた距離は、題にだけ書く。境目の説明には使わない（1E-06）', () => {
+    for (const elapsed of [1, 2, 63, 100]) for (const [language, ahead] of [['ja', '新しい波の先より外'], ['en', 'Beyond the front of the new waves,']] as const) for (const from of [angle(0), phase(180)]) {
+      const { title, paragraphs } = told(switched(4, 0.25, from, angle(30), elapsed), 'beam', language);
+      expect(title).toContain((elapsed / 64).toFixed(2));
+      expect(paragraphs[0]).toMatch(new RegExp(`^${ahead}`));
+      expect(paragraphs[0]).not.toMatch(/\d\.\d\d/);
+    }
   });
 
   it('時間の目安は、光の速さから出る値と合う（GEN-04・05）', () => {
@@ -219,6 +253,43 @@ describe('2 段落め。矢印の形（UI-04、PHY-09、設計書 4.9）', () =>
         expect(shapeOf(arrowsAt({ setting, active }, seen), setting.elements)).toBe(shape);
       }
     }
+  });
+
+  it.each<[string, State, Look]>([
+    ['12 素子のうち 2 個', at(12, 0.27, angle(58), 2), -90],
+    ['2 素子', at(2, 0.33, angle(31)), -90],
+  ])('0 になる向きが無い設定では、とても弱くても「消えます」と言い切らない: %s（1C-02・1E-01）', (_, state, look) => {
+    expect(nullsOf(state)).toEqual([]);
+    expect(explain(state, look).toward).toMatchObject({ shape: 'zigzag', isGone: false });
+    expect(told(state, look).paragraphs[1]).toMatch(/ほぼ元の所に戻ります。波がほとんど打ち消し合って、ごくわずかしか残りません。$/);
+    expect(told(state, look, 'en').paragraphs[1]).toMatch(/comes almost back to where it started\. The waves nearly cancel out, and very little is left\.$/);
+  });
+
+  it('消える向きに、いちばん近い角度でも、取り違えない（設計書 4.9）', () => {
+    // 1° ごとの角度の中で、消える向きでないのに、いちばん 0 に近い所。強さは 5.5 × 10⁻¹⁶
+    const state = at(11, 0.77, phase(153));
+    const off = Math.min(...nullsOf(state).map((each) => Math.abs(each + 9)));
+    expect([off > 1e-7, off < 1e-6]).toEqual([true, true]);
+    expect(explain(state, -9).toward).toMatchObject({ shape: 'loop', isGone: false });
+  });
+
+  it('「消えます」と言い切るのは、消える向きの上だけ。どの設定でも（UI-04、設計書 4.9）', () => {
+    const counts = { gone: 0, almost: 0 };
+    for (const state of STATES) {
+      if (state.switching !== null) continue;
+      const nulls = nullsOf(state);
+      // 消える向きの近くの、1° ごとの角度も見る
+      for (const look of [...LOOKS, ...nulls.map(Math.round)]) {
+        const toward = explain(state, look).toward!;
+        const isOn = nulls.some((each) => Math.abs(each - toward.angle) < 1e-9);
+        expect(toward.isGone, `${JSON.stringify(state)} ${look}`).toBe(isOn);
+        if (toward.shape !== 'loop' && toward.shape !== 'zigzag') continue;
+        counts[isOn ? 'gone' : 'almost'] += 1;
+        const text = told(state, look).paragraphs[1]!;
+        expect([text.includes('、元の所に戻ります。波が打ち消し合って、消えます。'), text.includes('ほぼ元の所')]).toEqual([isOn, !isOn]);
+      }
+    }
+    expect([counts.gone > 1000, counts.almost > 20], JSON.stringify(counts)).toEqual([true, true]);
   });
 
   it('切り替えの間は、2 段落めも切り替えのことを書く。動かす物が無い（GEN-05）', () => {

@@ -5,7 +5,7 @@ import { TABS, type View } from '../../share/view';
 import type { Text } from '../../text';
 import { degrees, fixed } from '../../text/format';
 import type { PlayerHandle } from '../hooks/use-player';
-import { anglesText, peakText } from '../model/words';
+import { anglesText, peakText, whenAll } from '../model/words';
 import { Segments } from './Button';
 import { Panel } from './Panel';
 import { SwitchTab } from './SwitchTab';
@@ -54,7 +54,7 @@ function Values({ state, text }: TabProps) {
     ...(unwrapped.some((each) => unwrappedPhaseOf(each) !== null) ? [[t.unwrapped, unwrapped.map((each) => degrees(rawPhaseOf(each))).join(` ${text.change} `)] as const] : []),
     [t.aligned, anglesText(text, aligned)],
     [t.side, peakText(text, side)],
-    [t.spill, peakText(text, spill)],
+    [t.spill, whenAll(text, now, peakText(text, spill))],
     [t.gathers, gathers === null ? text.looks.lacks.beam : gathers ? t.gathering.yes : t.gathering.no],
     [t.width, text.wavelengths(fixed((elements - 1) * spacing, 2))],
     [t.target, steer.by === 'angle' ? degrees(steer.angle) : t.byPhase],

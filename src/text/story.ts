@@ -28,8 +28,7 @@ function beamOf(main: readonly number[], text: Text): string {
 
 function spreading({ periods, before }: SceneOf<'switched' | 'spreading'>, text: Text): ToldStory['paragraphs'] {
   const { spreading: t } = text.story;
-  const gone = f.fixed(periods, 2);
-  return [t.title(gone), before.length === 0 ? t.oldPlain(gone) : t.old(gone, placeOf(before, text))];
+  return [t.title(f.fixed(periods, 2)), before.length === 0 ? t.oldPlain : t.old(placeOf(before, text))];
 }
 
 function adding({ active, elements, main, decibels, width, fewer }: SceneOf<'adding'>, text: Text): ToldStory['paragraphs'] {
@@ -63,7 +62,8 @@ function sentencesOf(scene: Scene, text: Text): ToldStory['paragraphs'] {
     }
     case 'spilling': {
       const edges = text.both(scene.edges.map(f.degrees));
-      return [t.spilling.title(edges), t.spilling.body(placeOf([scene.main], text), edges, f.decibels(scene.decibels))];
+      const isBoth = scene.edges.length > 1;
+      return [(isBoth ? t.spilling.titleBoth : t.spilling.title)(edges), t.spilling.body(placeOf([scene.main], text), edges, f.decibels(scene.decibels)), isBoth ? t.spilling.widerBoth : t.spilling.wider];
     }
     case 'steered': {
       const { steered } = t;
@@ -81,11 +81,10 @@ function shiftOf(phase: number, { story: { wrapped: t } }: Text): string {
 }
 
 /** 矢印の形 */
-function arrows({ shape, share }: Toward, { path, shift, total, same }: Gap, { story: { toward: t } }: Text): string {
+function arrows({ shape, share, isGone }: Toward, { path, shift, total, same }: Gap, { story: { toward: t } }: Text): string {
   const gap = same ?? total;
   const turn = f.sizeDegrees(gap);
-  if (shape === 'loop') return t.loop(turn);
-  if (shape === 'zigzag') return t.zigzag;
+  if (shape === 'loop' || shape === 'zigzag') return (shape === 'loop' ? t.loop(turn) : t.zigzag) + (isGone ? t.closes : t.almostCloses);
   if (shape === 'bend') return t.bend(turn, share < 0.01 ? t.tiny : t.percent(Math.min(99, Math.round(share * 100))));
   if (!isNothing(gap)) return t.almost(turn);
   if (same !== null) return t.turns(f.degrees(path), f.degrees(shift), f.degrees(total));

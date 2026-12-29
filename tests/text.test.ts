@@ -44,6 +44,11 @@ describe('2 つの言語の文（UI-08）', () => {
     for (const [at, text] of ja) if (/story|controls\.time|switching/.test(at) && text.includes('〈')) expect(marks(text), at).toMatch(/^〈1〉(?:〈2〉(?:〈3〉(?:〈4〉)?)?)?$/);
   });
 
+  it('「平均の強さ」の明るさを、比例するとは書かない（1C-03）', () => {
+    expect([TEXTS.ja.wave.mean.includes('比例'), /proportion|follows/.test(TEXTS.en.wave.mean)]).toEqual([false, false]);
+    expect([TEXTS.ja.wave.mean, TEXTS.en.wave.mean]).toEqual([expect.stringContaining('大きいほど、明るい色'), expect.stringContaining('Brighter means a larger amplitude')]);
+  });
+
   it('「〜を押してください」のような、うながす文が無い（設計書 4.11）', () => {
     const { story } = TEXTS.ja;
     for (const [at, text] of texts(story)) expect(text, at).not.toMatch(/押|ください|Run|Step/);

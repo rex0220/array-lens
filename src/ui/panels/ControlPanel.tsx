@@ -65,7 +65,8 @@ export function ControlPanel({ player, act, look, onLook, text }: ControlPanelPr
         <Button tone="run" className="min-w-22" onClick={() => act((p) => (isRunning ? p.pause() : p.run()))}>
           {isRunning ? t.pause : t.run}
         </Button>
-        <Button why={session.position === 0 ? t.why.atStart : undefined} onClick={() => act((p) => p.stepBack())}>
+        {/* 動いている間は、押せば止まるので、いつでも押せる */}
+        <Button why={!isRunning && session.position === 0 ? t.why.atStart : undefined} onClick={() => act((p) => p.stepBack())}>
           {t.stepBack}
         </Button>
         <Button why={unit === 'element' && active === setting.elements ? t.why.allActive : undefined} onClick={() => act((p) => p.step())}>

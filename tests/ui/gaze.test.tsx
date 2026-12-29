@@ -135,9 +135,21 @@ describe('眺める（UI-11）', () => {
     // 指では、押してすぐに出した「戻る」に、クリックが届く。初めの 1 回は、出すだけにする
     for (const isLeft of [false, true]) {
       fireEvent.pointerDown(back());
-      fireEvent.click(back());
+      fireEvent.click(back(), { detail: 1 });
       expect(isGone()).toBe(isLeft);
     }
+  });
+
+  it('消えている間に、指やマウスで背景を押した後でも、キーボードの「戻る」は 1 回で効く（1D-03）', () => {
+    show();
+    press(OPEN);
+    act(() => void vi.advanceTimersByTime(3100));
+    expect(isFaded()).toBe(true);
+    fireEvent.pointerDown(dialog());
+    fireEvent.click(dialog(), { detail: 1 });
+    act(() => back().focus());
+    fireEvent.click(back(), { detail: 0 }); // キーと読み上げソフトから押すと、detail は 0
+    expect(isGone()).toBe(true);
   });
 
   it('ボタンは、波の図を大きく見ているときだけ出る', () => {

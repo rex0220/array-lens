@@ -26,5 +26,8 @@ export const trimmed = (value: number, digits: number): string => fixed(value, d
 
 export const decibels = (value: number): string => `${fixed(value, 1)} dB`;
 
+/** 折り返してもよい所で分ける。前と後の間（「→」の後）と、次の数の前。「−19.5° と」「+19.5° →」「+30°」になる */
+export const chunks = (value: string): readonly string[] => value.split(/(?<=→) | (?=\S*\d)/);
+
 /** 数と、すぐ後の単位や語の間で、行を折らせない。「0.25」と「波長」が、2 行に分かれないように */
 export const unbroken = (sentence: string): string => sentence.replace(/(\d) (?=\S)/g, '$1\u00a0');

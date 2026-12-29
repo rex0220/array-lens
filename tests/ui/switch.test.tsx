@@ -64,6 +64,18 @@ describe('向きの切り替え（UI-10）', () => {
     press('⏸ Pause');
   });
 
+  it('一部だけ出していて、位相差も同じときは、「まず」全部出すように書く。全部出しても、わけが替わるだけで、始められない（1E-02）', () => {
+    show();
+    press('切り替え');
+    slide('出す素子', 3);
+    slide(TARGET, 0);
+    expect([whyOf(START), panel().includes('始められます')]).toEqual(['素子を一部だけ出しているので、始められません。まず、「全部出す」を押してください。', false]);
+    press('全部出す');
+    expect([isOff(START), whyOf(START).includes('同じ位相差'), has('全部出す')]).toEqual([true, true, false]);
+    slide(TARGET, 1);
+    expect(isOff(START)).toBe(false);
+  });
+
   it('先の角度は、記録に残らず、欄・実験・Reset・切り替えの終わりで変わらない（4.4・4.10）', () => {
     show();
     press('切り替え');

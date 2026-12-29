@@ -4,7 +4,7 @@ import type { ExperimentId } from '../../samples';
 import { createPlayer, type Player } from '../model/player';
 
 // ブラウザーの描き替えと、再生をつなぐ（docs/architecture.md 4.4）。
-// 図は、描き替えのたびに、最後の状態だけを 1 回描く。文字と数字は、動いている間は 1 秒に 5 回まで、操作したときはすぐに書き直す。
+// 図は、描き替えのたびに、最後の状態だけを 1 回描く。文字と数字は、動いている間は 1 秒に 5 回まで、操作したときと、切り替えが終わったときは、すぐに書き直す。
 
 /** 動いている間に、文字と数字を書き直す間隔（ミリ秒） */
 const REFRESH_INTERVAL = 200;
@@ -37,6 +37,7 @@ function createStage(experiment: ExperimentId, refresh: () => void) {
   const book = (): void => void (booked ??= requestAnimationFrame(draw));
   function draw(now: number): void {
     booked = null;
+    const wasSwitching = player.state.switching !== null;
     if (player.isRunning && before !== null) player.advance(now - before);
     before = player.isRunning ? now : null;
     if (shown.state !== player.state || shown.isRunning !== player.isRunning) {
@@ -44,7 +45,8 @@ function createStage(experiment: ExperimentId, refresh: () => void) {
       for (const tell of watchers) tell();
     }
     if (!player.isRunning) return;
-    if (now - written >= REFRESH_INTERVAL) {
+    // 切り替えが終わると、押せるボタンと 1 区間が替わる
+    if (now - written >= REFRESH_INTERVAL || wasSwitching !== (player.state.switching !== null)) {
       written = now;
       refresh();
     }
@@ -52,7 +54,11 @@ function createStage(experiment: ExperimentId, refresh: () => void) {
   }
   return {
     player,
-    book,
+    /** 操作の後。止まったら、次に動かすときは、初めの描き替えから数える */
+    follow(): void {
+      if (!player.isRunning) before = null;
+      book();
+    },
     cancel(): void {
       if (booked !== null) cancelAnimationFrame(booked);
       booked = null;
@@ -72,7 +78,7 @@ export function usePlayer(first: ExperimentId): PlayerHandle {
     (change) => {
       change(stage.player);
       refresh();
-      stage.book();
+      stage.follow();
     },
     [stage],
   );

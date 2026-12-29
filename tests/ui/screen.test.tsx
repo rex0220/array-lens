@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { arrowsAt, decibelsOf, emissionsOf, readingOf, type State } from '../../src/engine';
 import { advance, switchTo } from '../../src/engine/state';
@@ -68,6 +68,61 @@ describe('Run と Step（STP-01・02・04、UI-06）', () => {
     press('◀ Step Back');
     frame();
     expect([clock(), isShowing(FRONT)]).toEqual(['時刻 0.00 周期', true]);
+  });
+
+  it('動いている間は、押せば止まるので、Step Back をいつでも押せる。動き始めた直後も、始まりと同じ状態に戻ったコマでも（1D-02）', () => {
+    show();
+    expect(isOff('◀ Step Back')).toBe(true);
+    press('▶ Run');
+    const back = button('◀ Step Back');
+    for (let count = 0; count < 130; count += 1) {
+      expect(back.getAttribute('aria-disabled'), `${count} コマめ`).toBeNull();
+      frame(1000 / 64);
+    }
+    press('⏸ Pause');
+    press('Reset');
+    frame();
+    press('▶ Run');
+    pass(2); // 1 目盛り。文字の書き直しより前
+    press('◀ Step Back');
+    expect([clock(), button('▶ Run').textContent, isOff('◀ Step Back')]).toEqual(['時刻 0.00 周期', '▶ Run', false]); // Reset の記録が残る
+  });
+
+  it('切り替えが終わったコマで、押せるボタンと 1 区間が替わる。文字の書き直しを待たない（1D-02）', () => {
+    show();
+    choose('switch-1');
+    press('切り替え');
+    let state = SWITCH;
+    while (advance(state, 64).switching !== null) {
+      press('Step ▶');
+      state = advance(state, 64);
+    }
+    const [whole, small, values, time] = [button('1 周期'), button('1/16 周期'), region('詳しい値'), region('操作').querySelector('p.ml-auto')!];
+    const seen = (): readonly unknown[] => [whole.getAttribute('aria-disabled') === 'true', small.getAttribute('aria-pressed') === 'true', values.textContent.includes('いまは、切り替えの途中'), time.textContent.startsWith('時刻')];
+    press('▶ Run');
+    frame();
+    while (state.switching !== null) {
+      expect(seen()).toEqual([false, false, true, false]);
+      state = advance(state, 1);
+      frame(1000 / 64);
+    }
+    expect(seen()).toEqual([true, true, false, true]);
+    press('⏸ Pause');
+  });
+
+  it('描き替えをはさまずに止めて、また動かしても、止めていた時間の分は進まない（1D-04）', () => {
+    show();
+    press('▶ Run');
+    pass(1 + 6);
+    press('⏸ Pause');
+    press('▶ Run');
+    frame(100);
+    press('⏸ Pause');
+    expect(clock()).toBe('時刻 0.09 周期');
+    press('▶ Run');
+    pass(1 + 6);
+    press('⏸ Pause');
+    expect(clock()).toBe('時刻 0.19 周期');
   });
 
   it('Step は 1 区間。「素子を足す」では「1 個から」が出て、Step で 1 つずつ増え、全部で押せなくなる', () => {
@@ -225,6 +280,99 @@ describe('スライダー（DEF-02、UI-03、AD-25）', () => {
     expect(written('間隔')).toBe('0.60');
   });
 
+  /** 同じスライダーを、2 つで同時に押さえる（1D-01）。[押さえる, 離す] の組 */
+  const arrow = (type: 'keyDown' | 'keyUp', key = 'ArrowRight'): void => void fireEvent[type](slider('目標の角度'), { key });
+  const HOLDS: Readonly<Record<string, readonly [take: () => void, leave: () => void]>> = {
+    マウス: [() => hold('目標の角度', 1), () => release(1)],
+    別の指: [() => hold('目標の角度', 2), () => release(2)],
+    キー: [() => arrow('keyDown'), () => arrow('keyUp')],
+    別のキー: [() => arrow('keyDown', 'ArrowUp'), () => arrow('keyUp', 'ArrowUp')],
+  };
+  const names = Object.keys(HOLDS);
+  it.each(names.flatMap((first) => names.filter((second) => second !== first).map((second) => [first, second] as const)))('%sで押さえている間に、%sで押して離しても、全部で 1 件', (first, second) => {
+    for (const isFirstLast of [true, false]) {
+      show();
+      HOLDS[first]![0]();
+      slide('目標の角度', 10);
+      HOLDS[second]![0]();
+      slide('目標の角度', 11);
+      HOLDS[isFirstLast ? second : first]![1]();
+      for (const value of [20, 30]) slide('目標の角度', value);
+      HOLDS[isFirstLast ? first : second]![1]();
+      slide('目標の角度', 40); // 全部離したので、別の 1 件
+      const back = [0, 1].map(() => {
+        press('◀ Step Back');
+        return written('目標の角度');
+      });
+      expect([back, isOff('◀ Step Back')]).toEqual([['+30°', '0°'], true]);
+      cleanup();
+    }
+  });
+
+  it('ほかの指がつかみを失っても、終わらない。離したことが届かないまま押し直したら、別の 1 件になる（1D-01）', () => {
+    show();
+    hold('間隔', 1);
+    slide('間隔', 0.6);
+    fireEvent.lostPointerCapture(slider('間隔'), { pointerId: 9 });
+    slide('間隔', 0.7);
+    hold('間隔', 1); // 窓の外で離して、もう一度押した
+    slide('間隔', 0.8);
+    release(1);
+    const back = [0, 1].map(() => {
+      press('◀ Step Back');
+      return written('間隔');
+    });
+    expect([back, isOff('◀ Step Back')]).toEqual([['0.70', '0.50'], true]);
+  });
+
+  it('キーを押したままフォーカスが外れたら、そのキーは忘れる。次のドラッグは、離したら終わる（1D-01）', () => {
+    show();
+    arrow('keyDown');
+    slide('目標の角度', 1);
+    fireEvent.blur(slider('目標の角度')); // キーを離した知らせは、ほかの所に届く
+    for (const value of [10, 20]) {
+      hold('目標の角度');
+      slide('目標の角度', value);
+      release();
+    }
+    slide('目標の角度', 30); // 押しもキーも無いので、これだけで 1 件
+    const back = [0, 1, 2, 3].map(() => {
+      press('◀ Step Back');
+      return written('目標の角度');
+    });
+    expect([back, isOff('◀ Step Back')]).toEqual([['+20°', '+10°', '+1°', '0°'], true]);
+  });
+
+  it('Cmd を押している間に離したキーの知らせは、届かない。Cmd を離したら、キーも離したとみなす（1D-01）', () => {
+    show();
+    arrow('keyDown', 'Meta');
+    arrow('keyDown');
+    slide('目標の角度', 1);
+    arrow('keyUp', 'Meta');
+    for (const value of [10, 20]) {
+      hold('目標の角度');
+      slide('目標の角度', value);
+      release();
+    }
+    fireEvent.keyDown(slider('目標の角度'), { key: 'ArrowRight', repeat: true }); // まだ押し続けていれば、そこから別の 1 件
+    for (const value of [21, 22]) slide('目標の角度', value);
+    arrow('keyUp');
+    const back = [0, 1, 2, 3].map(() => {
+      press('◀ Step Back');
+      return written('目標の角度');
+    });
+    expect([back, isOff('◀ Step Back')]).toEqual([['+20°', '+10°', '+1°', '0°'], true]);
+    // マウスで動かしている途中なら、そのドラッグは続く
+    hold('目標の角度');
+    slide('目標の角度', 5);
+    arrow('keyDown');
+    arrow('keyUp', 'Meta');
+    slide('目標の角度', 6);
+    release();
+    press('◀ Step Back');
+    expect(written('目標の角度')).toBe('0°');
+  });
+
   it('キーを押し続けた分は 1 件。離して押し直すと、別の 1 件（UI-12）', () => {
     show();
     const input = slider('目標の角度');
@@ -343,6 +491,52 @@ describe('計測（UI-09、PHY-03・04・08）', () => {
     slide('目標の角度', 40);
     expect(readingOf(emissionsOf({ ...FRONT, setting: { elements: 8, spacing: 0.6, steer: { by: 'angle', angle: 40 } } }).now).grating).toBe('spilling');
     expect(meters()['別の向きのビーム']).toBe('端に出かかっている');
+  });
+
+  it('素子を一部だけ出している間は、別の向きのビームが「全部出したとき」の値だと断る（PHY-04、1C-01）', () => {
+    show();
+    const grating = (): string | undefined => meters()['別の向きのビーム'];
+    slide('間隔', 1.2);
+    expect(grating()).toBe('ある');
+    slide('出す素子', 1);
+    expect(meters()).toMatchObject({ ビームの向き: '無し', 別の向きのビーム: '全部出すと、ある' });
+    slide('間隔', 0.66);
+    slide('目標の角度', 30);
+    for (const active of [1, 3]) {
+      slide('出す素子', active);
+      expect([grating(), region('詳しい値').textContent.includes('端に出かかっている強さ全部出すと、−90°　−0.1 dB')]).toEqual(['全部出すと、端に出かかっている', true]);
+    }
+    slide('出す素子', 8);
+    expect([grating(), region('詳しい値').textContent.includes('端に出かかっている強さ−90°　−0.1 dB')]).toEqual(['端に出かかっている', true]);
+    slide('間隔', 0.5);
+    slide('出す素子', 7);
+    expect(grating()).toBe('全部出すと、無し');
+    press('English');
+    expect([meters('Meters')['Beams elsewhere'], region('Details').textContent.includes('Strength edging innone, if all send')]).toEqual(['none, if all send', true]);
+  });
+
+  it('そろう向きが無いのに端に出かかっているのは、ビームそのもの。別のビームとは呼ばない（1C-01）', () => {
+    show();
+    slide('間隔', 0.49);
+    slide('位相差', 180);
+    expect([meters()['ビームの向き'], meters()['端のビーム'], meters()['別の向きのビーム']]).toEqual(['無し', '出かかっている', undefined]);
+    slide('出す素子', 1);
+    expect(meters()['端のビーム']).toBe('全部出すと、出かかっている');
+    slide('間隔', 0.25);
+    expect([meters()['端のビーム'], meters()['別の向きのビーム']]).toEqual([undefined, '全部出すと、無し']);
+  });
+
+  it('切り替えの前後と、2 つの向きの間で折り返せる。数は、途中で折れない（1E-04）', () => {
+    show();
+    slide('間隔', 1.5);
+    slide('位相差', 180);
+    press('切り替え');
+    slide('切り替える先の角度', 30);
+    press('切り替えて動かす');
+    press('⏸ Pause');
+    const cell = within(region('計測')).getByText('ビームの向き').nextElementSibling!;
+    expect(cell.textContent).toBe('−19.5° と +19.5° → +30°');
+    expect([...cell.childNodes].map((node) => [node.textContent, (node as Element).className ?? null])).toEqual([['−19.5° と', 'whitespace-nowrap'], [' ', null], ['+19.5° →', 'whitespace-nowrap'], [' ', null], ['+30°', 'whitespace-nowrap']]);
   });
 
   it('切り替えが終わると、後の値だけになる', () => {

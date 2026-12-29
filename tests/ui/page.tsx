@@ -40,7 +40,7 @@ export const pass = (frames: number, milliseconds = 1000 / 64): void => {
 
 export const region = (name: string): HTMLElement => screen.getByRole('region', { name });
 /** 計測の 6 つの値 */
-export const meters = (): Readonly<Record<string, string>> => Object.fromEntries(within(region('計測')).getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling!.textContent]));
+export const meters = (title = '計測'): Readonly<Record<string, string>> => Object.fromEntries(within(region(title)).getAllByRole('term').map((term) => [term.textContent, term.nextElementSibling!.textContent]));
 export const clock = (): string => within(region('操作')).getByText(/周期$/, { selector: 'p' }).textContent;
 export const figure = (title = '波の図'): HTMLElement => within(region(title)).getByRole('img');
 /** 図の中の、名前を付けた部分 */
