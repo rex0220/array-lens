@@ -44,6 +44,15 @@ export function leave(by: 'pagehide' | 'visibilitychange'): void {
   }
 }
 
+/** アドレスの `#` の後ろを替える。知らせはまだ届かない。返すものを呼ぶと届く。happy-dom の `HashChangeEvent` は止めてあるので（setup.ts）、ふつうの `Event` に、替わった先を付ける */
+export function moveTo(text: string): () => void {
+  history.replaceState(null, '', text === '' ? '/' : `/#${text}`);
+  const newURL = location.href;
+  return () => void fireEvent(window, Object.assign(new Event('hashchange'), { newURL }));
+}
+/** 開いた後に、`#` の後ろを替える */
+export const goTo = (text: string): void => moveTo(text)();
+
 export const choose = (experiment: ExperimentId): void => void fireEvent.change(screen.getByRole('combobox'), { target: { value: experiment } });
 export const pass = (frames: number, milliseconds = 1000 / 64): void => {
   for (let count = 0; count < frames; count += 1) frame(milliseconds);

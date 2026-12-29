@@ -72,7 +72,7 @@ describe('公開のワークフロー（REL-01・TST-03）', () => {
       expect(job).toMatch(/^ {10}persist-credentials: false$/m);
       expect(job).toMatch(/^ {10}node-version: 24$/m);
     }
-    expect(text).toMatch(/^concurrency:\n {2}group: ci-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: false$/m);
+    expect(text).toMatch(/^concurrency:\n {2}group: ci-\$\{\{ github\.ref \}\}\n {2}cancel-in-progress: false\n {2}queue: max$/m);
   });
 });
 
@@ -237,6 +237,10 @@ describe('dist の確かめ（REL-01・REL-02）', () => {
     ...SPLIT,
     ['assets/index-c.css', 'a{background:url(https://example.com/a.png)}', 'ほかのファイルを読んでいる'],
     ['assets/index-c.css', '@import "https://example.com/a.css";', 'ほかのファイルを読んでいる'],
+    // 1I-03
+    ...['url( "a.png")', 'image-set("a.png" 1x)', '-webkit-image-set("a.png" 1x)', 'image("a.png")', 'src("a.png")', 'var(--a, "//example.com/a.png")'].map((value): [string, string, string] => ['assets/index-c.css', `a{background:${value}}`, 'ほかのファイルを読んでいる']),
+    ...['fetch("/a")', 'window.fetch("/a")', 'import("/a.js")', 'importScripts("/a.js")', 'new XMLHttpRequest', 'new WebSocket(a)', 'new EventSource(a)', 'navigator.sendBeacon(a)'].map((code): [string, string, string] => ['assets/index-a_B-1.js', code, '通信する命令がある']),
+    ...['https://example.com/a.js', 'http://example.com', 'wss://example.com', 'https://github.com/rex0220/other', 'https://www.w3.org.example.com/'].map((url): [string, string, string] => ['assets/index-a_B-1.js', `a="${url}"`, `決めていない URL がある: ${url}`]),
     ['license.txt', null, 'Array Lens の表示が無い'],
     ['license.txt', own.replace('rex0220', 'someone'), 'Array Lens の表示が無い'],
     ['tailwindcss-license.txt', null, 'tailwindcss の表示が無い'],
@@ -251,8 +255,9 @@ describe('dist の確かめ（REL-01・REL-02）', () => {
     // 画面は、スクリプト 1 つとスタイル 1 つだけ
     ['assets/other-1.js', 'x', 'index.html の読まないファイルがある: assets/other-1.js'],
     ['assets/other-1.css', 'x', 'index.html の読まないファイルがある: assets/other-1.css'],
-    ['index.html', PAGE.replace(LOADS, LOADS + LOADS), '余分に読んでいる'],
-    ['index.html', PAGE.replace(/<link rel="icon"[^>]*>/, '').replace('</head>', '<script type="module" src="/array-lens/assets/index-a_B-1.js"></script></head>'), '余分に読んでいる'],
+    ['index.html', PAGE.replace(LOADS, LOADS + LOADS), 'スクリプトを 1 つより多く読んでいる: assets/index-a_B-1.js、assets/index-a_B-1.js'],
+    ['index.html', PAGE.replace(/<link rel="icon"[^>]*>/, '').replace('</head>', '<script type="module" src="/array-lens/assets/index-a_B-1.js"></script></head>'), 'スクリプトを 1 つより多く読んでいる'],
+    ['index.html', PAGE.replace(/<link rel="icon"[^>]*>/, '$&$&'), 'アイコンを 1 つより多く読んでいる'],
     ['prototypes/viewer.html', 'x', '公開しないはずのファイルがある: prototypes/viewer.html'],
     ['assets/index-a_B-1.js.map', 'x', '公開しないはずのファイルがある: assets/index-a_B-1.js.map'],
   ])('%s を壊すと、見つける（%#）', (name, content, message) => {
@@ -265,13 +270,25 @@ describe('dist の確かめ（REL-01・REL-02）', () => {
     expect(broken('index.html', PAGE.replace('rel="stylesheet"', 'rel="stylesheet" type="text/css"'))).toEqual({ status: 0, stderr: '' });
   });
 
-  it('スクリプトが 2 つに分かれ、どちらも読んでいても、断る', () => {
+  it('スタイルに埋めたものと、同じ文書の中を指すもの、注釈の中の URL は通る。スクリプトの中の、決めた URL も通る（1I-03）', () => {
+    expect(broken('assets/index-c.css', '/*! https://example.com */a{fill:url(#a);mask:url( "#a");background:url("data:image/png;base64,AA")}')).toEqual({ status: 0, stderr: '' });
+    expect(broken('assets/index-a_B-1.js', 'a=["http://www.w3.org/2000/svg","https://react.dev/errors/1","https://github.com/rex0220/array-lens/blob/main/README.md"];prefetch(a)')).toEqual({ status: 0, stderr: '' });
+  });
+
+  // アイコンが無くても、数を取り違えない（1I-02）
+  it.each(['', PAGE.match(/<link rel="icon"[^>]*>/)![0]])('スクリプトかスタイルが 2 つに分かれ、どちらも読んでいても、断る（消すもの: %j）', (gone) => {
     const dir = join(work, 'split');
-    cpSync(good, dir, { recursive: true });
-    writeFileSync(join(dir, 'assets/other-1.js'), 'x');
-    writeFileSync(join(dir, 'index.html'), PAGE.replace(LOADS, `<script type="module" src="/array-lens/assets/other-1.js"></script>${LOADS}`));
-    const { status, stderr } = run(dir);
-    expect([status, stderr.trim()]).toEqual([1, 'index.html が、余分に読んでいる: favicon.svg、assets/other-1.js、assets/index-a_B-1.js、assets/index-c.css']);
+    for (const [name, tag, message] of [
+      ['other-1.js', '<script type="module" src="/array-lens/assets/other-1.js"></script>', 'スクリプトを 1 つより多く読んでいる: assets/other-1.js、assets/index-a_B-1.js'],
+      ['other-1.css', '<link rel="stylesheet" href="/array-lens/assets/other-1.css" />', 'スタイルを 1 つより多く読んでいる: assets/other-1.css、assets/index-c.css'],
+    ] as const) {
+      rmSync(dir, { recursive: true, force: true });
+      cpSync(good, dir, { recursive: true });
+      writeFileSync(join(dir, `assets/${name}`), 'x');
+      writeFileSync(join(dir, 'index.html'), PAGE.replace(gone, '').replace('</title>', `</title>${tag}`));
+      const { status, stderr } = run(dir);
+      expect([status, stderr.trim()]).toEqual([1, `index.html が、${message}`]);
+    }
   });
 
   it('別の場所のために作ったものは通さない', () => {

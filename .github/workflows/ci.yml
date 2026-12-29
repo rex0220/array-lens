@@ -13,10 +13,12 @@ on:
 permissions:
   contents: read
 
-# 同じブランチのものは、1 つずつ走らせる。順は約束されないので、古い版を公開しない確かめは、deploy の初めに行う
+# 同じブランチのものは、1 つずつ走らせる。queue: max が無いと、待てるのは 1 つだけで、後から来たものが、待っているものを取り消す。
+# 順は約束されないので、古い版を公開しない確かめは、deploy の初めに行う
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   check:

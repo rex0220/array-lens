@@ -22,10 +22,12 @@ try {
     await drag(from, [40, 0]); const angle = parseInt(await see(`return value('目標の角度')`));
     same(`${at} つまみが、指に付いてくる`, angle > 5 && angle <= 60, true); await press('◀ Step Back'); same(`${at} 1 回で戻る`, await see(`return value('目標の角度')`), '0°');
     // 波の図。軽く触れると向きが替わる。縦に動かすとページが送られ、向きは替わらない
-    const wave = await see(`const f = all('.figure [role=img], .figure')[0]; scrollTo(0, 0); return middle(f)`); await rest(60);
+    // 始めるのは、波の絵の中の、窓に見えている所。そこから上へ送れることも、先に確かめる
+    await see(`all('.figure canvas')[0].scrollIntoView({ block: 'center' })`); await rest(60);
+    const { wave, isOn, scrollable } = await see(`const wave = middle(all('.figure canvas')[0]), under = document.elementFromPoint(...wave); return { wave, isOn: under?.closest('.figure [role=img]') !== null && under !== null, scrollable: document.documentElement.scrollHeight - innerHeight - scrollY }`);
+    same(`${at} 指を置くのは図の上で、ページは送れる`, [isOn, scrollable > 60], [true, true]); const from0 = await see('return scrollY');
     const look = () => see(`return value('見る向き')`), before = await look();
-    const canScroll = await see(`return document.documentElement.scrollHeight > innerHeight + 60`);
-    await drag(wave, [0, -120]); same(`${at} 図の上で縦に動かすと、ページだけが送られる`, [await look(), !canScroll || (await see('return scrollY')) > 20], [before, true]);
+    await drag(wave, [0, -120]); same(`${at} 図の上で縦に動かすと、ページだけが送られる`, [await look(), (await see('return scrollY')) - from0 > 20], [before, true]);
     await see('scrollTo(0, 0)'); await rest(60); const box = await see(`const f = all('.figure [role=img], .figure canvas')[0].getBoundingClientRect(); return [f.left + f.width * 0.75, Math.min(f.top + f.height * 0.4, innerHeight - 8)]`); await tap(box);
     same(`${at} 図に触れると、見る向きが替わる`, (await look()) !== before, true);
     // 動かす、止める、眺める、戻る、案内

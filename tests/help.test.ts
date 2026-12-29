@@ -294,7 +294,13 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     const later: State = { ...turning, switching: { ...turning.switching!, elapsed: 8 * PERIOD } };
     expectTurning(later);
     expect(readingIn(later).main).toEqual([30]);
-    expectWords(look(4), ['30° へのビームに切り替えます', '8 周期たつと、アンテナから 5 波長の所では 30° へのビーム', '16 波長の所は、まだ正面'], ['switched to a beam toward 30°', 'after 8 periods, the beam already points toward 30° at 5 wavelengths', 'straight ahead at 16 wavelengths']);
+    // 5 波長の所は、落ち着いた 30° のビームと同じ。ただし、近いので、いちばん強い向きは 30° ちょうどでない。「30° を向く」とは書かない（1H-01）
+    const strongest = (state: State): number => {
+      const strengths = Array.from({ length: 1801 }, (_, i) => fieldAt(state, 5 * Math.sin(((i / 10 - 90) * Math.PI) / 180), 5 * Math.cos(((i / 10 - 90) * Math.PI) / 180)).mean);
+      return strengths.indexOf(Math.max(...strengths)) / 10 - 90;
+    };
+    expect([strongest(later), strongest(steer)].map((angle) => angle.toFixed(1))).toEqual(['31.9', '31.9']);
+    expectWords(look(4), ['30° へのビームに切り替えます', '8 周期たつと、アンテナから 5 波長の所では 30° へのビーム', '16 波長の所は、まだ正面'], ['switched to a beam toward 30°', 'after 8 periods, you see the new beam toward 30° at 5 wavelengths', 'still the old beam straight ahead at 16 wavelengths']);
   },
   画面の見かた: () => {
     // 切り替えの間のほかは、おしまいの段落が、見る向きのこと

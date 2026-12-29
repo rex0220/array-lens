@@ -9,6 +9,8 @@ export const HelpButton = memo(function HelpButton({ language }: { readonly lang
   const [isOpen, setIsOpen] = useState(false);
   /** 前に閉じたときに読んでいた所。ページを開いている間だけ覚える */
   const [reading, setReading] = useState<Reading & { readonly language: Language }>({ language, tab: 'start', top: 0 });
+  // 言語が替わったら、頭から。案内を開かずに、替えて戻したときも同じ
+  if (reading.language !== language) setReading({ ...reading, language, top: 0 });
   const { open } = HELP_TEXTS[language];
   return (
     <>
@@ -26,7 +28,7 @@ export const HelpButton = memo(function HelpButton({ language }: { readonly lang
       {isOpen ? (
         <HelpDialog
           language={language}
-          start={reading.language === language ? reading : { ...reading, top: 0 }}
+          start={reading}
           onClose={(now) => {
             setReading({ ...now, language });
             setIsOpen(false);

@@ -97,7 +97,8 @@ async function followSteps(language) {
   // [ほかの操作] の中にあるものは、狭い窓では、先に開く
   await see(`const b = document.querySelector('.controls button[aria-expanded=false]'); if (b && seen(b)) b.click()`); await rest(60);
   const label = ja ? '実験' : await see(`return document.querySelector('header label span').textContent`);
-  const names = (i, wanted) => { const found = wanted.filter((each) => guide[i].names.includes(each)); if (found.length !== wanted.length) throw new Error(`案内に無い名前: ${wanted.filter((each) => !found.includes(each))}`); return wanted; };
+  /** 押すものが、押す順に書いてある */
+  const names = (i, wanted) => { const found = guide[i].names.filter((each) => wanted.includes(each)); if (q(found) !== q(wanted)) throw new Error(`案内の順は ${q(found)}、押す順は ${q(wanted)}`); };
   const W = ja
     ? { steer: '30° に曲げる', change: '向きを切り替えた瞬間', wave: '波の図', show: '波', unit: '素子を足す', one: '1 個から', step: 'Step ▶', back: '◀ Step Back', arrows: '矢印の足し算', beam: 'ビーム', zero: '消える向き', pattern: '放射パターン', angle: '目標の角度', run: '▶ Run', pause: '⏸ Pause', reset: 'Reset', gaze: '⛶ 眺める' }
     : { steer: guide[0].names[0], change: guide[7].names[0], wave: guide[0].names[2], show: guide[0].names[3], unit: guide[1].names[0], one: guide[1].names.at(-1), step: 'Step ▶', back: '◀ Step Back', arrows: guide[4].names[0], beam: guide[4].names.at(-1), zero: guide[5].names[0], pattern: guide[6].names[0], angle: guide[6].names[1], run: '▶ Run', pause: '⏸ Pause', reset: 'Reset', gaze: guide[9].names[0] };
@@ -132,6 +133,7 @@ try {
     const text = await page.run(`fetch(new URL(${q(file)}, document.baseURI)).then(async (r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
     same(`${file} が配られる`, words.filter((each) => !text.includes(each)), []);
   }
+  same('ほかのサイトと通信しない', [...page.sites], [new URL(url).origin]);
   if (page.errors.length > 0) { bad += 1; console.log(page.errors); }
   console.log(`\n合ったもの ${good}、違ったもの ${bad}`);
 } finally { await page.close(); }

@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { State } from '../../engine';
 import { EXPERIMENTS } from '../../samples';
 import { decodeShare, encodeShare, type Shared, type ShareProblem } from '../../share/url';
 import { FIRST_VIEW, type View } from '../../share/view';
-import type { Player } from '../model/player';
 import { addressText, addressWith, clearAddress, useAddressChange } from './use-address';
 import type { PlayerHandle } from './use-player';
 
@@ -30,15 +28,6 @@ export function openPage(): { readonly opened: Shared; readonly notice: Notice |
   return typeof opened === 'string' ? { opened: START, notice: { kind: 'problem', problem: opened, isStart: true } } : { opened, notice: null };
 }
 
-/** 知らせとコピーの結果を、出しておく間。実験を選ぶか、URL を開くか、設定を変えると、別のものになる */
-interface Stay {
-  /** 開くたびに、新しい写しになる（`openSession`） */
-  readonly start: State;
-  readonly setting: string;
-}
-const stayOf = ({ session: { start }, state: { setting } }: Player): Stay => ({ start, setting: JSON.stringify(setting) });
-const isSameStay = (one: Stay, other: Stay): boolean => one.start === other.start && one.setting === other.setting;
-
 export interface ShareHandle {
   readonly notice: Notice | null;
   readonly closeNotice: () => void;
@@ -59,17 +48,19 @@ interface ShareOptions {
 
 export function useShare({ handle: { player, act }, view, first, onOpen }: ShareOptions): ShareHandle {
   const { session, running } = player;
-  const [told, setTold] = useState<{ readonly notice: Notice | null; readonly stay: Stay }>(() => ({ notice: first, stay: stayOf(player) }));
-  const tell = (notice: Notice | null): void => setTold({ notice, stay: stayOf(player) });
+  /** changes は、知らせを出したときの `player.changes`。実験を選ぶか、URL を開くか、設定を変えると、合わなくなる */
+  const [told, setTold] = useState<{ readonly notice: Notice | null; readonly changes: number }>(() => ({ notice: first, changes: player.changes }));
+  const tell = (notice: Notice | null): void => setTold({ notice, changes: player.changes });
   // 別のものに替わったら、描く前に消す
-  if (told.notice !== null && !isSameStay(told.stay, stayOf(player))) tell(null);
+  if (told.notice !== null && told.changes !== player.changes) tell(null);
 
-  /** アドレスに書いてある記録と動き。どちらかが変わったら、アドレスから消す */
-  const written = useRef({ session, running });
+  /** アドレスに書いてある記録と動きと、その文字。記録か動きが変わったら、アドレスから消す */
+  const written = useRef({ session, running, text: addressText() });
   useEffect(() => {
+    const { text } = written.current;
     if (written.current.session === session && written.current.running === running) return;
-    written.current = { session, running };
-    clearAddress();
+    written.current = { session, running, text };
+    clearAddress(text);
   }, [session, running]);
 
   /** コピーの番号。替わっていたら、前のコピーの結果は出さない */
@@ -78,11 +69,12 @@ export function useShare({ handle: { player, act }, view, first, onOpen }: Share
     turn.current += 1;
     const opened = sharedIn(text);
     if (typeof opened === 'string') {
+      written.current = { session: player.session, running: player.running, text };
       tell({ kind: 'problem', problem: opened, isStart: false });
       return;
     }
     act((p) => p.open(opened.experiment, opened));
-    written.current = { session: player.session, running: null };
+    written.current = { session: player.session, running: null, text };
     onOpen(opened.view);
   });
 
@@ -90,7 +82,7 @@ export function useShare({ handle: { player, act }, view, first, onOpen }: Share
     const mine = (turn.current += 1);
     const { experiment, state, unit } = player;
     const address = addressWith(encodeShare({ experiment, state, view, unit }));
-    const stay = stayOf(player);
+    const { changes } = player;
     const send = async (): Promise<void> => {
       let isCopied = true;
       try {
@@ -98,7 +90,7 @@ export function useShare({ handle: { player, act }, view, first, onOpen }: Share
       } catch {
         isCopied = false; // 許されていないか、https でない
       }
-      if (mine !== turn.current || !isSameStay(stay, stayOf(player))) return;
+      if (mine !== turn.current || changes !== player.changes) return;
       tell(isCopied ? null : { kind: 'manual', address });
       done(isCopied);
     };

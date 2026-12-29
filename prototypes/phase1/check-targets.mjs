@@ -1,4 +1,4 @@
-// 指で使う機械として画面を開き、触れる所が、どれも縦横 24 ピクセル以上かを調べる（UI-13、設計書 4.5・4.16、付録 B.12）
+// 指で使う機械として画面を開き、触れる所が、どれも縦横 24 ピクセル以上かを調べる（UI-13、設計書 4.5・4.16、付録 B.12）。その間に、ほかのサイトと通信しないことも見る（GEN-03）
 // 使い方: npx vite build && npx vite preview --port 4527 --strictPort --host 127.0.0.1 を動かしておき、 node prototypes/phase1/check-targets.mjs [何組目] [組の数]
 // 見るもの: 2 つの言語、3 つの図、値の欄の 3 つ、切り替えの中で図が見せるもの、URL が読めないときの知らせ、手でコピーする欄、眺める画面、案内のすべての見出し
 // 道具そのものを確かめるには、BREAK に CSS を書く。例: '[role=group]>button{line-height:1.2rem!important}'
@@ -33,5 +33,6 @@ try { for (const [w, h] of PHONES.filter((_, i) => i % parts === part)) for (con
   const tally = {}; for (const s of scenes) tally[s] = (tally[s] ?? 0) + 1;
   if (JSON.stringify(tally) !== JSON.stringify(WANT)) { bad += 1; console.log(`   場面の数が違う（あるはず: ${JSON.stringify(WANT)}）`); }
   console.log(`${w}×${h} ${language}: のべ ${count}、場面 ${JSON.stringify(tally)}`); for (const [what, where] of found) console.log(`   小さい: ${what}（${where}）`);
-} console.log(`のべ ${total}、小さいもの ${bad}`, page.errors); } finally { await page.close(); }
-process.exitCode = bad + page.errors.length === 0 && total > 0 ? 0 : 1;
+} const away = [...page.sites].filter((each) => each !== new URL(SITE).origin); bad += away.length;
+  console.log(`のべ ${total}、小さいもの・違うもの ${bad}、読んだサイト ${[...page.sites].join('、')}`, page.errors); } finally { await page.close(); }
+process.exitCode = bad + page.errors.length === 0 && total > 0 && page.sites.size > 0 ? 0 : 1;

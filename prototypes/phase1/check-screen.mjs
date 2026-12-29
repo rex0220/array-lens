@@ -12,6 +12,7 @@ const { TEXTS } = await import('../../src/text/index.ts');
 const pairs = (a, b) => (typeof a === 'string' ? [[a, b]] : typeof a === 'object' ? Object.keys(a).flatMap((key) => pairs(a[key], b[key])) : []);
 const SIZES = [[1920,1080],[1680,1050],[1440,900],[1366,768],[1366,650],[1280,800],[1280,720],[1280,600],[1200,600],[1199,680],[1180,820],[1024,768],[1024,680],[900,700],[820,1180],[768,1024],[768,680],[767,544],[767,543],[844,390],[740,360],[667,375],[640,360],[568,320],[480,544],[480,543],[480,320],[480,272],[479,544],[430,932],[390,844],[390,667],[390,544],[360,740],[320,568],[320,544],[390,500],[360,480],[320,480]];
 const [part = 0, parts = 1, percent = 100] = process.argv.slice(2, 5).map(Number), LANGUAGES = (process.argv[5] ?? 'ja,en').split(','), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/';
+if (!(Number.isInteger(part) && part >= 0 && part < parts)) throw new Error(`何組目は、0 から ${parts - 1} まで`);
 /** 開けない URL。知らせの文がいちばん長くなるわけを選ぶ */
 const BAD = '#v=9';
 /** isTold は、開けない URL でページを開いたところ（「正面」を出して、知らせている）だけを調べる */
@@ -107,3 +108,5 @@ try { for (const [i, [w, h]] of SIZES.entries()) {
     for (const [k, n, v] of out) { bad += n; console.log(`   ${k}: ${n} 例 ${v.join(' | ')}`); }
   }
   } } console.log(`${total} 通り、見つかったもの ${bad}`, page.errors); } finally { await page.close(); }
+// 何も見ていなければ、合格にしない
+process.exitCode = total > 0 && bad + page.errors.length === 0 ? 0 : 1;

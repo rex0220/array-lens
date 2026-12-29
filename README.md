@@ -80,13 +80,19 @@ const start = startSwitch(front, { by: 'angle', angle: 30 });
 if (!start.ok) throw new Error(start.reason);
 
 const state = currentOf(play(start.session, 8 * 64, 1)); // 8 periods later (64 ticks each)
-fieldAt(state, 0, 16).mean; // average strength 16 wavelengths straight ahead: still strong
-fieldAt(state, 0, 5).mean; // 5 wavelengths straight ahead: the beam has already turned away
+console.log(fieldAt(state, 0, 16).mean); // average strength 16 wavelengths straight ahead: still strong
+console.log(fieldAt(state, 0, 5).mean); // 5 wavelengths straight ahead: the beam has already turned away
 
 const { before, now } = emissionsOf(state); // far from the antenna, before and after the switch
-before && readingOf(before).main; // [0]
-readingOf(now).main; // [30]
-readingOf(now).width; // about 14.8 degrees
+console.log(before && readingOf(before).main); // [0]
+console.log(readingOf(now).main); // [30]
+console.log(readingOf(now).width); // about 14.8 degrees
+```
+
+After `npm install`, save this example as `example.ts` next to `package.json` to run it with Node.js 24. The imports inside `src/` leave out file extensions, so `hooks.mjs` is needed to fill them in.
+
+```sh
+node --import ./prototypes/phase1/hooks.mjs example.ts
 ```
 
 The requirements are in [docs/requirements.md](docs/requirements.md) and the design is in [docs/architecture.md](docs/architecture.md). They are both in Japanese.

@@ -4,6 +4,7 @@
 import { launch } from './chrome.mjs';
 const SIZES = [[1920,1080],[1680,1050],[1440,900],[1366,768],[1366,650],[1280,800],[1280,720],[1280,600],[1200,600],[1199,680],[1180,820],[1024,768],[1024,680],[900,700],[820,1180],[768,1024],[768,680],[767,544],[767,543],[844,390],[740,360],[667,375],[640,360],[568,320],[480,544],[480,543],[480,320],[480,272],[479,544],[430,932],[390,844],[390,667],[390,544],[360,740],[320,568],[320,544],[390,500],[360,480],[320,480]];
 const [part = 0, parts = 1, percent = 100] = process.argv.slice(2, 5).map(Number), shots = process.argv[5], url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/';
+if (!(Number.isInteger(part) && part >= 0 && part < parts)) throw new Error(`何組目は、0 から ${parts - 1} まで`);
 const probe = `(async () => {
   const out = {}, add = (what, where) => { (out[what] ??= []).push(where); }, box = (e) => e.getBoundingClientRect(), shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const drawn = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), rem = ${percent} * 0.16; let count = 0, most = 0;
@@ -56,3 +57,5 @@ try {
   }
   console.log(`${total} 通り、見つかったもの ${bad}`, page.errors);
 } finally { await page.close(); }
+// 何も見ていなければ、合格にしない
+process.exitCode = total > 0 && bad + page.errors.length === 0 ? 0 : 1;

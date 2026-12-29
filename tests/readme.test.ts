@@ -1,7 +1,7 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import * as engine from '../src/engine';
 import { arrowsAt, currentOf, decibelsOf, emissionsOf, fieldAt, openSession, RANGES, readingOf, STANDARD, type State, step, TICKS_PER_PERIOD } from '../src/engine';
 import { gapOf, isAlmostZero, seenOf } from '../src/explain';
 import { type ExperimentId, EXPERIMENTS } from '../src/samples';
@@ -16,6 +16,8 @@ const BOTH = Object.keys(LANGUAGES) as Language[];
 const README: Readonly<Record<Language, string>> = { ja: 'README.ja.md', en: 'README.md' };
 const place = (name: string): string => fileURLToPath(new URL(`../${name}`, import.meta.url));
 const readme = (language: Language): string => readFileSync(place(README[language]), 'utf8');
+/** 画面の名前ではない、印の中の文字 */
+const COMMANDS: ReadonlySet<string> = new Set(['?', 'npm install', 'example.ts', 'package.json', 'src/', 'hooks.mjs']);
 /** リンクと写真の先 */
 const links = (text: string): readonly string[] => [...text.matchAll(/\]\(([^)\s]+)\)|<(https:[^>]+)>/g)].map(([, inline, plain]) => (inline ?? plain)!);
 /** 文の組み立て。見出しの深さ、引用、箇条書き、表の行、写真が、同じ順に並ぶ */
@@ -48,7 +50,7 @@ describe('README（GEN-04）', () => {
       const rows = sectionOf(language, 2).split('\n').filter((line) => /^\| (?!実験 |Experiment )/.test(line));
       expect(rows.map((line) => line.split(' | ')[0]!.slice(2))).toEqual(EXPERIMENTS.map(({ id }) => TEXTS[language].experiments[id]));
       const screen = new Set(stringsOf(TEXTS[language]));
-      const names = [...text.matchAll(/`([^`]+)`/g)].map(([, name]) => name!).filter((name) => name !== '?');
+      const names = [...text.matchAll(/`([^`]+)`/g)].map(([, name]) => name!).filter((name) => !COMMANDS.has(name));
       expect(names.length).toBeGreaterThan(10);
       expect(names.filter((name) => !screen.has(name))).toEqual([]);
       const quoted = [...text.matchAll(/「([^」]+)」|“([^”]+)”/g)].map(([, ja, en]) => (ja ?? en)!).filter((each) => !each.includes(']('));
@@ -117,12 +119,12 @@ describe('README に書いた数（HLP-04）', () => {
       ja: [
         '8.00 周期後の画面', '新しい波が +30° へ', '波を 1/16 周期ずつ', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '5 つの実験', '波長を 1 とした', '正面が 0° です',
         `| ${count(front)} 素子、間隔 ${gap(front)}、ずらさない。ビームは 0° を向き、幅は ${width(front)}。いちばん強いサイドローブは ${side} |`, `| 30° に曲げる | 同じアンテナで、隣どうしを ${shift} ずつずらす。ビームは +30° を向き、幅は ${width(steer)}。`, `| ${count(wide)} 素子、間隔 ${gap(wide)}。±${f.sizeDegrees(away!)} にも`, `| ${count(cancel)} 素子、間隔 ${gap(cancel)}、ずれは 180°。正面では打ち消し合って 0 になり、±90° で`, `| ${count(turning)} 素子を、0° から 30° へ切り替える。8 周期の後、アンテナから 5 波長の所のビームは曲がっているが、16 波長の所は`,
-        '「30° に曲げる」', `左に、${f.degrees(seen)} の向き`, `8 本の矢印が ${turn} ずつ回って`, '10 GHz の電波なら、1 周期は 0.1 ナノ秒、1 波長は約 3 cm', '同じ 1 つの計算', `光の速さ ${light.toLocaleString('en-US')} m/s`, '第 9 版。10 GHz の電波の、1 波長の長さ', '距離に足す 0.05 波長', 'Node.js 22.12 以上（23 と 25 を除く）',
+        '「30° に曲げる」', `左に、${f.degrees(seen)} の向き`, `8 本の矢印が ${turn} ずつ回って`, '10 GHz の電波なら、1 周期は 0.1 ナノ秒、1 波長は約 3 cm', '同じ 1 つの計算', `光の速さ ${light.toLocaleString('en-US')} m/s`, '第 9 版。10 GHz の電波の、1 波長の長さ', '距離に足す 0.05 波長', 'Node.js 22.12 以上（23 と 25 を除く）', 'Node.js 24 で動かせます',
       ],
       en: [
         'The screen 8.00 periods after', 'head toward +30°', 'the waves by 1/16 of a period', `choose ${elements.min} to ${elements.max} elements, ${f.fixed(spacing.min, 2)} to ${f.fixed(spacing.max, 2)} wavelengths apart`, '1 wavelength per period', 'Compare three figures', 'Five experiments', 'the five experiments', '0° is straight ahead.',
         `| ${count(front)} elements, spacing ${gap(front)}, no shift. The beam points to 0° and is ${width(front)} wide. The strongest side lobes are at ${side} |`, `| Steer to 30° | The same antenna with a shift of ${shift} between neighbors. The beam points to +30° and is ${width(steer)} wide.`, `| ${count(wide)} elements, spacing ${gap(wide)}. Beams of the same strength also appear at ±${f.sizeDegrees(away!)} |`, `| ${count(cancel)} elements, spacing ${gap(cancel)}, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |`, `| ${count(turning)} elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths`,
-        '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths added', 'Node.js 22.12 or later (except 23 and 25)',
+        '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths added', 'Node.js 22.12 or later (except 23 and 25)', 'run it with Node.js 24.',
       ],
     };
     for (const language of BOTH) {
@@ -135,13 +137,17 @@ describe('README に書いた数（HLP-04）', () => {
 });
 
 describe('README のコードと、ライセンス（GEN-04、REL-02）', () => {
-  it('コードの例は、2 つの言語で同じで、書いてあるとおりに動く', () => {
+  /** README に書いた動かし方。型を外して動かせる Node.js が要る */
+  const RUN = 'node --import ./prototypes/phase1/hooks.mjs example.ts';
+  it.skipIf(Number(process.versions.node.split('.')[0]) < 24)('コードの例は、2 つの言語で同じで、書いてある動かし方で、書いてあるとおりに動く（1H-02）', () => {
     const code = (language: Language): string => /```ts\n([\s\S]*?)```/.exec(readme(language))![1]!;
     const bare = (language: Language): string => code(language).replace(/ *\/\/.*$/gm, '');
     expect(bare('ja')).toBe(bare('en'));
-    // 読み込みの行を、同じ部品の受け取りに替えて動かす。終わりの 5 つの式の値を集める
-    const body = bare('en').replace(/^import \{(.*)\} from '\.\/src\/engine';$/m, 'const {$1} = engine;').replace(/^(?:fieldAt|before|readingOf).*;$/gm, (line) => `out.push(${line.slice(0, -1)});`);
-    const out = new Function('engine', `const out = [];\n${body}\nreturn out;`)(engine) as readonly unknown[];
+    for (const language of BOTH) expect(readme(language)).toContain(`\`\`\`sh\n${RUN}\n\`\`\``);
+    // リポジトリに example.ts を置く代わりに、同じ場所から、文字のまま渡す
+    const { stdout, stderr } = spawnSync(process.execPath, [...RUN.split(' ').slice(1, -1), '--input-type=module-typescript', '--eval', code('en')], { cwd: place(''), encoding: 'utf8' });
+    expect(stderr).toBe('');
+    const out = stdout.trim().split('\n').map((line) => JSON.parse(line) as unknown);
     const [far, near] = out as readonly number[];
     const calm = (y: number): number => fieldAt(EXPERIMENTS[0]!.state, 0, y).mean;
     expect(far).toBeCloseTo(calm(16), 12); // まだ強い

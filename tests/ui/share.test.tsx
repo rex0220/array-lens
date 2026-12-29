@@ -1,11 +1,11 @@
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { State, StepUnit, Steer } from '../../src/engine';
 import type { ExperimentId } from '../../src/samples';
 import { encodeShare, type Shared } from '../../src/share/url';
 import { FIRST_VIEW, type View } from '../../src/share/view';
 import { TEXTS } from '../../src/text';
-import { button, choose, clock, hold, isOff, isPressed, meters, pass, press, region, release, show, slide, slider, written } from './page';
+import { button, choose, clock, goTo, hold, isOff, isPressed, meters, moveTo, pass, press, region, release, show, slide, slider, written } from './page';
 import { isBooked } from './setup';
 
 // 共有 URL の画面（SHR-01〜03。設計書 4.13・4.15）。クリップボードは、ここで作ったものに替える。本物は Chrome で見る。
@@ -39,11 +39,6 @@ const textFor = (state: State, view: Partial<View> = {}, unit: StepUnit = state.
 function showAt(text: string): void {
   history.replaceState(null, '', `/#${text}`);
   show();
-}
-/** 開いた後に、`#` の後ろを替える */
-function goTo(text: string): void {
-  history.replaceState(null, '', text === '' ? '/' : `/#${text}`);
-  fireEvent(window, new Event('hashchange'));
 }
 /** 約束の続きを待つ */
 const wait = (): Promise<void> => act(async () => {});
@@ -231,6 +226,40 @@ describe('アドレスの `#` の後ろ（4.13）', () => {
     press('Step ▶');
     expect(location.hash).toBe('');
   });
+  it('続けて 2 回替わったら、知らせごとに、替わった先を順に開く。先のものを取りこぼさない（1G-03）', () => {
+    show();
+    const wide = textFor(stateOf(4, 1.2, angle(0)), {}, 'sixteenth', 'wide-1');
+    const [first, second] = [moveTo(wide), moveTo('v=9')];
+    first();
+    expect([experiment(), alert()]).toEqual(['wide-1', null]);
+    second();
+    expect([experiment(), alert(), location.hash]).toEqual(['wide-1', `${T.problems.newer}${T.same}`, '#v=9']);
+    const [third, fourth] = [moveTo('v=9'), moveTo(text)];
+    third();
+    fourth();
+    expect([experiment(), alert(), location.hash]).toEqual(['steer-30-1', null, `#${text}`]);
+  });
+  it.each<[string, () => void, () => void]>([
+    ['止まっている', () => {}, () => press('Step ▶')],
+    ['前の URL を開いた後', () => goTo('v=1&e=wide-1&n=4&d=1.2&a=0&on=4&t=0'), () => press('Step ▶')],
+    ['動いている', () => void (press('▶ Run'), pass(3)), () => pass(30)],
+  ])('%s: 替わってから知らせが届くまでに、記録が変わっても、消さずに開く（1G-03）', (_, before, move) => {
+    show();
+    before();
+    const tell = moveTo(text);
+    move();
+    expect(location.hash).toBe(`#${text}`);
+    tell();
+    expect([experiment(), written('目標の角度'), clock(), location.hash, isBooked()]).toEqual(['steer-30-1', '+20°', '時刻 0.11 周期', `#${text}`, true]);
+    press('Step ▶');
+    expect(location.hash).toBe('');
+  });
+  it('読めないものも、その後に操作したら消す', () => {
+    show();
+    goTo('v=9');
+    press('Step ▶');
+    expect(location.hash).toBe('');
+  });
   it('画面を消したら、見張るのをやめる', () => {
     const [added, removed] = [vi.spyOn(window, 'addEventListener'), vi.spyOn(window, 'removeEventListener')];
     show();
@@ -266,7 +295,7 @@ describe('「URL をコピー」（SHR-01・03）', () => {
     expect(copied).toEqual([`${location.origin}/array-lens/#${text}`]);
     expect([location.search, location.hash]).toEqual(['?from=note', `#${text}`]);
   });
-  it('動いている間は、動かしたまま、最後に描いた状態を書く。ドラッグも続く', async () => {
+  it('動いている間は、動かしたまま、押したときの状態を書く。描き替わる前でも、動かした後の値になる。ドラッグも続く（1G-01）', async () => {
     show();
     press('▶ Run');
     pass(1 + 21); // 文字は 1 秒に 5 回までなので、時刻の欄は、これより前のまま
@@ -348,6 +377,8 @@ describe('「URL をコピー」（SHR-01・03）', () => {
       実験を選ぶ: () => choose('wide-1'),
       同じ実験を選び直す: () => choose('front-1'),
       スライダーを動かす: () => slide('間隔', 0.6),
+      'スライダーを動かして、元に戻す': () => void (slide('目標の角度', 21), slide('目標の角度', 20)), // 1G-02
+      'スライダーを動かして、Step Back で戻す': () => void (slide('間隔', 0.6), press('◀ Step Back')),
       切り替える: () => void (press('切り替え'), press('切り替えて動かす')),
       'URL を開く': () => goTo(textFor(stateOf(3, 0.5, angle(0)))),
       '同じ URL を開く': () => goTo(text),

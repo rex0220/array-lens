@@ -26,6 +26,19 @@ describe('開いたとき（UI-06）', () => {
   });
 });
 
+describe('開いた回数と、設定が変わった回数（SHR-01、4.13）', () => {
+  it('実験を開くか、設定が変わると増える。元の設定に戻しても、減らない。時刻と、出している素子では増えない', () => {
+    const player = createPlayer('front-1');
+    const grown = (move: () => void): number => {
+      const { changes } = player;
+      move();
+      return player.changes - changes;
+    };
+    for (const move of [() => player.slide('angle', 20), () => player.slide('angle', 0), () => player.stepBack(), () => player.reset(), () => player.switchTo(30), () => player.open('front-1'), () => player.open('front-1', { state: startOf('front-1'), unit: 'element' })]) expect(grown(move)).toBeGreaterThan(0);
+    for (const move of [() => player.slide('angle', 0), () => player.step(), () => player.slide('active', 3), () => player.startAll(), () => player.setUnit('element'), () => player.setSpeed(0.5), () => (player.run(), pass(player, 70)), () => player.pause(), () => player.stepBack()]) expect(grown(move)).toBe(0);
+  });
+});
+
 describe('再生（STP-02、UI-06）', () => {
   it('Run から Pause までが 1 件。Step Back で、動かす前に戻る', () => {
     const player = createPlayer('front-1');

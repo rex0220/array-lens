@@ -20,6 +20,8 @@ export interface Player {
   /** いまの状態 */
   readonly state: State;
   readonly isRunning: boolean;
+  /** 実験か URL を開いた回数と、設定が変わった回数の合計。同じ設定に戻しても、元の数には戻らない */
+  readonly changes: number;
   /** いまの再生の番号。動かし始めるたびに替わる。止まっていれば `null` */
   readonly running: number | null;
   /** `reset` をしても、何も変わらないか */
@@ -78,6 +80,7 @@ export function createPlayer(first: ExperimentId): Player {
   /** 最後に付けた、再生とドラッグの番号（3.8） */
   let number = 0;
   let running: number | null = null;
+  let changes = 0;
   const clock = createClock();
   /** 続いているドラッグ。番号は、値が初めて変わったときに付ける */
   let drag: { readonly key: SliderKey; id: number | null } | null = null;
@@ -86,6 +89,8 @@ export function createPlayer(first: ExperimentId): Player {
 
   /** 記録を替える。どの操作も、ここを通る。isFresh は、切り替えの間なら 1 区間を「1 周期」にする操作（4.4 の表） */
   function put(next: Session, isFresh = false): void {
+    const [before, after] = [currentOf(session).setting, currentOf(next).setting];
+    if (before !== after && JSON.stringify(before) !== JSON.stringify(after)) changes += 1;
     session = next;
     const isSwitching = currentOf(next).switching !== null;
     if (isFresh && isSwitching) unit = 'period';
@@ -112,6 +117,7 @@ export function createPlayer(first: ExperimentId): Player {
     get session() { return session; },
     get state() { return currentOf(session); },
     get isRunning() { return running !== null; },
+    get changes() { return changes; },
     get running() { return running; },
     get isAtStart() { return running === null && reset(session) === session; },
     get speed() { return speed; },
@@ -154,6 +160,7 @@ export function createPlayer(first: ExperimentId): Player {
     open(next, at) {
       halt();
       experiment = next;
+      changes += 1;
       put(opened(next, at?.state), true);
       if (at !== undefined) unit = at.unit;
     },

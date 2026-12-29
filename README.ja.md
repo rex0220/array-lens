@@ -80,13 +80,19 @@ const start = startSwitch(front, { by: 'angle', angle: 30 });
 if (!start.ok) throw new Error(start.reason);
 
 const state = currentOf(play(start.session, 8 * 64, 1)); // 8 周期の後（1 周期は 64 目盛り）
-fieldAt(state, 0, 16).mean; // 正面の 16 波長先の、平均した強さ。まだ強い
-fieldAt(state, 0, 5).mean; // 正面の 5 波長先。ビームは、もう曲がっている
+console.log(fieldAt(state, 0, 16).mean); // 正面の 16 波長先の、平均した強さ。まだ強い
+console.log(fieldAt(state, 0, 5).mean); // 正面の 5 波長先。ビームは、もう曲がっている
 
 const { before, now } = emissionsOf(state); // 十分に遠い所での、切り替えの前と後
-before && readingOf(before).main; // [0]
-readingOf(now).main; // [30]
-readingOf(now).width; // およそ 14.8 度
+console.log(before && readingOf(before).main); // [0]
+console.log(readingOf(now).main); // [30]
+console.log(readingOf(now).width); // およそ 14.8 度
+```
+
+`npm install` の後、この例を `example.ts` に書いて、`package.json` と同じフォルダーに置くと、Node.js 24 で動かせます。`src/` の中の読み込みは、拡張子を省いて書いてあるので、それを補う `hooks.mjs` を付けます。
+
+```sh
+node --import ./prototypes/phase1/hooks.mjs example.ts
 ```
 
 要件は [docs/requirements.md](docs/requirements.md)、設計は [docs/architecture.md](docs/architecture.md) にあります。

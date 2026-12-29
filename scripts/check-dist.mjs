@@ -31,6 +31,17 @@ const ATTRIBUTES = {
 const SCRIPT = /^assets\/[\w-]+\.js$/;
 /** `type` は、省くか、この種類。違うと、ブラウザーが読まない @type {Readonly<Record<string, { readonly form: RegExp; readonly type: string }>>} */
 const LINKS = { icon: { form: /^favicon\.svg$/, type: 'image/svg+xml' }, stylesheet: { form: /^assets\/[\w-]+\.css$/, type: 'text/css' } };
+/** `index.html` が読むものの、種類ごとの名前。画面は、スクリプト 1 つとスタイル 1 つにまとめる。分かれて、後から読むファイルができたら気づく */
+const USES = /** @type {const} */ ([['script', 'スクリプト'], ['stylesheet', 'スタイル'], ['icon', 'アイコン']]);
+/**
+ * スタイルが、ほかのファイルを読む書き方。中に埋めたもの（`data:`）と、同じ文書の中を指すもの（`#`）は、よい。
+ * うっかり混ざったものに気づくためで、わざと隠したものまでは見つけない。本当に通信しないことは、ブラウザーで見る（4.16）
+ */
+const READS = /@import|\/\/|\b(?:image-set|image|src)\(|url\(\s*(?!\s*["']?(?:data:|#))/i;
+/** スクリプトが通信する命令と、後から別のファイルを読む命令 */
+const TALKS = /\b(?:fetch|importScripts|import)\(|\b(?:XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon)\b/;
+/** スクリプトの中に書いてよい URL の始まり。どれも、読みに行くものではない: SVG などの名前、React の間違いの説明、案内のリンク */
+const PLACES = ['http://www.w3.org/', 'https://react.dev/errors/', 'https://github.com/rex0220/array-lens/'];
 /** HTML の空白。`\s` は U+00A0 なども含むが、それで区切ったタグを、ブラウザーは別の名前のタグとして読む */
 const SPACE = '[ \t\n\f\r]';
 const ATTRIBUTE = new RegExp(`${SPACE}+([a-z]+)(?:="([^"]*)")?`, 'g');
@@ -58,14 +69,19 @@ if (!isFilled('index.html')) {
     .map((entry) => relative(dir, join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
   for (const file of files) {
     if (!ALLOWED.some((form) => form.test(file))) problems.push(`公開しないはずのファイルがある: ${file}`);
-    // このサイトの CSS は、ほかのファイルを読まない
-    if (file.endsWith('.css') && /@import|url\(\s*["']?(?!data:|#)/i.test(read(file))) problems.push(`${file} が、ほかのファイルを読んでいる`);
+    // このサイトは、自分のファイルのほかに、何も読まない（GEN-03）
+    if (file.endsWith('.css') && READS.test(read(file).replace(/\/\*[\s\S]*?\*\//g, ''))) problems.push(`${file} が、ほかのファイルを読んでいる`);
+    if (file.endsWith('.js')) {
+      const text = read(file);
+      const talk = TALKS.exec(text)?.[0];
+      if (talk !== undefined) problems.push(`${file} に、通信する命令がある: ${talk}`);
+      for (const [url] of text.matchAll(/\b(?:https?|wss?):\/\/[^\s"'`)]*/gi)) if (!PLACES.some((place) => url.startsWith(place))) problems.push(`${file} に、決めていない URL がある: ${url}`);
+    }
   }
 
   // 決めたタグを取り除いて、`<` が残れば断る。知らない書き方は、読み解こうとしない
-  /** @type {Set<string>} */
-  const found = new Set();
-  /** `index.html` が読むファイル @type {string[]} */
+  let hasRoot = false;
+  /** `index.html` が読むファイルと、その種類 @type {{ readonly use: string; readonly path: string }[]} */
   const loaded = [];
   const rest = read('index.html')
     .replace(/^<!doctype html>/i, '')
@@ -83,23 +99,21 @@ if (!isFilled('index.html')) {
         if (!form.test(path)) problems.push(`index.html が、決めた場所にないものを読んでいる: ${tag}`);
         else if (!isFilled(path)) problems.push(`index.html の読む ${address} が無い`);
         else if (kind === 'link' && type !== undefined && type !== LINKS[use]?.type) problems.push(`index.html が、種類の違うものとして読んでいる: ${tag}`);
-        else {
-          found.add(use);
-          loaded.push(path);
-        }
+        else loaded.push({ use, path });
       }
-      if (id === 'root') found.add('root');
+      if (id === 'root') hasRoot = true;
       if (!isKnown) problems.push(`index.html に、決めていない属性がある: ${tag}`);
       return '';
     });
   const left = rest.indexOf('<');
   if (left >= 0) problems.push(`index.html に、決めていない書き方がある: ${rest.slice(left, left + 80)}`);
-  if (!found.has('script')) problems.push('index.html がスクリプトを読んでいない');
-  if (!found.has('stylesheet')) problems.push('index.html がスタイルを読んでいない');
-  // 画面は、スクリプト 1 つとスタイル 1 つにまとめる。分かれて、後から読むファイルができたら気づく
-  for (const file of files) if (file.startsWith('assets/') && !loaded.includes(file)) problems.push(`index.html の読まないファイルがある: ${file}`);
-  if (new Set(loaded).size < loaded.length || loaded.length > 3) problems.push(`index.html が、余分に読んでいる: ${loaded.join('、')}`);
-  if (!found.has('root')) problems.push('index.html に、画面を描く場所（id="root"）が無い');
+  for (const [use, name] of USES) {
+    const paths = loaded.filter((each) => each.use === use).map(({ path }) => path);
+    if (paths.length === 0 && use !== 'icon') problems.push(`index.html が${name}を読んでいない`);
+    if (paths.length > 1) problems.push(`index.html が、${name}を 1 つより多く読んでいる: ${paths.join('、')}`);
+  }
+  for (const file of files) if (file.startsWith('assets/') && !loaded.some(({ path }) => path === file)) problems.push(`index.html の読まないファイルがある: ${file}`);
+  if (!hasRoot) problems.push('index.html に、画面を描く場所（id="root"）が無い');
 
   // 表示は、もとの文と照らし合わせる
   for (const [name = '', from = '', place = ''] of LICENSES) {

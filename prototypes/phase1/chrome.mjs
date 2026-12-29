@@ -18,9 +18,11 @@ export async function launch({ text = 16, more = [] } = {}) {
   const send = (method, params = {}) => new Promise((ok, no) => { wait.set(++id, [ok, no]); sock.send(JSON.stringify({ id, method, params })); });
   await send('Page.enable'); await send('Runtime.enable');
   if (process.env.TOUCH) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); // 指で使う機械（pointer: coarse）として開く
+  // 読みに行った先のサイト。ほかのサイトと通信していないかを見る（GEN-03）
+  await send('Network.enable'); const sites = new Set(); listeners.push((m) => { if (m.method === 'Network.requestWillBeSent' || m.method === 'Network.webSocketCreated') { const { protocol, origin } = new URL(m.params.request?.url ?? m.params.url); if (!['data:', 'blob:', 'about:'].includes(protocol)) sites.add(origin); } });
   const errors = []; listeners.push((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? 'error'); });
   return {
-    send, errors,
+    send, errors, sites,
     size: (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }),
     async open(url) { const done = new Promise((ok) => { const f = (m) => { if (m.method === 'Page.loadEventFired') { listeners.splice(listeners.indexOf(f), 1); ok(); } }; listeners.push(f); }); await send('Page.navigate', { url }); await done; },
     async run(expression) { const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description); return r.result.value; },

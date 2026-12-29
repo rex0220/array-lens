@@ -12,15 +12,20 @@ import http from 'node:http';
 import os from 'node:os';
 import { join, normalize } from 'node:path';
 const [folder, mode, program] = process.argv.slice(2), PORT = Number(process.env.PORT ?? 4528), isPlain = mode === '--serve';
-/** 測る側。製品より先に動き、描き替えの頼みを包んで、仕事の時間を控える。画面は日本語で開く */
+/**
+ * 測る側。製品より先に動き、描き替えの頼みを包んで、仕事の時間を控える。画面は日本語で開く。
+ * ドラッグは、本物と同じに、押してから離すまでを行う。押さえている間は、変えた分が記録の 1 件にまとまり、計算の量が違うため（1I-04）。
+ * 仕事の時間は、描き替えと、その前に入力を受け取った時間の和。入力は、描き替えの外で受け取る
+ */
 function measure() {
   try { localStorage.setItem('array-lens-language', 'ja'); } catch { /* 保存できなければ、ブラウザーの言語のまま */ }
-  const jobs = [], gaps = [], real = window.requestAnimationFrame.bind(window); let last = 0, wasHidden = document.hidden;
+  let typed = 0; const typing = [], jobs = [], gaps = [], real = window.requestAnimationFrame.bind(window); let last = 0, wasHidden = document.hidden;
   document.addEventListener('visibilitychange', () => { wasHidden ||= document.hidden; });
   // React の描き直しは、直後のマイクロタスクで動くので、その後まで測る
-  window.requestAnimationFrame = (f) => real((t) => { const a = performance.now(); f(t); queueMicrotask(() => queueMicrotask(() => { jobs.push(performance.now() - a); if (last && t > last) gaps.push(t - last); last = t; })); });
+  window.requestAnimationFrame = (f) => real((t) => { const a = performance.now(); f(t); queueMicrotask(() => queueMicrotask(() => { jobs.push(performance.now() - a + typed); typing.push(typed); typed = 0; if (last && t > last) gaps.push(t - last); last = t; })); });
   const rest = (ms) => new Promise((ok) => setTimeout(ok, ms)), $ = (q) => [...document.querySelectorAll(q)];
-  const put = (input, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(v)); input.dispatchEvent(new Event('input', { bubbles: true })); };
+  const put = (input, v) => { const a = performance.now(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, String(v)); input.dispatchEvent(new Event('input', { bubbles: true })); queueMicrotask(() => queueMicrotask(() => { typed += performance.now() - a; })); };
+  const point = (input, type) => input.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, isPrimary: true }));
   const slider = (name) => $('label').find((l) => l.firstElementChild?.textContent === name && l.querySelector('input')).querySelector('input'), button = (name) => $('button').find((b) => b.firstChild?.textContent === name);
   const swing = (ms, each) => new Promise((ok) => { const end = performance.now() + ms; let n = 0; const go = () => { each(n); n += 1; if (performance.now() < end) real(go); else ok(); }; go(); });
   const at = (list, p) => { const s = [...list].sort((a, b) => a - b); return Math.round((s[Math.floor((s.length - 1) * p)] ?? 0) * 10) / 10; };
@@ -29,12 +34,13 @@ function measure() {
     await rest(500);
     const usual = []; await new Promise((ok) => { let before = 0; const step = (t) => { if (before) usual.push(t - before); before = t; if (usual.length < 40) real(step); else ok(); }; real(step); });
     wasHidden = document.hidden; // 描き替えが来たので、いまは見えている。ここから後に隠れたかを見る
-    const pace = at(usual, 0.5), rows = [], take = (name) => { const [j, g] = [jobs.slice(5), gaps.slice(5)]; rows.push({ name, count: j.length, middle: at(j, 0.5), high: at(j, 0.95), most: at(j, 1), mean: Math.round((j.reduce((a, b) => a + b, 0) / j.length) * 100) / 100, gap: at(g, 0.5), late: g.filter((each) => each > pace * 1.5).length }); }, clear = () => { jobs.length = gaps.length = 0; last = 0; };
+    const pace = at(usual, 0.5), rows = [], take = (name) => { const [j, g] = [jobs.slice(5), gaps.slice(5)]; rows.push({ name, count: j.length, middle: at(j, 0.5), high: at(j, 0.95), most: at(j, 1), mean: Math.round((j.reduce((a, b) => a + b, 0) / j.length) * 100) / 100, typing: at(typing.slice(5), 0.5), gap: at(g, 0.5), late: g.filter((each) => each > pace * 1.5).length }); }, clear = () => { typing.length = jobs.length = gaps.length = 0; typed = last = 0; };
+    const drag = async (name, each) => { const input = slider(name); point(input, 'pointerdown'); clear(); await swing(3500, (n) => put(input, each(n))); take(`${name}のドラッグ`); point(input, 'pointerup'); await rest(50); };
     const more = $('.controls button[aria-expanded=false]')[0]; if (more?.getClientRects().length > 0) { more.click(); await rest(100); } // 狭い窓の「ほかの操作」
     put(slider('素子の数'), 12); await rest(100);
     button('▶ Run').click(); await rest(200); clear(); await rest(2500); take('動いているだけ');
-    clear(); await swing(3500, (n) => put(slider('位相差'), back(n, -90, 90))); take('位相差のドラッグ');
-    clear(); await swing(3500, (n) => put(slider('間隔'), Math.round(back(n, 25, 150)) / 100)); take('間隔のドラッグ');
+    await drag('位相差', (n) => back(n, -90, 90));
+    await drag('間隔', (n) => Math.round(back(n, 25, 150)) / 100);
     put(slider('間隔'), 0.5); put(slider('位相差'), 0); await rest(100);
     button('切り替え').click(); await rest(100); button('切り替えて動かす').click(); await rest(50); clear(); await rest(5000); take('切り替えの途中');
     button('⏸ Pause')?.click(); // 窓が隠れると、製品が先に止めている。そのときは「途中で隠れた」と出る
@@ -53,7 +59,7 @@ const server = http.createServer(async (request, response) => {
     let body = ''; for await (const each of request) body += each; response.end();
     const r = JSON.parse(body);
     if (r.error) console.log(`\n${nameOf(r.agent)}: 測れない ${r.error}`);
-    else console.log(`\n${nameOf(r.agent)} ${r.size}、DPR ${r.dpr}、何もしないときのコマの間隔 ${r.pace} ms、負荷 ${os.loadavg()[0].toFixed(1)}${r.isFront ? '' : '、**前に出ていない**'}${r.wasHidden ? '、**途中で隠れた**' : ''}（終わりは ${r.clock}）\n${r.rows.map((e) => `  ${e.name}: 中央 ${e.middle}・95% ${e.high}・最大 ${e.most}・平均 ${e.mean} ms ／ コマの間隔 ${e.gap} ms、遅れ ${e.late}/${e.count}`).join('\n')}`);
+    else console.log(`\n${nameOf(r.agent)} ${r.size}、DPR ${r.dpr}、何もしないときのコマの間隔 ${r.pace} ms、負荷 ${os.loadavg()[0].toFixed(1)}${r.isFront ? '' : '、**前に出ていない**'}${r.wasHidden ? '、**途中で隠れた**' : ''}（終わりは ${r.clock}）\n${r.rows.map((e) => `  ${e.name}: 中央 ${e.middle}・95% ${e.high}・最大 ${e.most}・平均 ${e.mean} ms（うち入力の中央 ${e.typing}）／ コマの間隔 ${e.gap} ms、遅れ ${e.late}/${e.count}`).join('\n')}`);
     arrived(); return;
   }
   const path = normalize(new URL(request.url, 'http://x').pathname);
