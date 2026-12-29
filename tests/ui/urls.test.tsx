@@ -1,0 +1,80 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { clock, isOff, isPressed, meters, press, show, written } from './page';
+import { isBooked } from './setup';
+
+// 公開した URL を、文字のまま持っておき、画面で開く（SHR-01・SHR-03、docs/architecture.md 4.16）。
+// v1.0.0 で作られる URL。公開した後は、URL も、期待する値も書き直さない。
+// 期待する値は、URL の中の値から、製品を通さずに求めたもの:
+//   位相差は 360° × 間隔 × sin(目標の角度)。位相差で操作しているときの向きは asin(位相差 ÷ 360° ÷ 間隔)。
+//   消える向きは asin((90° + 360° ÷ 8) ÷ 180°)、サイドローブの向きは、矢印の和を 0.001° ごとに求めた総当たり。
+//   時刻と、切り替えてからの時間は、`t` と `k` を 64 で割ったもの。
+// 鍵ごとに違う値を書き、読み書きの両方で鍵を取り違えても、気づけるようにする。
+
+const HOST = 'https://rex0220.github.io/array-lens/';
+interface Published {
+  readonly url: string;
+  readonly experiment: string;
+  readonly at: string;
+  /** スライダーの横の値: 目標の角度、位相差、間隔、素子の数、出す素子、見る向き */
+  readonly sliders: readonly string[];
+  /** 計測の「位相差」。切り替えの間は、前と後 */
+  readonly phase: string;
+  /** 押してあるボタン: 大きく見る図、詳しい値、1 区間 */
+  readonly chosen: readonly string[];
+  /** 見る向きの決め方。自分で選んだ角度なら `null` */
+  readonly look: string | null;
+  readonly show: '波' | '平均の強さ';
+  /** `Reset` の後の、スライダーの初めの 5 つ */
+  readonly start: readonly string[];
+}
+const PUBLISHED: Readonly<Record<string, Published>> = {
+  '初めの画面': {
+    url: `${HOST}#v=1&e=front-1&n=8&d=0.5&a=0&on=8&t=0`,
+    experiment: 'front-1', at: '時刻 0.00 周期', sliders: ['0°', '0°', '0.50', '8', '8/8', '0°'], phase: '0°',
+    chosen: ['波の図', '値', '1/16 周期'], look: 'ビーム', show: '波', start: ['0°', '0°', '0.50', '8', '8/8'],
+  },
+  '切り替えて 8 周期たった所の、消える向き': {
+    url: `${HOST}#v=1&e=switch-1&n=8&d=0.5&a=30&on=8&t=0&fa=0&k=512&look=zero&fig=pattern`,
+    experiment: 'switch-1', at: '切り替えから 8.00 周期', sliders: ['+30°', '+90°', '0.50', '8', '8/8', '+14.5°'], phase: '0° → +90°',
+    chosen: ['放射パターン', '値', '1 周期'], look: '消える向き', show: '波', start: ['+30°', '+90°', '0.50', '8', '8/8'],
+  },
+  '位相差で操作している、素子を足す途中': {
+    url: `${HOST}#v=1&e=wide-1&n=6&d=1.2&p=-90&on=2&t=48&look=-33&fig=arrows&tab=each&unit=element`,
+    experiment: 'wide-1', at: '時刻 0.75 周期', sliders: ['−12.0°', '−90°', '1.20', '6', '2/6', '−33°'], phase: '−90°',
+    chosen: ['矢印の足し算', '素子ごと', '素子を足す'], look: null, show: '波', start: ['0°', '0°', '1.20', '4', '4/4'],
+  },
+  '左へ曲げた、平均の強さ': {
+    url: `${HOST}#v=1&e=steer-30-1&n=12&d=0.65&a=-45&on=11&t=16&show=mean`,
+    experiment: 'steer-30-1', at: '時刻 0.25 周期', sliders: ['−45°', '−165.5°', '0.65', '12', '11/12', '−45°'], phase: '−165.5°',
+    chosen: ['波の図', '値', '1/16 周期'], look: 'ビーム', show: '平均の強さ', start: ['+30°', '+90°', '0.50', '8', '8/8'],
+  },
+  '位相差から角度への切り替えの途中': {
+    url: `${HOST}#v=1&e=cancel-1&n=5&d=0.8&a=20&on=5&t=8&fp=-120&k=100&look=side&show=mean&tab=change&unit=sixteenth`,
+    experiment: 'cancel-1', at: '切り替えから 1.56 周期', sliders: ['+20°', '+98.5°', '0.80', '5', '5/5', '+44.8°'], phase: '−120° → +98.5°',
+    chosen: ['波の図', '切り替え', '1/16 周期'], look: 'サイドローブ', show: '平均の強さ', start: ['+90°', '+180°', '0.50', '2', '2/2'],
+  },
+};
+const SLIDERS = ['目標の角度', '位相差', '間隔', '素子の数', '出す素子', '見る向き'] as const;
+
+describe('公開した URL を、文字のまま開く（SHR-01・SHR-03、STP-04）', () => {
+  it.each(Object.entries(PUBLISHED))('%s', (_, { url, experiment, at, sliders, phase, chosen, look, show: way, start }) => {
+    history.replaceState(null, '', url.slice(HOST.length - 1));
+    show();
+    const pressed = (group: string): string | null => within(screen.getByRole('group', { name: group })).queryByRole('button', { pressed: true })?.textContent ?? null;
+    const seen = () => ({ experiment: screen.getByRole<HTMLSelectElement>('combobox').value, at: clock(), sliders: SLIDERS.map(written), phase: meters()['位相差'], chosen: ['大きく見る図', '詳しい値', '1 区間'].map(pressed) });
+    const opened = seen();
+    expect([opened, screen.queryByRole('alert'), isBooked(), isOff('◀ Step Back')]).toEqual([{ experiment, at, sliders, phase, chosen }, null, false, true]);
+    // 見る向きの決め方と、「波」か「平均の強さ」かは、その図を大きく見ているときだけ選べる
+    if (chosen[0] === '波の図') press('放射パターン');
+    expect(pressed('見る向き')).toBe(look);
+    press('波の図');
+    expect(isPressed(way)).toBe(true);
+    // 進めて、戻せる。`Reset` は、URL の状態でなく、実験の初めに戻る
+    press('Step ▶');
+    press('◀ Step Back');
+    expect([clock(), SLIDERS.map(written)]).toEqual([at, sliders]);
+    if (!isOff('Reset')) press('Reset');
+    expect([SLIDERS.map(written).slice(0, 5), clock()]).toEqual([start, `${experiment === 'switch-1' ? '切り替えから' : '時刻'} 0.00 周期`]);
+  });
+});

@@ -1,6 +1,7 @@
 import type { Grating, StepUnit, SwitchRefusal } from '../engine';
 import type { Follow } from '../explain';
 import type { ExperimentId } from '../samples';
+import type { ShareProblem } from '../share/url';
 import type { FigureKey, Show, Tab } from '../share/view';
 
 // 画面の文（docs/architecture.md 4.2）。数は、書き方をそろえるため、文字にしてから渡す。
@@ -28,6 +29,25 @@ export const ja = {
   change: '→',
   /** 文と文の間 */
   gap: '',
+  /** 共有 URL（4.13・4.15） */
+  share: {
+    copy: 'URL をコピー',
+    copyNote: 'いまの設定と時刻を、図の見え方ごと開ける URL をコピーします。',
+    copied: 'コピーしました',
+    manual: '自動でコピーできませんでした。この URL を、選んでコピーしてください。',
+    address: 'コピーする URL',
+    problems: {
+      unreadable: '共有 URL を読めませんでした。途中で切れているか、書き換わっています。',
+      newer: 'この共有 URL は、新しい版の Array Lens で作られています。ページを読み直すと、開けることがあります。',
+      'unknown-experiment': 'この共有 URL の実験は、この版の Array Lens にはありません。',
+      'out-of-range': 'この共有 URL は、値が範囲の外なので、開けません。',
+      conflict: 'この共有 URL は、値の組み合わせが正しくないので、開けません。',
+    } satisfies Record<ShareProblem, string>,
+    /** 開けなかったときに、代わりに出しているもの */
+    start: (experiment: string) => `実験「${experiment}」を出しています。`,
+    same: '画面は、そのままです。',
+    close: '閉じる',
+  },
   controls: {
     title: '操作',
     run: '▶ Run',
@@ -209,7 +229,7 @@ export const ja = {
   },
   values: {
     title: '詳しい値',
-    tabs: { values: '値', each: '素子ごと', switch: '切り替え' } satisfies Record<Tab, string>,
+    tabs: { values: '値', each: '素子ごと', change: '切り替え' } satisfies Record<Tab, string>,
     /** 切り替えの間の断り */
     after: '切り替えた後の値です。',
     unwrapped: '折り返す前の位相差',

@@ -5,11 +5,15 @@
  * 欄の名前: story は解説、figure は大きい図、minis は小さい図 2 つ、values は詳しい値、meters は計測。
  */
 .page {
+  --notice: 0rem; /* 題名の下の知らせが出ている間に、足す高さ */
   display: flex;
   min-height: 100svh;
   flex-direction: column;
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
+}
+.page:has(> .notice) {
+  --notice: 4rem;
 }
 .screen {
   display: grid;
@@ -211,7 +215,7 @@
 @media (min-width: 48rem) {
   .page {
     height: 100svh;
-    min-height: 42.5rem;
+    min-height: calc(42.5rem + var(--notice));
   }
   .lead {
     display: contents;
@@ -243,7 +247,7 @@
 /* 幅 1200 ピクセルからの横長。計測をいちばん下の 1 行にして、高さ 600 ピクセルから収める */
 @media (min-width: 75rem) and (orientation: landscape) {
   .page {
-    min-height: 37.5rem;
+    min-height: calc(37.5rem + var(--notice));
   }
   .screen {
     /* 左の列は、波の図（27:20）が、窓の高さいっぱいに入る幅にする。引くのは、図の上と下にあるものの高さ */

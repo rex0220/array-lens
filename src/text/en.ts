@@ -22,6 +22,23 @@ export const en: Text = {
   whenAll: (value) => `${value}, if all send`,
   change: '→',
   gap: ' ',
+  share: {
+    copy: 'Copy URL',
+    copyNote: 'Copies a URL that opens these settings at this time, with the same view.',
+    copied: 'Copied',
+    manual: 'The URL could not be copied automatically. Select it here and copy it.',
+    address: 'URL to copy',
+    problems: {
+      unreadable: 'The shared URL could not be read. It was cut short or altered.',
+      newer: 'This shared URL was made by a newer version of Array Lens. Reloading the page may help.',
+      'unknown-experiment': 'This version of Array Lens does not have the experiment in the shared URL.',
+      'out-of-range': 'The shared URL was not opened, because one of its values is out of range.',
+      conflict: 'The shared URL was not opened, because its values do not fit together.',
+    },
+    start: (experiment) => `Showing the experiment “${experiment}” instead.`,
+    same: 'The screen stays as it was.',
+    close: 'Close',
+  },
   controls: {
     title: 'Controls',
     run: '▶ Run',
@@ -186,7 +203,7 @@ export const en: Text = {
   },
   values: {
     title: 'Details',
-    tabs: { values: 'Values', each: 'Each element', switch: 'Switch' },
+    tabs: { values: 'Values', each: 'Each element', change: 'Switch' },
     after: 'These are the values after the switch.',
     unwrapped: 'Phase step before wrapping',
     aligned: 'Waves line up toward',

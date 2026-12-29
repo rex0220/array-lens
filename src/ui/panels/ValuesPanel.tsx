@@ -29,10 +29,10 @@ export function ValuesPanel({ player, act, view, onView, text }: ValuesPanelProp
   return (
     <Panel title={t.title} area="values" scrolls tools={<Segments label={t.title} current={tab} choices={TABS.map((key) => ({ key, label: t.tabs[key] }))} onChoose={(key) => onView({ tab: key })} />}>
       <div className="text-[0.8125rem] leading-5">
-        {state.switching === null || tab === 'switch' ? null : <p className="text-muted">{t.after}</p>}
+        {state.switching === null || tab === 'change' ? null : <p className="text-muted">{t.after}</p>}
         {tab === 'values' ? <Values state={state} text={text} /> : null}
         {tab === 'each' ? <EachElement state={state} view={view} text={text} /> : null}
-        {tab === 'switch' ? <SwitchTab player={player} act={act} target={target} onTarget={setTarget} text={text} /> : null}
+        {tab === 'change' ? <SwitchTab player={player} act={act} target={target} onTarget={setTarget} text={text} /> : null}
       </div>
     </Panel>
   );

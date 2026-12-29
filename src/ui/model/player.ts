@@ -41,7 +41,8 @@ export interface Player {
   switchTo(angle: number): void;
   /** `switchTo` ができないわけ。できるなら `null` */
   whyNotSwitch(angle: number): SwitchRefusal | null;
-  open(experiment: ExperimentId): void;
+  /** 実験を開く。at は、共有 URL の状態と 1 区間。`reset` では、実験の初めに戻る（STP-04） */
+  open(experiment: ExperimentId, at?: { readonly state: State; readonly unit: StepUnit }): void;
   setSpeed(speed: Speed): void;
   setUnit(unit: StepUnit): void;
 
@@ -57,7 +58,10 @@ export interface Player {
 }
 
 const EXPERIMENT_STATES = new Map(EXPERIMENTS.map(({ id, state }) => [id, state]));
-const opened = (experiment: ExperimentId): Session => openSession(EXPERIMENT_STATES.get(experiment)!);
+function opened(experiment: ExperimentId, state?: State): Session {
+  const start = EXPERIMENT_STATES.get(experiment)!;
+  return openSession(state ?? start, start);
+}
 
 /** スライダーの値を、設定に入れる */
 function settingWith(setting: Setting, key: Exclude<SliderKey, 'active'>, value: number): Setting {
@@ -147,10 +151,11 @@ export function createPlayer(first: ExperimentId): Player {
       const move = switched(angle);
       return move.ok ? null : move.reason;
     },
-    open(next) {
+    open(next, at) {
       halt();
       experiment = next;
-      put(opened(next), true);
+      put(opened(next, at?.state), true);
+      if (at !== undefined) unit = at.unit;
     },
     setSpeed: (next) => void (speed = next),
     setUnit(next) {

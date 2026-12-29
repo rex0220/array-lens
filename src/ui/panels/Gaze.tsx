@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { emissionsOf, readingOf, type State } from '../../engine';
 import type { Show } from '../../share/view';
 import type { Text } from '../../text';
+import { useAddressChange } from '../hooks/use-address';
 import { useAwake } from '../hooks/use-awake';
 import { useIsCalm } from '../hooks/use-calm';
 import { useGaze } from '../hooks/use-gaze';
@@ -91,6 +92,7 @@ function GazeDialog({ brush, show, speed, text, onClose }: GazeProps & { readonl
     dialog.current?.close();
     onClose();
   };
+  useAddressChange(finish); // 別の URL を開くか、開けないことを知らせるので、終える（4.12）
 
   const beam = useMemo(() => beamText(state, text), [state.setting, state.switching?.from, text]);
   const isShown = isAwake || isOnBack;

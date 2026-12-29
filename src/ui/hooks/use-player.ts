@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalStore } from 'react';
 import { type Emissions, emissionsOf, type State } from '../../engine';
-import type { ExperimentId } from '../../samples';
+import type { Shared } from '../../share/url';
 import { createPlayer, type Player } from '../model/player';
 import { useLeave } from './use-leave';
 
@@ -25,8 +25,9 @@ export interface PlayerHandle {
 }
 
 /** 描き替えの予約と、図に描くもの */
-function createStage(experiment: ExperimentId, refresh: () => void) {
-  const player = createPlayer(experiment);
+function createStage(first: Shared, refresh: () => void) {
+  const player = createPlayer(first.experiment);
+  player.open(first.experiment, first);
   const watchers = new Set<() => void>();
   let shown: Shown = { state: player.state, isRunning: false };
   /** 予約した描き替え。無ければ `null` */
@@ -75,7 +76,8 @@ function createStage(experiment: ExperimentId, refresh: () => void) {
   };
 }
 
-export function usePlayer(first: ExperimentId): PlayerHandle {
+/** first は、ページを開いたときのもの。後で替えても、開き直さない */
+export function usePlayer(first: Shared): PlayerHandle {
   const [, refresh] = useReducer((count: number) => count + 1, 0);
   const [stage] = useState(() => createStage(first, refresh));
   const act = useCallback<PlayerHandle['act']>(
