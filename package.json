@@ -1,6 +1,6 @@
 {
   "name": "array-lens",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "See how an antenna array steers its beam without moving. A wave simulator you can step forward and back, written in TypeScript.",
   "private": true,
   "license": "MIT",
