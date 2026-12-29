@@ -37,12 +37,13 @@ function measure() {
     clear(); await swing(3500, (n) => put(slider('間隔'), Math.round(back(n, 25, 150)) / 100)); take('間隔のドラッグ');
     put(slider('間隔'), 0.5); put(slider('位相差'), 0); await rest(100);
     button('切り替え').click(); await rest(100); button('切り替えて動かす').click(); await rest(50); clear(); await rest(5000); take('切り替えの途中');
-    button('⏸ Pause').click();
+    button('⏸ Pause')?.click(); // 窓が隠れると、製品が先に止めている。そのときは「途中で隠れた」と出る
     const report = { agent: navigator.userAgent, size: `${innerWidth}×${innerHeight}`, dpr: devicePixelRatio, pace, wasHidden, isFront: document.hasFocus(), clock: document.querySelector('.controls > p').textContent, rows };
     const sent = await fetch('/result', { method: 'POST', body: JSON.stringify(report) }).then((r) => r.ok, () => false);
-    const box = document.createElement('pre'); box.style.cssText = 'position:fixed;inset:auto 0 0 0;margin:0;padding:12px;background:#fff;color:#000;font:14px/1.5 monospace;white-space:pre-wrap;z-index:9'; box.textContent = `測り終えました。${sent ? '結果を送ったので、閉じてかまいません。' : ''}\n${rows.map((r) => `${r.name}: 中央 ${r.middle}・95% ${r.high}・最大 ${r.most} ms、遅れ ${r.late}/${r.count}`).join('\n')}`; document.body.append(box);
+    const box = document.createElement('pre'); box.style.cssText = 'position:fixed;inset:auto 0 0 0;margin:0;padding:12px;background:#fff;color:#000;font:14px/1.5 monospace;white-space:pre-wrap;z-index:9'; box.textContent = `測り終えました。${wasHidden ? '途中で窓が隠れたので、この結果は使えません。前に出したまま、読み直してください。' : ''}${sent ? '結果を送ったので、閉じてかまいません。' : ''}\n${rows.map((r) => `${r.name}: 中央 ${r.middle}・95% ${r.high}・最大 ${r.most} ms、遅れ ${r.late}/${r.count}`).join('\n')}`; document.body.append(box);
   }
-  window.addEventListener('load', () => void go().catch((error) => fetch('/result', { method: 'POST', body: JSON.stringify({ agent: navigator.userAgent, error: String(error?.stack ?? error) }) })));
+  // Safari の stack には、理由の文が入らないので、別に送る
+  window.addEventListener('load', () => void go().catch((error) => fetch('/result', { method: 'POST', body: JSON.stringify({ agent: navigator.userAgent, error: `${error} / ${error?.stack} / 隠れた: ${wasHidden} / 今のボタン: ${$('button').map((b) => b.firstChild?.textContent).join('、')}` }) })));
 }
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8', svg: 'image/svg+xml', txt: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8' };
 const nameOf = (agent) => /Firefox\/[\d.]+/.exec(agent)?.[0] ?? /(?:Headless)?Chrome\/[\d.]+/.exec(agent)?.[0] ?? `Safari/${/Version\/([\d.]+)/.exec(agent)?.[1]}`;

@@ -17,9 +17,6 @@ try {
     await page.open('about:blank'); await page.open(SITE); await see(`localStorage.setItem('array-lens-language', 'ja'); location.reload()`); await rest(700);
     same(`${at} 幅は端末の幅。横にはみ出さず、縮めて出ない`, await see(`return [innerWidth, document.documentElement.scrollWidth <= innerWidth, visualViewport.scale]`), [width, true, 1]);
     await see(`const b = all('.controls button[aria-expanded=false]')[0]; if (b?.getClientRects().length > 0) b.click()`); await rest(60);
-    // 指で触れる所の大きさは、約束していないので、数えて出すだけ。24×24 より小さく、中心に置いた直径 24 の円が、ほかの的（小さければ、その円）に掛かるもの（WCAG 2.5.8 の数え方）
-    const near = await see(`const t = all('button, select, input, a').filter((e) => e.getClientRects().length > 0).map((e) => { const b = e.getBoundingClientRect(); return { n: e.closest('label')?.firstElementChild?.textContent ?? name(e), small: b.width < 24 || b.height < 24, x: b.left + b.width / 2, y: b.top + b.height / 2, b }; }); return t.filter((e) => e.small && t.some((o) => o !== e && (Math.hypot(Math.max(o.b.left - e.x, 0, e.x - o.b.right), Math.max(o.b.top - e.y, 0, e.y - o.b.bottom)) < 12 || (o.small && Math.hypot(e.x - o.x, e.y - o.y) < 24)))).map((e) => e.n)`);
-    console.log(`${at} 小さくて、隣に近い的: ${near.join('、') || '無し'}`);
     // つまみを、指で動かす。戻すのは 1 回
     const from = await see(`const i = slider('目標の角度'); i.scrollIntoView({ block: 'center' }); return middle(i)`); await rest(50);
     await drag(from, [40, 0]); const angle = parseInt(await see(`return value('目標の角度')`));

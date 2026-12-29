@@ -17,6 +17,7 @@ export async function launch({ text = 16, more = [] } = {}) {
   sock.onmessage = ({ data }) => { const m = JSON.parse(data); if (m.id) { const [ok, no] = wait.get(m.id); wait.delete(m.id); if (m.error) no(new Error(JSON.stringify(m.error))); else ok(m.result); } else listeners.forEach((f) => f(m)); };
   const send = (method, params = {}) => new Promise((ok, no) => { wait.set(++id, [ok, no]); sock.send(JSON.stringify({ id, method, params })); });
   await send('Page.enable'); await send('Runtime.enable');
+  if (process.env.TOUCH) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }); // 指で使う機械（pointer: coarse）として開く
   const errors = []; listeners.push((m) => { if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? 'error'); });
   return {
     send, errors,

@@ -1,6 +1,7 @@
 // 製品の画面の並びを、2 つの言語と、窓 39 通りで調べる（設計書 4.5・4.16、付録 B.6〜B.11・C.5・C.6）。見本を調べる check-layout.mjs から写して直した。
 // 使い方: npx vite build && npx vite preview --port 4527 --strictPort --host 127.0.0.1 を動かしておき、
 //   node prototypes/phase1/check-screen.mjs [何組目] [組の数] [文字の大きさ %] [言語 ja,en]
+// TOUCH=1 を付けると、指で使う機械として開く（UI-13。check-help.mjs も同じ）
 // 欄やボタンは日本語の名前で書き、英語では、src/text/ の同じ場所の文に置き換えて探す
 // 道具そのものを確かめるには、BREAK に、並びを崩す CSS を書く。小さい図なら、'.minis > :last-child{margin-left:-200px}' と '.minis{visibility:hidden}'。図の中身なら、'.minis svg{visibility:hidden}'、'canvas{visibility:hidden}'、'[data-part=arrow]{visibility:hidden}'
 import { existsSync } from 'node:fs';

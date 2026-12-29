@@ -6,6 +6,7 @@
  */
 .page {
   --notice: 0rem; /* 題名の下の知らせが出ている間に、足す高さ */
+  --touch: 0rem; /* 指で使うとき、図の上の 2 段のボタンが高くなる分 */
   display: flex;
   min-height: 100svh;
   flex-direction: column;
@@ -140,7 +141,7 @@
     flex-shrink: 0;
   }
   .figure {
-    height: calc(74vw + 7.6rem);
+    height: calc(74vw + 7.6rem + var(--touch));
     min-height: 18.5rem;
     flex: 0 1 auto;
   }
@@ -167,10 +168,10 @@
   }
   /* 窓が低ければ、解説（10rem）と、図の上と下にあるものを引いた残りにする */
   .figure [role='img'] {
-    height: max(8rem, min(74vw, 100svh - 21.6rem));
+    height: max(8rem, min(74vw, 100svh - 21.6rem - var(--touch)));
   }
   .figure:has(.sum-lines) [role='img'] {
-    height: max(8rem, min(74vw, 100svh - 24rem));
+    height: max(8rem, min(74vw, 100svh - 24rem - var(--touch)));
   }
   .sliders label,
   .values label {
@@ -278,5 +279,31 @@
     position: sticky;
     top: 0.5rem;
     max-height: max(17rem, calc(100svh - 1rem));
+  }
+}
+
+/* 指で使う機械の、狭い窓と低い窓（スマートフォンの縦と横）。触れる所を、縦横とも 24 ピクセル以上にする（UI-13、4.5） */
+@media (pointer: coarse) and (max-width: 47.99rem), (pointer: coarse) and (max-height: 33.99rem) {
+  .page {
+    --touch: 0.75rem;
+  }
+  .sliders {
+    row-gap: 0.25rem;
+  }
+  input[type='range'] {
+    height: 1.5rem;
+  }
+  select,
+  .notice input {
+    min-height: 1.5rem;
+  }
+  dialog a {
+    display: inline-block;
+    line-height: 1.5rem;
+  }
+  /* つながったボタン。隣のボタン（1.875rem）と、高さがそろう */
+  [role='group'] > button {
+    min-width: 1.75rem;
+    line-height: 1.75rem;
   }
 }
