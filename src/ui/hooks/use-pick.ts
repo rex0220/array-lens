@@ -1,5 +1,6 @@
 import { type PointerEvent, useRef } from 'react';
 import { angleFrom, type Point } from '../model/plot';
+import { useLeave } from './use-leave';
 
 interface PickHandlers {
   readonly onPointerDown: (event: PointerEvent) => void;
@@ -16,6 +17,7 @@ interface PickHandlers {
 export function usePick(origin: Point, onPick: (angle: number) => void): PickHandlers {
   /** 押している指かマウスの番号 */
   const held = useRef<number | null>(null);
+  useLeave(() => void (held.current = null));
   const placeIn = ({ currentTarget, clientX, clientY }: PointerEvent): Point => {
     const { left, top } = currentTarget.getBoundingClientRect();
     return { x: clientX - left, y: clientY - top };

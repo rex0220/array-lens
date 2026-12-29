@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { arrowsAt, decibelsOf, type Emission, emissionsOf, phaseOf, readingOf, type State, type Steer } from '../../src/engine';
 import { type ExperimentId, EXPERIMENTS } from '../../src/samples';
 import { patternLineOf, polarFrameOf } from '../../src/ui/model/polar';
-import { choose, figure, hold, isOff, isPressed, meters, parts, pass, press, region, release, show, slide, slider, whyOf, written } from './page';
+import { choose, figure, hold, isOff, isPressed, leave, meters, parts, pass, press, region, release, show, slide, slider, whyOf, written } from './page';
 import { frame, pictures } from './setup';
 
 // 3 つの図、見る向き、詳しい値（UI-03・04・09、設計書 4.5・4.7〜4.10）
@@ -267,6 +267,17 @@ describe('図を押して、見る向きを選ぶ（UI-04、設計書 4.6・4.7�
     expect(written('見る向き')).toBe('+45°');
     fireEvent.pointerDown(...near(100, 100, 7, 'touch'));
     fireEvent.pointerMove(...near(-100, 100, 7, 'touch'));
+    expect(written('見る向き')).toBe('−45°');
+  });
+
+  it.each(['pagehide', 'visibilitychange'] as const)('押したままページが隠れても、次の指で選べる（1F-01、%s）', (by) => {
+    show();
+    press(PATTERN);
+    fireEvent.pointerDown(...near(100, 100));
+    leave(by);
+    fireEvent.pointerMove(...near(-100, 100));
+    expect(written('見る向き')).toBe('+45°'); // 押し直すまで、動かない
+    fireEvent.pointerDown(...near(-100, 100, 2));
     expect(written('見る向き')).toBe('−45°');
   });
 

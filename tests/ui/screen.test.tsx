@@ -4,7 +4,7 @@ import { arrowsAt, decibelsOf, emissionsOf, readingOf, type State } from '../../
 import { advance, switchTo } from '../../src/engine/state';
 import { EXPERIMENTS } from '../../src/samples';
 import { createPainter } from '../../src/ui/model/paint';
-import { button, choose, clock, figure, hold, isOff, isPressed, meters, parts, pass, press, region, release, show, slide, slider, spoken, whyOf, written } from './page';
+import { button, choose, clock, figure, hold, isOff, isPressed, leave, meters, parts, pass, press, region, release, show, slide, slider, spoken, whyOf, written } from './page';
 import { frame, isBooked, pictures } from './setup';
 
 // 画面の全体（設計書 4.4〜4.6・4.9・4.10）
@@ -341,6 +341,51 @@ describe('スライダー（DEF-02、UI-03、AD-25）', () => {
       return written('目標の角度');
     });
     expect([back, isOff('◀ Step Back')]).toEqual([['+20°', '+10°', '+1°', '0°'], true]);
+  });
+
+  it.each(['pagehide', 'visibilitychange'] as const)('押したままページが隠れたら、押し直すまで効かない。その後のドラッグは、別々の 1 件になる（1F-01、%s）', (by) => {
+    show();
+    hold('目標の角度', 2);
+    arrow('keyDown');
+    slide('目標の角度', 10);
+    leave(by); // 指もキーも、離したことが届かない
+    slide('目標の角度', 15);
+    expect(written('目標の角度')).toBe('+10°');
+    for (const [pointerId, value] of [[3, 20], [4, 30]] as const) {
+      hold('目標の角度', pointerId);
+      slide('目標の角度', value);
+      release(pointerId);
+    }
+    slide('目標の角度', 40); // 押しもキーも無いので、これだけで 1 件
+    const back = [0, 1, 2, 3].map(() => {
+      press('◀ Step Back');
+      return written('目標の角度');
+    });
+    expect([back, isOff('◀ Step Back')]).toEqual([['+30°', '+20°', '+10°', '0°'], true]);
+  });
+
+  it('隠れている間も押さえていて、後から離したことが届いても、次のドラッグは変わらない（1F-01）', () => {
+    show();
+    hold('目標の角度', 2);
+    slide('目標の角度', 10);
+    leave('visibilitychange');
+    hold('目標の角度', 3);
+    slide('目標の角度', 20);
+    release(2);
+    slide('目標の角度', 25);
+    arrow('keyDown'); // 隠れた後に押したものは、また別々に覚える
+    arrow('keyUp');
+    slide('目標の角度', 30);
+    release(3);
+    press('◀ Step Back');
+    expect(written('目標の角度')).toBe('+10°');
+    // 押し直さずに離しただけなら、キーでも読み上げソフトでも、また動かせる
+    hold('間隔', 5);
+    slide('間隔', 0.6);
+    leave('visibilitychange');
+    release(5);
+    slide('間隔', 0.7);
+    expect(written('間隔')).toBe('0.70');
   });
 
   it('Cmd を押している間に離したキーの知らせは、届かない。Cmd を離したら、キーも離したとみなす（1D-01）', () => {

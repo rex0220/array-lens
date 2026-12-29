@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
+import { vi } from 'vitest';
 import type { ExperimentId } from '../../src/samples';
 import { App } from '../../src/ui/App';
 import { frame } from './setup';
@@ -32,6 +33,16 @@ export const written = (name: string): string => slider(name).nextElementSibling
 export const slide = (name: string, value: number): void => void fireEvent.change(slider(name), { target: { value: String(value) } });
 export const hold = (name: string, pointerId = 1): void => void fireEvent.pointerDown(slider(name), { button: 0, pointerId });
 export const release = (pointerId = 1): void => void fireEvent.pointerUp(document.body, { pointerId });
+
+/** ページが隠れて、また見えるようになる。その間に離した指やキーの知らせは、届かない */
+export function leave(by: 'pagehide' | 'visibilitychange'): void {
+  if (by === 'pagehide') return void fireEvent(window, new Event(by));
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  for (const each of ['hidden', 'visible'] as const) {
+    visibility.mockReturnValue(each);
+    fireEvent(document, new Event(by));
+  }
+}
 
 export const choose = (experiment: ExperimentId): void => void fireEvent.change(screen.getByRole('combobox'), { target: { value: experiment } });
 export const pass = (frames: number, milliseconds = 1000 / 64): void => {

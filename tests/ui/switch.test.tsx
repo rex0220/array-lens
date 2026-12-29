@@ -30,6 +30,21 @@ describe('向きの切り替え（UI-10）', () => {
     expect([clock(), meters()['ビームの向き']]).toEqual(['時刻 0.00 周期', '0°']);
   });
 
+  it.each([false, true])('切り替えた後は、初めの描き替えから数える。前の時間は入らない（1F-02、動いている間に押す: %s）', (isMoving) => {
+    show();
+    press('切り替え');
+    if (isMoving) press('▶ Run');
+    pass(3);
+    press(START);
+    frame(100); // 切り替えてから、初めの描き替え。ここまでの時間は、切り替える前の描き替えからのもの
+    press('⏸ Pause');
+    expect(clock()).toBe('切り替えから 0.00 周期');
+    press('▶ Run');
+    for (const milliseconds of [100, 100]) frame(milliseconds);
+    press('⏸ Pause');
+    expect(clock()).toBe('切り替えから 0.09 周期');
+  });
+
   it('途中では、始められないわけと、点線と白い線の無い帯の意味を書く。終わると、また始められる', () => {
     show();
     press('切り替え');

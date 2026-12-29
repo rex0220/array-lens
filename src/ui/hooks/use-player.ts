@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useState, useSyncExternalS
 import { type Emissions, emissionsOf, type State } from '../../engine';
 import type { ExperimentId } from '../../samples';
 import { createPlayer, type Player } from '../model/player';
+import { useLeave } from './use-leave';
 
 // ブラウザーの描き替えと、再生をつなぐ（docs/architecture.md 4.4）。
 // 図は、描き替えのたびに、最後の状態だけを 1 回描く。文字と数字は、動いている間は 1 秒に 5 回まで、操作したときと、切り替えが終わったときは、すぐに書き直す。
@@ -32,6 +33,8 @@ function createStage(experiment: ExperimentId, refresh: () => void) {
   let booked: number | null = null;
   /** 前の描き替えと、文字を最後に書いた時刻。動き始めは、次の描き替えから数える */
   let before: number | null = null;
+  /** before を数えている再生の番号 */
+  let counted: number | null = null;
   let written = 0;
 
   const book = (): void => void (booked ??= requestAnimationFrame(draw));
@@ -54,9 +57,10 @@ function createStage(experiment: ExperimentId, refresh: () => void) {
   }
   return {
     player,
-    /** 操作の後。止まったら、次に動かすときは、初めの描き替えから数える */
+    /** 操作の後。止めたか、動かし始めたら、初めの描き替えから数え直す */
     follow(): void {
-      if (!player.isRunning) before = null;
+      if (player.running !== counted) before = null;
+      counted = player.running;
       book();
     },
     cancel(): void {
@@ -87,18 +91,7 @@ export function usePlayer(first: ExperimentId): PlayerHandle {
   useEffect(() => stage.cancel, [stage]);
 
   // ページを離れたら止める。ドラッグも終える。戻っても、自動では動かさない
-  useEffect(() => {
-    const hide = (): void => act((player) => player.pause());
-    const leave = (): void => {
-      if (document.visibilityState === 'hidden') hide();
-    };
-    document.addEventListener('visibilitychange', leave);
-    addEventListener('pagehide', hide);
-    return () => {
-      document.removeEventListener('visibilitychange', leave);
-      removeEventListener('pagehide', hide);
-    };
-  }, [act]);
+  useLeave(() => act((player) => player.pause()));
 
   return { player: stage.player, act, watch: stage.watch, shownOf: stage.shownOf };
 }

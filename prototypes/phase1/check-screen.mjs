@@ -1,8 +1,8 @@
-// 製品の画面の並びを、2 つの言語と、窓 39 通りで調べる（設計書 4.5・4.16、付録 B.6〜B.9・C.5）。見本を調べる check-layout.mjs から写して直した。
+// 製品の画面の並びを、2 つの言語と、窓 39 通りで調べる（設計書 4.5・4.16、付録 B.6〜B.9・C.5・C.6）。見本を調べる check-layout.mjs から写して直した。
 // 使い方: npx vite build && npx vite preview --port 4527 --strictPort --host 127.0.0.1 を動かしておき、
 //   node prototypes/phase1/check-screen.mjs [何組目] [組の数] [文字の大きさ %] [言語 ja,en]
 // 欄やボタンは日本語の名前で書き、英語では、src/text/ の同じ場所の文に置き換えて探す
-// 道具そのものを確かめるには、BREAK に、並びを崩す CSS を書く。小さい図なら、'.minis > :last-child{margin-left:-200px}' と '.minis{visibility:hidden}'
+// 道具そのものを確かめるには、BREAK に、並びを崩す CSS を書く。小さい図なら、'.minis > :last-child{margin-left:-200px}' と '.minis{visibility:hidden}'。図の中身なら、'.minis svg{visibility:hidden}'、'canvas{visibility:hidden}'、'[data-part=arrow]{visibility:hidden}'
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { launch } from './chrome.mjs';
@@ -45,7 +45,12 @@ const probeIn = (language) => `(async () => {
     if (figure === '放射パターン') { const w = box(document.querySelector('.figure [data-part=pattern]')).width; if (name !== '越える' && w < 40) add('放射パターンが小さすぎる ' + Math.round(w), at); }
     if (innerWidth >= 1200 && !big && box(document.querySelector('.controls')).height > 72) add('操作が 3 段になる', at);
     if (promised) { if (document.documentElement.scrollHeight > innerHeight + 1) add('約束した高さで送る ' + (document.documentElement.scrollHeight - innerHeight), at); for (const e of panels) if (box(e).bottom > innerHeight + 1) add('窓の外 ' + (e.getAttribute('aria-label') ?? ''), at); }
-    if (wide) { const small = all('.minis > section [role=img]').filter((e) => shown(e) && box(e).width >= 60 && box(e).height >= 40 && e.querySelector('svg')); if (all('.minis > section').length !== 2 || small.length !== 2) add('小さい図が見えない ' + small.length, at); }
+    // 図の枠だけでなく、中の線（svg）と波の絵（canvas）、名前を付けた部分も、見えている
+    const isDrawn = (e) => { const inside = all('svg, canvas', e); return e.querySelector('svg') !== null && [e, ...inside].every((each) => shown(each) && box(each).width >= 60 && box(each).height >= 40); };
+    if (!isDrawn(document.querySelector('.figure [role=img]'))) add('大きい図の中身が見えない', at);
+    if (figure === '波の図' && !document.querySelector('.figure [role=img] canvas')) add('波の絵が無い', at);
+    for (const e of all('.figure [data-part], .minis [data-part]')) if (box(e.closest('section')).width > 0 && !shown(e)) add('図の部分が見えない ' + e.dataset.part, at);
+    if (wide) { const small = all('.minis > section [role=img]').filter(isDrawn); if (all('.minis > section').length !== 2 || small.length !== 2) add('小さい図が見えない ' + small.length, at); }
     for (const svg of all('[role=img] svg')) { const r = box(svg), texts = all('text', svg), boxes = texts.map(box);
     for (const e of all('[data-part=arrow], [data-part=sum], [data-part=pattern], [data-part=look]', svg)) { const b = box(e); if (b.left < r.left - 2 || b.right > r.right + 2 || b.top < r.top - 2 || b.bottom > r.bottom + 2) add('図の線がはみ出す ' + e.dataset.part, at); }
     boxes.forEach((b, k) => { if (b.left < r.left - 1 || b.right > r.right + 1 || b.top < r.top - 1 || b.bottom > r.bottom + 2) add('図の文字がはみ出す', at + ' ' + texts[k].textContent); boxes.slice(k + 1).forEach((c, j) => { if (hit(b, c, 2.5)) add('図の文字が重なる', at + ' ' + texts[k].textContent + ' × ' + texts[k + 1 + j].textContent); }); });
@@ -57,7 +62,7 @@ const probeIn = (language) => `(async () => {
   // 眺める: 窓を余らせず、向きと「戻る」が、窓の中で重ならない。終えると、ボタンにフォーカスが戻る
   for (const id of ['front-1', 'switch-1']) {
     open(id); await next(); await press('波の図'); await press('⛶ 眺める'); await drawn(); count += 1; const at = '眺める ' + id, dialog = document.querySelector('dialog'), c = box(dialog.querySelector('canvas')), a = box(dialog.querySelector('p')), b = box(dialog.querySelector('button'));
-    if (c.left > 0 || c.top > 0 || c.right < innerWidth || c.bottom < innerHeight) add('窓が余る ' + [c.left, c.top, c.right, c.bottom].map(Math.round), at);
+    if (!shown(dialog.querySelector('canvas'))) add('波の絵が見えない', at); if (c.left > 0 || c.top > 0 || c.right < innerWidth || c.bottom < innerHeight) add('窓が余る ' + [c.left, c.top, c.right, c.bottom].map(Math.round), at);
     for (const [e, r] of [['向き', a], ['戻る', b]]) if (r.width < 8 || r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) add(e + 'が窓の外', at);
     if (hit(a, b)) add('向きと「戻る」が重なる', at); if (document.activeElement !== dialog) add('フォーカスの場所', at);
     dialog.querySelector('button').click(); await next(); if (document.querySelector('dialog') || document.activeElement !== button('⛶ 眺める')) add('フォーカスが戻らない', at);

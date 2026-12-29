@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Range } from '../../engine';
+import { useLeave } from '../hooks/use-leave';
 
 /** 押すと、スライダーの値が変わるキー */
 const KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End']);
@@ -28,6 +29,9 @@ interface SliderProps {
 export function Slider({ label, range, value, written, spoken = written, isDerived = false, onHold, onSlide, onRelease, className = '' }: SliderProps) {
   /** 押さえているもの。指かマウスの番号と、キーの名前。マウスで動かしながら、キーを押すこともある */
   const held = useRef(new Set<number | string>());
+  /** 押さえた後に、ページが隠れたか。離したことが、もう届かないかもしれない */
+  const isDoubtful = useRef(false);
+  useLeave(() => void (isDoubtful.current = true));
   /** 指やマウスを離すのを待つのをやめる。待っていなければ `null` */
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
@@ -42,6 +46,8 @@ export function Slider({ label, range, value, written, spoken = written, isDeriv
     if (held.current.delete(one) && held.current.size === 0) end();
   };
   const press = (one: number | string): void => {
+    if (isDoubtful.current) held.current.clear();
+    isDoubtful.current = false;
     lift(one); // 離したことが届かないまま、もう一度押された
     held.current.add(one);
     onHold?.();

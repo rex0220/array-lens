@@ -20,6 +20,8 @@ export interface Player {
   /** いまの状態 */
   readonly state: State;
   readonly isRunning: boolean;
+  /** いまの再生の番号。動かし始めるたびに替わる。止まっていれば `null` */
+  readonly running: number | null;
   /** `reset` をしても、何も変わらないか */
   readonly isAtStart: boolean;
   readonly speed: Speed;
@@ -71,7 +73,6 @@ export function createPlayer(first: ExperimentId): Player {
   let unit: StepUnit = 'sixteenth';
   /** 最後に付けた、再生とドラッグの番号（3.8） */
   let number = 0;
-  /** いまの再生の番号。止まっていれば `null` */
   let running: number | null = null;
   const clock = createClock();
   /** 続いているドラッグ。番号は、値が初めて変わったときに付ける */
@@ -107,6 +108,7 @@ export function createPlayer(first: ExperimentId): Player {
     get session() { return session; },
     get state() { return currentOf(session); },
     get isRunning() { return running !== null; },
+    get running() { return running; },
     get isAtStart() { return running === null && reset(session) === session; },
     get speed() { return speed; },
     get unit() { return unit; },
