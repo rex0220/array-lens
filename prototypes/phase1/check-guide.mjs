@@ -1,7 +1,11 @@
 // 使い方の案内を、本物の Chrome で、キーと、マウスと、指で使う（HLP-01〜04、設計書 4.14、付録 B.11）。並びは check-help.mjs。
 // 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。
 // 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/check-guide.mjs [ja / en] [幅] [高さ]
+import { existsSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import { launch } from './chrome.mjs';
+registerHooks({ resolve: (name, context, next) => next(name.startsWith('.') && existsSync(new URL(`${name}.ts`, context.parentURL)) ? `${name}.ts` : name, context) }); // src/ は、拡張子を省いて書いてある
+const { TEXTS } = await import('../../src/text/index.ts');
 const [only, width = 1366, height = 768] = process.argv.slice(2), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/', q = JSON.stringify;
 const page = await launch(); let bad = 0, good = 0;
 const rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -90,31 +94,28 @@ async function useGuide(language) {
 }
 
 async function followSteps(language) {
-  const ja = language === 'ja';
   await start(language); await see(`mark.click()`); await rest(80);
   const guide = await see(`return [...dialog.querySelectorAll('ol li')].map((li) => { const [action, result] = li.querySelectorAll('p'), strong = (e) => [...e.querySelectorAll('strong')].map((s) => s.textContent); return { action: action.textContent, names: strong(action), result: result.textContent, resultNames: strong(result), numbers: result.textContent.match(/[−+]?\\d[\\d.]*°/g) ?? [] }; })`);
   await key('Escape', { ms: 60 });
   // [ほかの操作] の中にあるものは、狭い窓では、先に開く
   await see(`const b = document.querySelector('.controls button[aria-expanded=false]'); if (b && seen(b)) b.click()`); await rest(60);
-  const label = ja ? '実験' : await see(`return document.querySelector('header label span').textContent`);
-  /** 押すものが、押す順に書いてある */
-  const names = (i, wanted) => { const found = guide[i].names.filter((each) => wanted.includes(each)); if (q(found) !== q(wanted)) throw new Error(`案内の順は ${q(found)}、押す順は ${q(wanted)}`); };
-  const W = ja
-    ? { steer: '30° に曲げる', change: '向きを切り替えた瞬間', wave: '波の図', show: '波', unit: '素子を足す', one: '1 個から', step: 'Step ▶', back: '◀ Step Back', arrows: '矢印の足し算', beam: 'ビーム', zero: '消える向き', pattern: '放射パターン', angle: '目標の角度', run: '▶ Run', pause: '⏸ Pause', reset: 'Reset', gaze: '⛶ 眺める' }
-    : { steer: guide[0].names[0], change: guide[7].names[0], wave: guide[0].names[2], show: guide[0].names[3], unit: guide[1].names[0], one: guide[1].names.at(-1), step: 'Step ▶', back: '◀ Step Back', arrows: guide[4].names[0], beam: guide[4].names.at(-1), zero: guide[5].names[0], pattern: guide[6].names[0], angle: guide[6].names[1], run: '▶ Run', pause: '⏸ Pause', reset: 'Reset', gaze: guide[9].names[0] };
+  const T = TEXTS[language], { controls: C, figures: { titles: F }, looks: { names: L } } = T, label = T.experiment;
+  /** 押すものだけが、押す順に書いてある。labels は、押さずに読む名前 */
+  const names = (i, wanted, labels = []) => { const found = guide[i].names.filter((each) => !labels.includes(each)); if (q(found) !== q(wanted)) throw new Error(`案内の順は ${q(found)}、押す順は ${q(wanted)}`); };
+  const W = { steer: T.experiments['steer-30-1'], change: T.experiments['switch-1'], wave: F.wave, show: T.wave.shows.wave, unit: C.units.element, one: C.one, step: C.step, back: C.stepBack, arrows: F.arrows, beam: L.beam, zero: L.zero, pattern: F.pattern, angle: T.sliders.angle, run: C.run, pause: C.pause, reset: C.reset, gaze: T.gaze.open };
   const times = (i) => Number(/ (\d+) (?:回|times)/.exec(guide[i].action)[1]);
   const twice = async (n, name) => { for (let i = 0; i < n; i += 1) await press(name); };
   let early = '';
   const go = [
-    async () => { names(0, [W.steer, W.wave, W.show]); await choose(label, W.steer); await press(W.wave); await press(W.show); },
-    async () => { names(1, [W.unit, W.one]); await press(W.unit); await press(W.one); },
+    async () => { names(0, [W.steer, W.wave, W.show], [label]); await choose(label, W.steer); await press(W.wave); await press(W.show); },
+    async () => { names(1, [W.unit, W.one], [C.unit]); await press(W.unit); await press(W.one); },
     async () => { names(2, [W.step]); for (let i = 0; i < times(2); i += 1) { await press(W.step); early += await see(`return all()`); } },
     async () => { names(3, [W.back, W.step]); const whole = await behind(); await press(W.back); const less = await behind(); await press(W.step); same('戻して進めると、同じ画面', [less === whole, await behind()], [false, whole]); },
     async () => { names(4, [W.arrows, W.beam]); await press(W.arrows); await press(W.beam); },
     async () => { names(5, [W.zero]); await press(W.zero); },
     async () => { names(6, [W.pattern, W.angle]); await press(W.pattern); await reach(W.angle); for (let i = 0; i < 15; i += 1) await key('ArrowRight', { ms: 8 }); await rest(100); },
-    async () => { names(7, [W.change, W.wave, W.run, W.pause]); await choose(label, W.change); await press(W.wave); await press(W.run); await rest(2500); await press(W.pause); await rest(80); same('止めると、点線が出る', await see(`return document.querySelectorAll('.figure [data-part=front]').length`), 1); },
-    async () => { names(8, [W.reset, W.step]); await press(W.reset); await twice(times(8), W.step); same('時刻が、押した回数の周期', (await clock()).replace(/[^\d.]/g, '').startsWith(String(times(8))), true); },
+    async () => { names(7, [W.change, W.wave, W.run, W.pause], [label]); await choose(label, W.change); await press(W.wave); await press(W.run); await rest(2500); await press(W.pause); await rest(80); same('止めると、点線が出る', await see(`return document.querySelectorAll('.figure [data-part=front]').length`), 1); },
+    async () => { names(8, [W.reset, W.step], [C.unit, C.units.period]); await press(W.reset); await twice(times(8), W.step); same('時刻が、押した回数の周期', (await clock()).replace(/[^\d.]/g, '').startsWith(String(times(8))), true); },
     async () => { names(9, [W.gaze]); const before = await clock(); await press(W.gaze); await rest(400); const r = await see(`const e = [...document.querySelectorAll('dialog, [role=dialog]')].find(seen)?.getBoundingClientRect(); return e ? [Math.round(e.width), Math.round(e.height)] : null`); same('窓いっぱい', r, [Number(width), Number(height)]); await key('Escape', { ms: 150 }); same('Esc で戻る', [await clock(), await see(`return [...document.querySelectorAll('dialog, [role=dialog]')].some(seen)`)], [before, false]); },
   ];
   same('手順の数', guide.length, go.length);

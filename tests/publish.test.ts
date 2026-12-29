@@ -238,9 +238,13 @@ describe('dist の確かめ（REL-01・REL-02）', () => {
     ['assets/index-c.css', 'a{background:url(https://example.com/a.png)}', 'ほかのファイルを読んでいる'],
     ['assets/index-c.css', '@import "https://example.com/a.css";', 'ほかのファイルを読んでいる'],
     // 1I-03
-    ...['url( "a.png")', 'image-set("a.png" 1x)', '-webkit-image-set("a.png" 1x)', 'image("a.png")', 'src("a.png")', 'var(--a, "//example.com/a.png")'].map((value): [string, string, string] => ['assets/index-c.css', `a{background:${value}}`, 'ほかのファイルを読んでいる']),
-    ...['fetch("/a")', 'window.fetch("/a")', 'import("/a.js")', 'importScripts("/a.js")', 'new XMLHttpRequest', 'new WebSocket(a)', 'new EventSource(a)', 'navigator.sendBeacon(a)'].map((code): [string, string, string] => ['assets/index-a_B-1.js', code, '通信する命令がある']),
+    ...['url( "a.png")', 'url(/a.png)', 'url("./a.png")', 'image-set("a.png" 1x)', '-webkit-image-set("a.png" 1x)', 'image("a.png")', 'src("a.png")', 'var(--a, "//example.com/a.png")'].map((value): [string, string, string] => ['assets/index-c.css', `a{background:${value}}`, 'ほかのファイルを読んでいる']),
+    ...['fetch("/a")', 'window.fetch("/a")', 'import("/a.js")', 'importScripts("/a.js")', 'new XMLHttpRequest', 'new WebSocket(a)', 'new EventSource(a)', 'navigator.sendBeacon(a)', 'fetch?.("/a")', 'fetch ("/a")', 'window.fetch ?. ("/a")'].map((code): [string, string, string] => ['assets/index-a_B-1.js', code, '通信する命令がある']),
     ...['https://example.com/a.js', 'http://example.com', 'wss://example.com', 'https://github.com/rex0220/other', 'https://www.w3.org.example.com/'].map((url): [string, string, string] => ['assets/index-a_B-1.js', `a="${url}"`, `決めていない URL がある: ${url}`]),
+    // `https:` を省いた URL（1J-02）
+    ...['"', "'", '`'].map((quote): [string, string, string] => ['assets/index-a_B-1.js', `new Image().src=${quote}//example.org/pixel${quote}`, '決めていない URL がある: //example.org/pixel']),
+    // 埋めたものの後ろにあるものも、見逃さない（1J-05）
+    ...['url("data:image/svg+xml,a"),url("//example.com/a.png")', "url('data:,\"'),url(https://example.com/a.png)", 'url(data:,a),url(b.png)'].map((value): [string, string, string] => ['assets/index-c.css', `a{background:${value}}`, 'ほかのファイルを読んでいる']),
     ['license.txt', null, 'Array Lens の表示が無い'],
     ['license.txt', own.replace('rex0220', 'someone'), 'Array Lens の表示が無い'],
     ['tailwindcss-license.txt', null, 'tailwindcss の表示が無い'],
@@ -273,6 +277,15 @@ describe('dist の確かめ（REL-01・REL-02）', () => {
   it('スタイルに埋めたものと、同じ文書の中を指すもの、注釈の中の URL は通る。スクリプトの中の、決めた URL も通る（1I-03）', () => {
     expect(broken('assets/index-c.css', '/*! https://example.com */a{fill:url(#a);mask:url( "#a");background:url("data:image/png;base64,AA")}')).toEqual({ status: 0, stderr: '' });
     expect(broken('assets/index-a_B-1.js', 'a=["http://www.w3.org/2000/svg","https://react.dev/errors/1","https://github.com/rex0220/array-lens/blob/main/README.md"];prefetch(a)')).toEqual({ status: 0, stderr: '' });
+  });
+
+  it.each(['"', "'", ''])('スタイルに埋めた SVG は、中に名前の URL があっても通る（1J-05、囲み: %j）', (quote) => {
+    const svg = quote === '"' ? "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" : 'data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27/%3E';
+    expect(broken('assets/index-c.css', `a{background:url(${quote}${svg}${quote}) no-repeat}`)).toEqual({ status: 0, stderr: '' });
+  });
+
+  it('スクリプトの中の、URL でない `//` は通る', () => {
+    expect(broken('assets/index-a_B-1.js', 'a="a//b";b="// x";c=/[/]/;d="//";//注釈')).toEqual({ status: 0, stderr: '' });
   });
 
   // アイコンが無くても、数を取り違えない（1I-02）

@@ -34,12 +34,16 @@ const LINKS = { icon: { form: /^favicon\.svg$/, type: 'image/svg+xml' }, stylesh
 /** `index.html` が読むものの、種類ごとの名前。画面は、スクリプト 1 つとスタイル 1 つにまとめる。分かれて、後から読むファイルができたら気づく */
 const USES = /** @type {const} */ ([['script', 'スクリプト'], ['stylesheet', 'スタイル'], ['icon', 'アイコン']]);
 /**
- * スタイルが、ほかのファイルを読む書き方。中に埋めたもの（`data:`）と、同じ文書の中を指すもの（`#`）は、よい。
+ * スタイルが、ほかのファイルを読む書き方。同じ文書の中を指すもの（`#`）は、よい。中に埋めたもの（`data:`）は、先に除く。
  * うっかり混ざったものに気づくためで、わざと隠したものまでは見つけない。本当に通信しないことは、ブラウザーで見る（4.16）
  */
-const READS = /@import|\/\/|\b(?:image-set|image|src)\(|url\(\s*(?!\s*["']?(?:data:|#))/i;
+const READS = /@import|\/\/|\b(?:image-set|image|src)\(|url\(\s*(?!\s*["']?#)/i;
+/** スタイルの注釈と、中に埋めたもの。埋めた SVG は、名前に `http://www.w3.org/` を書く */
+const INERT = [/\/\*[\s\S]*?\*\//g, /url\(\s*(?:"data:[^"\\]*"|'data:[^'\\]*'|data:[^\s"'()\\]*)\s*\)/gi];
 /** スクリプトが通信する命令と、後から別のファイルを読む命令 */
-const TALKS = /\b(?:fetch|importScripts|import)\(|\b(?:XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon)\b/;
+const TALKS = /\b(?:fetch|importScripts|import)\s*(?:\?\.\s*)?\(|\b(?:XMLHttpRequest|WebSocket|WebTransport|EventSource|sendBeacon)\b/;
+/** スクリプトの中の URL。`https:` を省いて、`//` から書いたものも */
+const URLS = /\b(?:https?|wss?):\/\/[^\s"'`)]*|(?<=["'`])\/\/[\w[][^\s"'`)]*/gi;
 /** スクリプトの中に書いてよい URL の始まり。どれも、読みに行くものではない: SVG などの名前、React の間違いの説明、案内のリンク */
 const PLACES = ['http://www.w3.org/', 'https://react.dev/errors/', 'https://github.com/rex0220/array-lens/'];
 /** HTML の空白。`\s` は U+00A0 なども含むが、それで区切ったタグを、ブラウザーは別の名前のタグとして読む */
@@ -70,12 +74,12 @@ if (!isFilled('index.html')) {
   for (const file of files) {
     if (!ALLOWED.some((form) => form.test(file))) problems.push(`公開しないはずのファイルがある: ${file}`);
     // このサイトは、自分のファイルのほかに、何も読まない（GEN-03）
-    if (file.endsWith('.css') && READS.test(read(file).replace(/\/\*[\s\S]*?\*\//g, ''))) problems.push(`${file} が、ほかのファイルを読んでいる`);
+    if (file.endsWith('.css') && READS.test(INERT.reduce((text, form) => text.replace(form, ''), read(file)))) problems.push(`${file} が、ほかのファイルを読んでいる`);
     if (file.endsWith('.js')) {
       const text = read(file);
       const talk = TALKS.exec(text)?.[0];
       if (talk !== undefined) problems.push(`${file} に、通信する命令がある: ${talk}`);
-      for (const [url] of text.matchAll(/\b(?:https?|wss?):\/\/[^\s"'`)]*/gi)) if (!PLACES.some((place) => url.startsWith(place))) problems.push(`${file} に、決めていない URL がある: ${url}`);
+      for (const [url] of text.matchAll(URLS)) if (!PLACES.some((place) => url.startsWith(place))) problems.push(`${file} に、決めていない URL がある: ${url}`);
     }
   }
 

@@ -19,6 +19,8 @@ vi.mock('../../src/text/help', async (original) => {
 
 const BOTH = Object.keys(LANGUAGES) as Language[];
 const plain = (text: string): string => text.replace(/[[\]]/g, '');
+/** `[ ]` の中の名前。helpParts は、見張りを付けてあるので使わない */
+const namesIn = (text: string): readonly string[] => [...text.matchAll(/\[([^\]]+)\]/g)].map(([, name]) => name!);
 const content = (): HTMLElement => within(dialog()).getByRole('tabpanel');
 const tab = (id: HelpTab, language: Language = 'ja'): HTMLElement => within(dialog()).getByRole('tab', { name: HELP_TEXTS[language].tabs[id] });
 const chosen = (): string => within(dialog()).getByRole('tab', { selected: true }).textContent;
@@ -459,10 +461,11 @@ describe('手順（HLP-04）', () => {
     const says = (n: number, ...words: readonly string[]): void => {
       for (const word of words) expect(plain(steps[n - 1]!.join(' ')), `手順 ${n}`).toContain(word);
     };
-    /** 手順 n の文に、押すものが、押した順に書いてある（1H-03） */
-    const tells = (n: number, ...pressed: readonly string[]): void => {
-      const named = [...steps[n - 1]![0].matchAll(/\[([^\]]+)\]/g)].map(([, name]) => name!);
-      expect(named.filter((name) => pressed.includes(name)), `手順 ${n}`).toEqual(pressed);
+    /** 手順 n の文に、押したものだけが、押した順に書いてある（1H-03、1J-03）。labels は、押さずに読む名前 */
+    const tells = (n: number, pressed: readonly string[], labels: readonly string[] = []): void => {
+      const named = namesIn(steps[n - 1]![0]);
+      expect(named.filter((name) => !labels.includes(name)), `手順 ${n}`).toEqual(pressed);
+      expect(named.filter((name) => labels.includes(name)).sort(), `手順 ${n}`).toEqual([...labels].sort());
     };
     /** 手順 n の文の回数だけ、`Step` を押す。1 回ごとに each を呼ぶ */
     const go = (n: number, each: () => void = () => {}): void => {
@@ -482,36 +485,36 @@ describe('手順（HLP-04）', () => {
     pass(1); // 変えた後の、1 回の描き替え
     expect([meter(T.meters.beam), meter(T.meters.phase), actives(), isBooked(), large()]).toEqual(['+30°', '+90°', '8/8', false, titles.wave]);
     says(1, T.experiment, '90°', '30°');
-    tells(1, T.experiments['steer-30-1'], titles.wave, T.wave.shows.wave);
+    tells(1, [T.experiments['steer-30-1'], titles.wave, T.wave.shows.wave], [T.experiment]);
 
     // 2〜4。1 個から足していく。戻して、進める
     press(c.units.element);
     press(c.one);
     expect([actives(), meter(T.meters.beam)]).toEqual(['1/8', T.none]);
-    tells(2, c.units.element, c.one);
+    tells(2, [c.units.element, c.one], [c.unit]);
     says(2, c.unit, T.meters.title, T.meters.beam, T.none);
     const widths: string[] = [];
     go(3, () => widths.push(meter(T.meters.width)));
     expect([actives(), isOff(c.step), widths.map(parseFloat)]).toEqual(['8/8', true, widths.map(parseFloat).sort((a, b) => b - a)]);
-    tells(3, c.step);
+    tells(3, [c.step]);
     says(3, T.meters.width, widths[0]!, widths[2]!, widths[6]!);
     const whole = background();
     press(c.stepBack);
     expect(actives()).toBe('7/8');
     press(c.step);
     expect(background()).toBe(whole);
-    tells(4, c.stepBack, c.step);
+    tells(4, [c.stepBack, c.step]);
 
     // 5〜6。矢印がまっすぐ並び、輪になって閉じる
     press(titles.arrows);
     press(looks.beam);
     expect([large(), parts('arrow', titles.arrows).length, meter(T.meters.look)]).toEqual([titles.arrows, 8, '0.0 dB']);
     expect(story()).toContain(language === 'ja' ? '矢印がまっすぐ並びます' : 'the arrows line up straight');
-    tells(5, titles.arrows, looks.beam);
+    tells(5, [titles.arrows, looks.beam]);
     press(looks.zero);
     expect([meter(T.meters.look), written(sliders.look)]).toEqual([T.zero, '+14.5°']);
     expect(story()).toContain(language === 'ja' ? '矢印が 45° ずつ回って、元の所に戻ります。波が打ち消し合って、消えます' : 'each arrow turns by 45°, and the chain comes back to where it started. The waves cancel out');
-    tells(6, looks.zero);
+    tells(6, [looks.zero]);
     says(6, T.zero, '14.5°', '45°');
 
     // 7。つまみを 45° まで動かす
@@ -520,7 +523,7 @@ describe('手順（HLP-04）', () => {
     for (const angle of [33, 40, 45]) slide(sliders.angle, angle);
     release();
     expect([large(), meter(T.meters.beam), meter(T.meters.phase)]).toEqual([titles.pattern, '+45°', '+127.3°']);
-    tells(7, titles.pattern, sliders.angle);
+    tells(7, [titles.pattern, sliders.angle]);
     says(7, '+45°', T.meters.phase, '127.3°');
 
     // 8。切り替えの途中で止めると、点線が出る
@@ -534,7 +537,7 @@ describe('手順（HLP-04）', () => {
     pass(1); // 図は、次の描き替えで替わる
     expect([parts('front', titles.wave).length > 0, time()]).toEqual([true, expect.stringContaining('4.00')]);
     expect(story()).toContain(language === 'ja' ? 'まだ、正面（0°）へ進んでいます' : 'still heading straight ahead (0°)');
-    tells(8, T.experiments['switch-1'], titles.wave, c.run, c.pause);
+    tells(8, [T.experiments['switch-1'], titles.wave, c.run, c.pause], [T.experiment]);
 
     // 9。1 周期ずつ、8 周期後まで
     press(c.reset);
@@ -543,7 +546,7 @@ describe('手順（HLP-04）', () => {
     go(9, () => times.push(parseFloat(/[\d.]+/.exec(time())![0])));
     expect(times).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(story()).toMatch(/8\.00 (?:波長まで|wavelengths)/);
-    tells(9, c.reset, c.step);
+    tells(9, [c.reset, c.step], [c.unit, c.units.period]);
     says(9, c.unit, c.units.period);
 
     // 10。眺めて、戻る
@@ -552,7 +555,7 @@ describe('手順（HLP-04）', () => {
     expect(dialog().textContent).toContain(T.gaze.beam(''));
     fireEvent.click(within(dialog()).getByRole('button', { name: T.gaze.back }));
     expect([dialogOrNull(), background() === left, figure(titles.wave) !== null, slider(sliders.angle).value]).toEqual([null, true, true, '30']);
-    tells(10, T.gaze.open);
+    tells(10, [T.gaze.open]);
     says(10, T.gaze.back);
   });
 });

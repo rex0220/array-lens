@@ -31,6 +31,13 @@ function screenNames(language: Language): ReadonlyMap<string, ReadonlySet<string
 const NAMES: Readonly<Record<Language, ReadonlyMap<string, ReadonlySet<string>>>> = { ja: screenNames('ja'), en: screenNames('en') };
 
 describe('案内の文（HLP-04）', () => {
+  // 案内の文を、押す順に読めるように（1J-03）。押したものとその順は、tests/ui/help.test.tsx で比べる
+  it('手順の文に、押す順を逆にする言い方が無い', () => {
+    const REVERSED = /前に|後[でに]|\bbefore\b|\bafter (?:\w+ing\b|(?:the |you )?\[|you\b)|\bonce\b/i;
+    for (const wrong of ['[A] の前に [B] を押します。', '[A] を押す前に [B] を押します。', '[B] を押した後で [A]', 'Press [A] after [B].', 'Press [A] after pressing [B].', 'Press [A] after you press [B].', 'Before pressing [A], press [B].', 'Press [A] once [B] is on.']) expect(wrong).toMatch(REVERSED);
+    for (const language of BOTH) for (const [action] of HELP_TEXTS[language].start.steps) expect(action).not.toMatch(REVERSED);
+  });
+
   it('日本語と英語で、鍵と、行と手順の数がそろう。空の文と、使わない言葉が無い', () => {
     const [ja, en] = BOTH.map((language) => stringsOf(HELP_TEXTS[language]));
     expect(en!.map(([path]) => path)).toEqual(ja!.map(([path]) => path));
