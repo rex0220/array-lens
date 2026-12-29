@@ -3,12 +3,14 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-export async function launch({ text = 16, more = [] } = {}) {
+/** 描き替えの回数の制限を外し、GPU を使わない。描き替えを待つ並びの検査が、同じ画面のまま速くなる（付録 B.13）。時間を測る道具には使わない */
+const FAST = ['--disable-frame-rate-limit', '--disable-gpu'];
+export async function launch({ text = 16, fast = false, more = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'al-chrome-'));
   // 利用者が、ブラウザーの設定で文字を大きくしたのと同じ。CSS で変えると、並びの切り替え（rem）に効かない
   if (text !== 16) { mkdirSync(join(dir, 'Default')); writeFileSync(join(dir, 'Default', 'Preferences'), JSON.stringify({ webkit: { webprefs: { default_font_size: text, default_fixed_font_size: text } } })); }
-  const child = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', ...(process.env.BARS ? [] : ['--hide-scrollbars']), '--mute-audio', '--allow-file-access-from-files', ...more, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  const ws = await new Promise((ok, no) => { let s = ''; child.stderr.on('data', (d) => { s += d; const m = s.match(/DevTools listening on (ws:\S+)/); if (m) ok(m[1]); }); setTimeout(() => no(new Error(s)), 15000); });
+  const child = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', ...(process.env.BARS ? [] : ['--hide-scrollbars']), '--mute-audio', '--allow-file-access-from-files', ...(fast ? FAST : []), ...more, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const ws = await new Promise((ok, no) => { let s = ''; child.stderr.on('data', (d) => { s += d; const m = s.match(/DevTools listening on (ws:\S+)/); if (m) { clearTimeout(late); ok(m[1]); } }); const late = setTimeout(() => no(new Error(s)), 15000); /* 片付けないと、早く終わっても、Node がこの時まで残る */ });
   const port = new URL(ws).port;
   const page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page');
   const sock = new WebSocket(page.webSocketDebuggerUrl);

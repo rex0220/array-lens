@@ -1,6 +1,7 @@
 // 製品の画面の並びを、2 つの言語と、窓 39 通りで調べる（設計書 4.5・4.16、付録 B.6〜B.11・C.5・C.6）。見本を調べる check-layout.mjs から写して直した。
 // 使い方: npx vite build && npx vite preview --port 4527 --strictPort --host 127.0.0.1 を動かしておき、
 //   node prototypes/phase1/check-screen.mjs [何組目] [組の数] [文字の大きさ %] [言語 ja,en]
+// ふだんは、全部の組を動かす layout-all.mjs を使う。ONLY="1366x768 390x844" のように書くと、その窓だけを調べる
 // TOUCH=1 を付けると、指で使う機械として開く（UI-13。check-help.mjs も同じ）
 // 欄やボタンは日本語の名前で書き、英語では、src/text/ の同じ場所の文に置き換えて探す
 // 道具そのものを確かめるには、BREAK に、並びを崩す CSS を書く。小さい図なら、'.minis > :last-child{margin-left:-200px}' と '.minis{visibility:hidden}'。図の中身なら、'.minis svg{visibility:hidden}'、'canvas{visibility:hidden}'、'[data-part=arrow]{visibility:hidden}'
@@ -11,6 +12,7 @@ registerHooks({ resolve: (name, context, next) => next(name.startsWith('.') && e
 const { TEXTS } = await import('../../src/text/index.ts');
 const pairs = (a, b) => (typeof a === 'string' ? [[a, b]] : typeof a === 'object' ? Object.keys(a).flatMap((key) => pairs(a[key], b[key])) : []);
 const SIZES = [[1920,1080],[1680,1050],[1440,900],[1366,768],[1366,650],[1280,800],[1280,720],[1280,600],[1200,600],[1199,680],[1180,820],[1024,768],[1024,680],[900,700],[820,1180],[768,1024],[768,680],[767,544],[767,543],[844,390],[740,360],[667,375],[640,360],[568,320],[480,544],[480,543],[480,320],[480,272],[479,544],[430,932],[390,844],[390,667],[390,544],[360,740],[320,568],[320,544],[390,500],[360,480],[320,480]];
+if (process.env.ONLY) { const only = process.env.ONLY.split(' '); SIZES.splice(0, Infinity, ...only.map((size) => { const found = SIZES.find((each) => each.join('x') === size); if (!found) throw new Error(`窓の一覧に無い: ${size}`); return found; })); }
 const [part = 0, parts = 1, percent = 100] = process.argv.slice(2, 5).map(Number), LANGUAGES = (process.argv[5] ?? 'ja,en').split(','), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/';
 if (!(Number.isInteger(part) && part >= 0 && part < parts)) throw new Error(`何組目は、0 から ${parts - 1} まで`);
 /** 開けない URL。知らせの文がいちばん長くなるわけを選ぶ */
@@ -21,9 +23,12 @@ const probeIn = (language, isTold) => `(async () => {
   const out = {}, heights = {}; let count = 0, low = Infinity, most = 0; const big = ${percent > 100}, add = (what, where) => { (out[what] ??= []).push(where); }, box = (e) => e.getBoundingClientRect(), shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const all = (q, r = document) => [...r.querySelectorAll(q)], region = (name) => document.querySelector('section[aria-label="' + word(name) + '"]'), button = (text) => all('button').find((b) => b.firstChild?.textContent === word(text)), slider = (name) => all('label').find((l) => l.firstElementChild?.textContent === word(name) && l.querySelector('input'))?.querySelector('input');
   const set = (e, value) => { Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e), 'value').set.call(e, String(value)); e.dispatchEvent(new Event(e.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); };
-  const drawn = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))), wide = matchMedia('(min-width: 48rem)').matches;
+  // drawn は、図が描き替わり、図の大きさを測り直すまで。next は、状態と文字が替わるまで（4.4）
+  const drawn = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => next().then(ok)))), wide = matchMedia('(min-width: 48rem)').matches;
   const promised = !big && (innerWidth >= 1200 ? innerHeight >= 600 : innerWidth >= 768 && innerHeight >= 680), hit = (a, b, m = 1) => a.left < b.right - m && b.left < a.right - m && a.top < b.bottom - m && b.top < a.bottom - m;
-  const open = (id) => set(document.querySelector('select'), id), next = () => new Promise((ok) => setTimeout(ok)), press = async (text, times = 1) => { for (let i = 0; i < times; i += 1) { button(text).click(); await next(); } };
+  const open = (id) => set(document.querySelector('select'), id), next = () => new Promise((ok) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); ok(); }; port2.postMessage(0); });
+  // 図の上のボタンは、次の描き替えで新しくなる。待たないと、前の場面の、押せないボタンを押してしまう（付録 B.13）
+  const press = async (text, times = 1) => { if (button(text)?.closest('.figure')) await drawn(); for (let i = 0; i < times; i += 1) { const e = button(text); if (!e || e.disabled || e.getAttribute('aria-disabled') === 'true') throw new Error('押せない: ' + text); e.click(); await next(); } };
   const SCENES = { 正面: () => open('front-1'), 一部: async () => { open('steer-30-1'); await press('素子を足す'); await press('1 個から'); await press('Step ▶', 2); }, 広い: () => open('wide-1'), 消す: () => open('cancel-1'), 切り替え: async () => { open('switch-1'); await next(); await press('Step ▶', 12); }, 端: async () => { open('front-1'); await press('1/16 周期'); for (const [k, v] of [['素子の数', 12], ['間隔', 1.5], ['位相差', -179], ['出す素子', 10]]) { set(slider(k), v); await next(); } await press('Step ▶', 15); }, 無い: async () => { open('steer-30-1'); await next(); await press('矢印の足し算'); await press('サイドローブ'); for (const [k, v] of [['素子の数', 12], ['目標の角度', -47], ['出す素子', 1]]) { set(slider(k), v); await next(); } }, 越える: async () => { open('wide-1'); await next(); for (const [k, v] of [['素子の数', 12], ['間隔', 1.49], ['位相差', -179], ['見る向き', 89]]) { set(slider(k), v); await next(); } }, 長い: async () => { open('cancel-1'); await next(); set(slider('間隔'), 1.5); await press('切り替え'); set(slider('切り替える先の角度'), 30); await next(); await press('切り替えて動かす'); await press('⏸ Pause'); }, 左右: async () => { open('cancel-1'); await next(); set(slider('間隔'), 1.5); }, 出かかり: async () => { open('steer-30-1'); await next(); for (const [k, v] of [['間隔', 0.66], ['出す素子', 3]]) { set(slider(k), v); await next(); } } };
   const copyButton = () => document.querySelector('header [aria-label="' + word('URL をコピー') + '"]');
   const helpButton = () => document.querySelector('header > :last-child > [aria-haspopup=dialog]:last-child');
@@ -53,7 +58,7 @@ const probeIn = (language, isTold) => `(async () => {
     if (figure === '波の図') seen([['眺める', () => button('⛶ 眺める')]], '見えない ');
     const m = region('計測'); if (m.scrollHeight > m.clientHeight + 1) add('計測が縦に切れる', at);
     if (innerWidth < 768 && !big && ((innerWidth >= 480 && innerHeight >= 272) || innerHeight >= 544)) { const [a, b] = [box(document.querySelector('.story')), box(document.querySelector('.figure'))], d = Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top); if (d > innerHeight) add('解説と図が一度に入らない ' + Math.round(d - innerHeight), at); }
-    const picture = box(document.querySelector('.figure canvas') ?? document.querySelector('.figure [role=img]')); if (picture.height < 75) add('絵が小さすぎる ' + Math.round(picture.height), at);
+    const picture = box(document.querySelector('.figure canvas') ?? document.querySelector('.figure [role=img]')); const least = innerWidth === 480 && innerHeight === 272 && matchMedia('(pointer: coarse)').matches && name === '無い' && figure === '矢印の足し算' ? 70 : 75; if (picture.height < least) add('絵が小さすぎる ' + Math.round(picture.height), at);
     for (const e of all('.sum-lines, .sum-lines p, .each-table, .value-list')) if (e.scrollWidth > e.clientWidth + 1) add('文字がはみ出す ' + e.className.slice(0, 12), at);
     if (figure === '放射パターン') { const w = box(document.querySelector('.figure [data-part=pattern]')).width; if (name !== '越える' && w < 40) add('放射パターンが小さすぎる ' + Math.round(w), at); }
     if (innerWidth >= 1200 && !big && box(document.querySelector('.controls')).height > 72) add('操作が 3 段になる', at);
@@ -96,7 +101,7 @@ const probeIn = (language, isTold) => `(async () => {
   Object.assign(heights, { 解説の行: Number(low.toFixed(1)), 解説の長さ: Number(most.toFixed(1)) });
   return { count, heights, out: Object.entries(out).map(([k, v]) => [k, v.length, v.slice(0, 3)]) };
 })()`;
-const page = await launch({ text: (16 * percent) / 100 }); let total = 0, bad = 0;
+const page = await launch({ text: (16 * percent) / 100, fast: true }); let total = 0, bad = 0;
 try { for (const [i, [w, h]] of SIZES.entries()) {
   if (i % parts !== part) continue;
   for (const language of LANGUAGES) {

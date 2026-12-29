@@ -1,4 +1,5 @@
 // 使い方の案内の並びを、窓 39 通り、2 つの言語、5 つのタブで調べる（設計書 4.14・4.16、付録 B.11）。動きは check-guide.mjs。
+// ふだんは layout-all.mjs から動かす。
 // 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/check-help.mjs [何組目] [組の数] [文字の大きさ %] [写真を置く場所]
 // 道具そのものを確かめるには、BREAK に、並びを崩す CSS を書く
 import { launch } from './chrome.mjs';
@@ -40,7 +41,7 @@ const probe = `(async () => {
   }
   return { count, most: Number(most.toFixed(1)), out: Object.entries(out).map(([k, v]) => [k, v.length, v.slice(0, 3)]) };
 })()`;
-const page = await launch({ text: (16 * percent) / 100 }); let total = 0, bad = 0;
+const page = await launch({ text: (16 * percent) / 100, fast: true }); let total = 0, bad = 0;
 try {
   for (const [i, [w, h]] of SIZES.entries()) {
     if (i % parts !== part) continue;
