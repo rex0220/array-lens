@@ -86,9 +86,9 @@ const isFilled = (path) => existsSync(join(dir, path)) && statSync(join(dir, pat
 const read = (path) => (isFilled(path) ? readFileSync(join(dir, path), 'utf8') : '');
 
 /**
- * PNG の、書いてある幅と高さと、絵が終わりまであるか。PNG として読めなければ null（1bA-05）。
- * 部分（長さ・名前・中身・検査の値）を初めから終わりまで順に読み、絵のデータを展開して、長さを大きさとくらべる。
- * 通すのは、撮った画像の形（8 ビット、RGB か RGBA、インターレース無し）だけ
+ * PNG の、書いてある幅と高さと、絵が終わりまで描けるか。PNG として読めなければ null（1bA-05、1bB-02）。
+ * 部分（長さ・名前・中身・検査の値）を初めから終わりまで順に読み、絵のデータを展開して、長さと、行ごとの初めの印（0〜4）を見る。
+ * 通すのは、撮った画像の形（初め・絵・終わりの部分だけ、8 ビット、RGB か RGBA、インターレース無し）だけ
  * @param {string} path
  */
 function pictureOf(path) {
@@ -105,15 +105,16 @@ function pictureOf(path) {
     at = end + 4;
   }
   const header = parts[0]?.data;
-  // 初めと終わりが 1 つずつで、絵のデータは、続けて並ぶ
-  if (header?.length !== 13 || !/^IHDR (?:(?!IHDR|IEND|IDAT)\w{4} )*(?:IDAT )+(?:(?!IHDR|IEND|IDAT)\w{4} )*IEND$/.test(parts.map(({ name }) => name).join(' '))) return null;
+  // ほかの部分は、絵の見え方を変えることがあり、知らない部分が 1 つあるだけで開けないこともある。終わりの部分は、いつも空
+  if (header?.length !== 13 || !/^IHDR (?:IDAT )+IEND$/.test(parts.map(({ name }) => name).join(' ')) || parts.at(-1)?.data.length !== 0) return null;
   const [width, height, depth, color, ...rest] = [header.readUInt32BE(0), header.readUInt32BE(4), ...header.subarray(8)];
   const colors = color === 2 ? 3 : color === 6 ? 4 : 0;
   if (depth !== 8 || colors === 0 || rest.some((each) => each !== 0)) return null;
-  const length = height * (1 + width * colors);
+  const row = 1 + width * colors;
+  const length = height * row;
   try {
     const pixels = inflateSync(Buffer.concat(parts.filter(({ name }) => name === 'IDAT').map(({ data }) => data)), { maxOutputLength: length + 1 });
-    return { width, height, isWhole: pixels.length === length };
+    return { width, height, isWhole: pixels.length === length && pixels.every((each, at) => at % row !== 0 || each <= 4) };
   } catch {
     return { width, height, isWhole: false };
   }
@@ -143,6 +144,8 @@ if (!isFilled('index.html')) {
   const loaded = [];
   /** `meta` の名前と中身 @type {Map<string, string>} */
   const metas = new Map();
+  /** 文字コードを書いた `meta`。見出しの名前とは、分けて数える（1bB-01） @type {string[]} */
+  const charsets = [];
   const rest = read('index.html')
     .replace(/^<!doctype html>/i, '')
     .replace(TAG, (tag, script, name) => {
@@ -164,8 +167,12 @@ if (!isFilled('index.html')) {
       if (kind === 'meta') {
         const [[key, name] = ['', ''], ...others] = attributes.filter(([each]) => each !== 'content');
         // `og:` で始まるものは `property`、ほかは `name` で書く。違うと、貼った先が読まない
+        if (attributes.some(([each]) => each === 'charset')) {
+          charsets.push(tag);
+          return '';
+        }
         if (key === '' || others.length > 0) problems.push(`index.html に、名前がちょうど 1 つでない meta がある: ${tag}`);
-        else if (key !== 'charset' && key !== (name.startsWith('og:') ? 'property' : 'name')) problems.push(`index.html の meta が、違う属性で名前を書いている: ${tag}`);
+        else if (key !== (name.startsWith('og:') ? 'property' : 'name')) problems.push(`index.html の meta が、違う属性で名前を書いている: ${tag}`);
         if (metas.has(name)) problems.push(`index.html に、同じ名前の meta が 2 つある: ${name}`);
         metas.set(name, content.trim());
       }
@@ -183,6 +190,10 @@ if (!isFilled('index.html')) {
   for (const file of files) if (file.startsWith('assets/') && !loaded.some(({ path }) => path === file)) problems.push(`index.html の読まないファイルがある: ${file}`);
   if (!hasRoot) problems.push('index.html に、画面を描く場所（id="root"）が無い');
 
+  if (charsets.length !== 1 || !/^<meta charset="utf-8" ?\/?>$/i.test(charsets[0] ?? '')) problems.push('index.html の文字コードの指定が、UTF-8 ちょうど 1 つでない');
+  // 無いと、スマートフォンが、広い窓の画面を縮めて出す
+  if (!metas.get('viewport')) problems.push('index.html に、viewport が無いか、空');
+
   // リンクの見出し。無くても、間違っていても、サイトを開いただけでは気づかない（REL-03）
   for (const [name, value] of PREVIEW) {
     const written = metas.get(name) ?? '';
@@ -193,7 +204,7 @@ if (!isFilled('index.html')) {
   const picture = pictureOf(CARD.file);
   if (picture === null) problems.push(`リンクの画像 ${CARD.file} が無いか、PNG として読めない`);
   else if (picture.width !== CARD.width || picture.height !== CARD.height) problems.push(`リンクの画像 ${CARD.file} が ${CARD.width}×${CARD.height} でない: ${picture.width}×${picture.height}`);
-  else if (!picture.isWhole) problems.push(`リンクの画像 ${CARD.file} の絵が、終わりまで無い`);
+  else if (!picture.isWhole) problems.push(`リンクの画像 ${CARD.file} の絵が、終わりまで描けない`);
 
   // 表示は、もとの文と照らし合わせる
   for (const [name = '', from = '', place = ''] of LICENSES) {

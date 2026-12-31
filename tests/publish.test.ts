@@ -324,6 +324,8 @@ describe('dist の確かめ（REL-01〜03）', () => {
     for (const to of [() => '', contentOf(''), contentOf(' \n')]) refuses(swapped(name, to), `リンクの見出し ${name} が無いか、空`);
     for (const twice of [(tag: string) => tag + tag, (tag: string) => tag + other(tag), (tag: string) => other(tag) + tag]) refuses(swapped(name, twice), `同じ名前の meta が 2 つある: ${name}`);
     refuses(swapped(name, other), '違う属性で名前を書いている');
+    // 文字コードの属性で書いたものは、見出しに数えない（1bB-01）
+    refuses(swapped(name, (tag) => tag.replace(/(?:property|name)=/, 'charset=')), `リンクの見出し ${name} が無いか、空`);
   });
   it.each(LABELS.filter((name) => name !== 'og:image:alt'))('リンクの見出し %s の値が違えば、断る', (name) => {
     refuses(swapped(name, contentOf('別の値')), name.endsWith('description') ? 'og:description が、ページの説明と違う' : `リンクの見出し ${name} が ${contentIn(name)} でない: 別の値`);
@@ -339,6 +341,24 @@ describe('dist の確かめ（REL-01〜03）', () => {
     refuses(swapped('og:title', (tag) => tag.replace('property=', 'name="title" property=')), '名前がちょうど 1 つでない meta がある');
     refuses(swapped('og:title', (tag) => tag.replace(/property="[^"]*" /, '')), '名前がちょうど 1 つでない meta がある');
     for (const name of ['viewport', 'color-scheme']) refuses(swapped(name, (tag) => tag + tag), `同じ名前の meta が 2 つある: ${name}`);
+  });
+
+  const CHARSET = '<meta charset="UTF-8" />';
+  it.each([
+    ['無い', ''],
+    ['空', '<meta charset="" />'],
+    ['値の無い', '<meta charset />'],
+    ['別の', '<meta charset="shift_jis" />'],
+    ['2 つある', CHARSET + CHARSET],
+    ['別のものと並ぶ', `<meta charset="shift_jis" />${CHARSET}`],
+    ['見出しと一緒に書いた', '<meta charset="UTF-8" name="title" content="Array Lens" />'],
+    ['見出しの名前を書いた', `${CHARSET}<meta charset="og:title" content="Array Lens" />`],
+  ])('%s文字コードの指定を断る（1bB-01）', (_, to) => {
+    expect(PAGE.split(CHARSET)).toHaveLength(2);
+    refuses(PAGE.replace(CHARSET, to), '文字コードの指定が、UTF-8 ちょうど 1 つでない');
+  });
+  it('viewport が、無くても、空でも、断る', () => {
+    for (const to of [() => '', contentOf(''), contentOf(' ')]) refuses(swapped('viewport', to), 'viewport が無いか、空');
   });
 
   /** PNG の部分 1 つ。長さと検査の値は、正しい */
@@ -360,10 +380,16 @@ describe('dist の確かめ（REL-01〜03）', () => {
   };
   /** 絵のデータ。色の数だけのバイトが、幅の数だけ並び、行の初めに 1 バイト付く */
   const pixels = (length = 630 * (1 + 1200 * 3)): Buffer => deflateSync(Buffer.alloc(length));
+  /** 1 つの行の初めの印だけを替えた絵。印は、行の色を元に戻す計算の番号で、0〜4 しか無い */
+  const marked = (line: number, mark: number): Buffer => {
+    const data = Buffer.alloc(630 * 3601);
+    data[line * 3601] = mark;
+    return deflateSync(data);
+  };
   const png = (...parts: readonly Buffer[]): Buffer => Buffer.concat([MARK, ...parts]);
   it('撮った画像の形なら通る。絵のデータは、いくつに分かれていてもよい', () => {
     const [half, data] = [1000, pixels()];
-    for (const image of [CARD, png(header(), chunk('IDAT', data), IEND), png(header(), chunk('sRGB', Buffer.from([0])), chunk('IDAT', data.subarray(0, half)), chunk('IDAT', data.subarray(half)), chunk('tEXt', Buffer.from('a')), IEND), png(header(1200, 630, 8, 6), chunk('IDAT', pixels(630 * (1 + 1200 * 4))), IEND)]) {
+    for (const image of [CARD, png(header(), chunk('IDAT', data), IEND), png(header(), chunk('IDAT', data.subarray(0, half)), chunk('IDAT', data.subarray(half)), IEND), png(header(), chunk('IDAT', marked(629, 4)), IEND), png(header(1200, 630, 8, 6), chunk('IDAT', pixels(630 * (1 + 1200 * 4))), IEND)]) {
       expect(broken('card.png', image)).toEqual({ status: 0, stderr: '' });
     }
   });
@@ -373,7 +399,7 @@ describe('dist の確かめ（REL-01〜03）', () => {
     return bytes;
   };
   const UNREADABLE = 'リンクの画像 card.png が無いか、PNG として読めない';
-  const PARTIAL = 'リンクの画像 card.png の絵が、終わりまで無い';
+  const PARTIAL = 'リンクの画像 card.png の絵が、終わりまで描けない';
   it.each<[what: string, content: Buffer | null, message: string]>([
     ['無い画像', null, UNREADABLE],
     ['空の画像', Buffer.alloc(0), UNREADABLE],
@@ -389,6 +415,14 @@ describe('dist の確かめ（REL-01〜03）', () => {
     ['16 ビットの画像', png(header(1200, 630, 16), chunk('IDAT', pixels(630 * (1 + 1200 * 6))), IEND), UNREADABLE],
     ['色の表を使う画像', png(header(1200, 630, 8, 3), chunk('IDAT', pixels(630 * 1201)), IEND), UNREADABLE],
     ['インターレースの画像', png(header(1200, 630, 8, 2, 0, 0, 1), chunk('IDAT', pixels()), IEND), UNREADABLE],
+    // 長さも検査の値も正しいが、撮った画像には無い部分がある（1bB-02）
+    ['知らない部分のある画像', png(header(), chunk('ABCD', Buffer.from([1])), chunk('IDAT', pixels()), IEND), UNREADABLE],
+    ['絵の前に説明の付いた画像', png(header(), chunk('tEXt', Buffer.from('a')), chunk('IDAT', pixels()), IEND), UNREADABLE],
+    ['絵の後に説明の付いた画像', png(header(), chunk('IDAT', pixels()), chunk('tEXt', Buffer.from('a')), IEND), UNREADABLE],
+    ['終わりの部分に中身のある画像', png(header(), chunk('IDAT', pixels()), chunk('IEND', Buffer.from([1]))), UNREADABLE],
+    ['初めの行の印が 5 の画像', png(header(), chunk('IDAT', marked(0, 5)), IEND), PARTIAL],
+    ['終わりの行の印が 5 の画像', png(header(), chunk('IDAT', marked(629, 5)), IEND), PARTIAL],
+    ['途中の行の印が 255 の画像', png(header(), chunk('IDAT', marked(300, 255)), IEND), PARTIAL],
     // 部分の形も検査の値も正しいが、絵が無い（1bA-05）
     ['絵の中身が空の画像', png(header(), chunk('IDAT'), IEND), PARTIAL],
     ['展開できない画像', png(header(), chunk('IDAT', Buffer.from('絵ではないもの')), IEND), PARTIAL],
