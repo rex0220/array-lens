@@ -412,10 +412,10 @@ describe('状態・記録・動きを変えない（HLP-03）', () => {
 });
 
 describe('手順（HLP-04）', () => {
-  /** 手順を始める前の画面。needsReset は、手順の前に書いたとおり、`Reset` が要るもの */
+  /** 手順を始める前の画面。isChosen は、もう「30° に曲げる」を選んでいて、手順の前に書いたとおり、ほかの実験を一度選ぶもの */
   interface Start {
     readonly reach: (language: Language) => void;
-    readonly needsReset?: boolean;
+    readonly isChosen?: boolean;
   }
   const starts: Readonly<Record<string, Start>> = {
     開いたばかり: { reach: () => {} },
@@ -429,7 +429,7 @@ describe('手順（HLP-04）', () => {
       },
     },
     '「30° に曲げる」を選んで、設定を変えた後': {
-      needsReset: true,
+      isChosen: true,
       reach: (language) => {
         const t = TEXTS[language];
         choose('steer-30-1');
@@ -439,19 +439,19 @@ describe('手順（HLP-04）', () => {
         press(t.looks.names.side);
       },
     },
-    '「30° に曲げる」の共有 URL から開いた': { needsReset: true, reach: () => goTo('v=1&e=steer-30-1&n=6&d=0.7&p=-40&on=3&t=11&look=20&fig=pattern&show=mean&tab=change&unit=element') },
+    '「30° に曲げる」の共有 URL から開いた': { isChosen: true, reach: () => goTo('v=1&e=steer-30-1&n=6&d=0.7&p=-40&on=3&t=11&look=20&fig=pattern&show=mean&tab=change&unit=element') },
   };
   const cases = BOTH.flatMap((language) => Object.entries(starts).map(([name, start]) => [language, name, start] as const));
 
-  it.each(cases)('%s、%s: 書いたとおりに押すと、書いたとおりになる', (language, _, { reach, needsReset = false }) => {
+  it.each(cases)('%s、%s: 書いたとおりに押すと、書いたとおりになる', (language, _, { reach, isChosen = false }) => {
     const T = TEXTS[language];
     const { controls: c, figures: { titles }, looks: { names: looks }, sliders } = T;
     const { before: ready, steps } = HELP_TEXTS[language].start;
     show();
     speak(language);
     reach(language);
-    for (const word of [T.experiments['steer-30-1'], c.reset]) expect(ready).toContain(`[${word}]`);
-    if (needsReset) press(c.reset);
+    expect(namesIn(ready)).toEqual([T.experiments['steer-30-1']]);
+    if (isChosen) choose('switch-1');
 
     const meter = (name: string): string => meters(T.meters.title)[name]!.replaceAll('\u00a0', ' ');
     const story = (): string => region(T.story.title).textContent.replaceAll('\u00a0', ' ');
@@ -480,20 +480,17 @@ describe('手順（HLP-04）', () => {
     const actives = (): string => written(sliders.active);
 
     // 1。30° に曲げる
-    if (!needsReset) choose('steer-30-1');
-    press(titles.wave);
-    press(T.wave.shows.wave);
+    choose('steer-30-1');
     pass(1); // 変えた後の、1 回の描き替え
-    expect([meter(T.meters.beam), meter(T.meters.phase), actives(), isBooked(), large()]).toEqual(['+30°', '+90°', '8/8', false, titles.wave]);
+    expect([meter(T.meters.beam), meter(T.meters.phase), actives(), isBooked(), large(), isPressed(T.wave.shows.wave), isPressed(c.units.element)]).toEqual(['+30°', '+90°', '8/8', false, titles.wave, true, true]);
     says(1, T.experiment, '90°', '30°');
-    tells(1, [T.experiments['steer-30-1'], titles.wave, T.wave.shows.wave], [T.experiment]);
+    tells(1, [T.experiments['steer-30-1']], [T.experiment]);
 
     // 2〜4。1 個から足していく。戻して、進める
-    press(c.units.element);
     press(c.one);
     expect([actives(), meter(T.meters.beam)]).toEqual(['1/8', T.none]);
-    tells(2, [c.units.element, c.one], [c.unit]);
-    says(2, c.unit, T.meters.title, T.meters.beam, T.none);
+    tells(2, [c.one]);
+    says(2, c.unit, c.units.element, c.step, T.meters.title, T.meters.beam, T.none);
     const widths: string[] = [];
     go(3, () => widths.push(meter(T.meters.width)));
     expect([actives(), isOff(c.step), widths.map(parseFloat)]).toEqual(['8/8', true, widths.map(parseFloat).sort((a, b) => b - a)]);
@@ -529,8 +526,7 @@ describe('手順（HLP-04）', () => {
 
     // 8。切り替えの途中で止めると、点線が出る
     choose('switch-1');
-    press(titles.wave);
-    expect(parts('front', titles.wave)).toEqual([]);
+    expect([large(), parts('front', titles.wave)]).toEqual([titles.wave, []]);
     press(c.run);
     pass(isPressed(c.speeds[0.25]) ? 161 : 41, 100); // 4 周期。初めの 1 回は、時刻を覚えるだけ
     expect(parts('front', titles.wave)).toEqual([]);
@@ -538,7 +534,8 @@ describe('手順（HLP-04）', () => {
     pass(1); // 図は、次の描き替えで替わる
     expect([parts('front', titles.wave).length > 0, time()]).toEqual([true, expect.stringContaining('4.00')]);
     expect(story()).toContain(language === 'ja' ? 'まだ、正面（0°）へ進んでいます' : 'still heading straight ahead (0°)');
-    tells(8, [T.experiments['switch-1'], titles.wave, c.run, c.pause], [T.experiment]);
+    tells(8, [T.experiments['switch-1'], c.run, c.pause], [T.experiment]);
+    says(8, titles.wave);
 
     // 9。1 周期ずつ、8 周期後まで
     press(c.reset);
@@ -547,7 +544,7 @@ describe('手順（HLP-04）', () => {
     go(9, () => times.push(parseFloat(/[\d.]+/.exec(time())![0])));
     expect(times).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(story()).toMatch(/8\.00 (?:波長まで|wavelengths)/);
-    tells(9, [c.reset, c.step], [c.unit, c.units.period]);
+    tells(9, [c.reset, c.step]);
     says(9, c.unit, c.units.period);
 
     // 10。眺めて、戻る

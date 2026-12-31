@@ -3,9 +3,11 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 import { afterAll, describe, expect, it } from 'vitest';
+import { TEXTS } from '../src/text';
 
-// 公開のしくみ（REL-01・REL-02・TST-03、docs/architecture.md 4.17）。Reactor Lens のテストを写して直した
+// 公開のしくみ（REL-01〜03・TST-03、docs/architecture.md 4.17・5.6）。Reactor Lens のテストを写して直した
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -138,20 +140,56 @@ describe('古い版を公開しない確かめ（REL-01）', () => {
   });
 });
 
-describe('dist の確かめ（REL-01・REL-02）', () => {
+const SOURCE = readFileSync(join(root, 'index.html'), 'utf8');
+/** 本物の `index.html` の、`meta` の行 */
+const METAS = [...SOURCE.matchAll(/<meta [^>]*>/g)].map(([tag]) => tag);
+const metaOf = (name: string): string => METAS.find((tag) => tag.includes(`="${name}"`))!;
+const contentIn = (name: string): string => /content="([^"]*)"/.exec(metaOf(name))![1]!;
+const CARD = readFileSync(join(root, 'public/card.png'));
+
+describe('リンクの見出し（REL-03、5.6）', () => {
+  it('題名はページの題、説明はページの説明と同じ。日本語と英語の両方で書く', () => {
+    expect([contentIn('og:title'), contentIn('og:site_name')]).toEqual([/<title>(.*)<\/title>/.exec(SOURCE)![1], TEXTS.ja.title]);
+    expect(contentIn('og:description')).toBe(contentIn('description'));
+    expect(contentIn('description')).toMatch(/動かないアンテナがビームの向きを変えるしくみ[\s\S]*steers its beam without moving/);
+  });
+
+  it('場所は公開するサイトで、画像はその中にある', () => {
+    const site = 'https://rex0220.github.io/array-lens/';
+    expect([contentIn('og:url'), contentIn('og:image')]).toEqual([site, `${site}card.png`]);
+    expect(readFileSync(join(root, 'README.md'), 'utf8')).toContain(`<${site}>`);
+  });
+
+  // 画面と合うことは、撮るときに photos.mjs が確かめる
+  it('画像の説明は、README の同じ場面の写真と、同じことを言う。使わない言葉が無い', () => {
+    const alt = contentIn('og:image:alt');
+    const photo = /!\[([^\]]+)\]\(docs\/images\/switch-ja\.png\)/.exec(readFileSync(join(root, 'README.ja.md'), 'utf8'))![1]!;
+    const numbers = (text: string): readonly string[] => text.match(/[+−]?\d[\d.]*(?:°| 周期)/g)!;
+    expect([numbers(alt), numbers(photo)]).toEqual([['8.00 周期', '+30°'], ['8.00 周期', '+30°']]);
+    for (const word of ['点線の内側の新しい波', '外側の前の波', 'まだ正面へ', '曲げられないという解説、放射パターン、矢印の足し算、切り替えの欄']) for (const text of [alt, photo]) expect(text).toContain(word);
+    for (const tag of METAS) expect(tag).not.toMatch(/初めて|唯一|for the first time|the only\b/i);
+  });
+
+  it('画像は、書いた大きさ', () => {
+    expect([CARD.readUInt32BE(16), CARD.readUInt32BE(20)]).toEqual([Number(contentIn('og:image:width')), Number(contentIn('og:image:height'))]);
+  });
+});
+
+describe('dist の確かめ（REL-01〜03）', () => {
   const work = mkdtempSync(join(tmpdir(), 'array-lens-dist-'));
   afterAll(() => rmSync(work, { recursive: true }));
   const good = join(work, 'good');
   const original = (name: string): string => readFileSync(join(root, 'node_modules', name, 'LICENSE'), 'utf8');
   const own = readFileSync(join(root, 'LICENSE'), 'utf8');
   const license = (name: string): string => `## ${name} - 1.0.0 (MIT)\n\n${original(name)}\n\n`;
-  const HEAD = '<meta charset="UTF-8" /><meta name="viewport" content="width=device-width" /><link rel="icon" type="image/svg+xml" href="/array-lens/favicon.svg" /><title>題 A</title>';
+  const HEAD = `${METAS.join('\n')}<link rel="icon" type="image/svg+xml" href="/array-lens/favicon.svg" /><title>題 A</title>`;
   const LOADS = '<script type="module" crossorigin src="/array-lens/assets/index-a_B-1.js"></script><link rel="stylesheet" crossorigin href="/array-lens/assets/index-c.css">';
   const PAGE = `<!doctype html>\n<html lang="ja"><head>${HEAD}${LOADS}</head><body><div id="root"></div></body></html>\n`;
   mkdirSync(join(good, 'assets'), { recursive: true });
   const files = {
     'index.html': PAGE,
     'favicon.svg': '<svg/>',
+    'card.png': CARD,
     'license.txt': own,
     'third-party-licenses.md': `# Licenses\n\n${['react-dom', 'react', 'scheduler'].map(license).join('')}`,
     'tailwindcss-license.txt': original('tailwindcss'),
@@ -165,7 +203,7 @@ describe('dist の確かめ（REL-01・REL-02）', () => {
   };
   let count = 0;
   /** そろったものを写し、1 か所だけ変える。content が null なら消す */
-  const broken = (name: string, content: string | null) => {
+  const broken = (name: string, content: string | Buffer | null) => {
     const dir = join(work, `broken-${(count += 1)}`);
     cpSync(good, dir, { recursive: true });
     mkdirSync(join(dir, name, '..'), { recursive: true });
@@ -270,6 +308,104 @@ describe('dist の確かめ（REL-01・REL-02）', () => {
     expect(stderr).toContain(message);
   });
 
+  /** 名前の `meta` を、別のものに替える */
+  const swapped = (name: string, to: (tag: string) => string): string => {
+    const tag = metaOf(name);
+    expect(PAGE.split(tag)).toHaveLength(2);
+    return PAGE.replace(tag, () => to(tag));
+  };
+  const contentOf = (content: string) => (tag: string): string => tag.replace(/content="[^"]*"/, () => `content="${content}"`);
+  const other = (tag: string): string => (tag.includes('property=') ? tag.replace('property=', 'name=') : tag.replace('name=', 'property='));
+  /** 1 か所だけ壊したものを、1 つの理由で断る */
+  const refuses = (page: string, message: string): void => expect(broken('index.html', page)).toEqual({ status: 1, stderr: expect.stringContaining(message) });
+
+  const LABELS = ['og:type', 'og:site_name', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:image:height', 'og:image:alt', 'og:locale', 'twitter:card', 'description'];
+  it.each(LABELS)('リンクの見出し %s が、無くても、空でも、2 つあっても、違う属性で書いても、断る（REL-03、1bA-06）', (name) => {
+    for (const to of [() => '', contentOf(''), contentOf(' \n')]) refuses(swapped(name, to), `リンクの見出し ${name} が無いか、空`);
+    for (const twice of [(tag: string) => tag + tag, (tag: string) => tag + other(tag), (tag: string) => other(tag) + tag]) refuses(swapped(name, twice), `同じ名前の meta が 2 つある: ${name}`);
+    refuses(swapped(name, other), '違う属性で名前を書いている');
+  });
+  it.each(LABELS.filter((name) => name !== 'og:image:alt'))('リンクの見出し %s の値が違えば、断る', (name) => {
+    refuses(swapped(name, contentOf('別の値')), name.endsWith('description') ? 'og:description が、ページの説明と違う' : `リンクの見出し ${name} が ${contentIn(name)} でない: 別の値`);
+  });
+  it.each([
+    ['ほかのサイト', 'og:url', 'https://rex0220.github.io/acoustic-lens/'],
+    ['終わりの / が無い場所', 'og:url', 'https://rex0220.github.io/array-lens'],
+    ['途中から書いた画像の場所', 'og:image', '/array-lens/card.png'],
+    ['暗号の無い画像の場所', 'og:image', 'http://rex0220.github.io/array-lens/card.png'],
+    ['小さい画像の見せ方', 'twitter:card', 'summary'],
+  ])('%s を断る', (_, name, content) => refuses(swapped(name, contentOf(content)), `リンクの見出し ${name} が ${contentIn(name)} でない: ${content}`));
+  it('名前が 2 つあるか、無い meta を断る。ほかの meta の重なりも断る', () => {
+    refuses(swapped('og:title', (tag) => tag.replace('property=', 'name="title" property=')), '名前がちょうど 1 つでない meta がある');
+    refuses(swapped('og:title', (tag) => tag.replace(/property="[^"]*" /, '')), '名前がちょうど 1 つでない meta がある');
+    for (const name of ['viewport', 'color-scheme']) refuses(swapped(name, (tag) => tag + tag), `同じ名前の meta が 2 つある: ${name}`);
+  });
+
+  /** PNG の部分 1 つ。長さと検査の値は、正しい */
+  const chunk = (kind: string, data: Uint8Array = Buffer.alloc(0)): Buffer => {
+    const bytes = Buffer.concat([Buffer.alloc(4), Buffer.from(kind), data, Buffer.alloc(4)]);
+    bytes.writeUInt32BE(data.length, 0);
+    bytes.writeUInt32BE(crc32(bytes.subarray(4, -4)), bytes.length - 4);
+    return bytes;
+  };
+  const MARK = CARD.subarray(0, 8);
+  const IEND = chunk('IEND');
+  /** 幅、高さ、1 色のビット数、色の種類、圧縮・下ごしらえ・インターレースの種類 */
+  const header = (width = 1200, height = 630, ...kinds: readonly number[]): Buffer => {
+    const data = Buffer.alloc(13);
+    data.writeUInt32BE(width, 0);
+    data.writeUInt32BE(height, 4);
+    [8, 2, 0, 0, 0].forEach((usual, i) => (data[8 + i] = kinds[i] ?? usual));
+    return chunk('IHDR', data);
+  };
+  /** 絵のデータ。色の数だけのバイトが、幅の数だけ並び、行の初めに 1 バイト付く */
+  const pixels = (length = 630 * (1 + 1200 * 3)): Buffer => deflateSync(Buffer.alloc(length));
+  const png = (...parts: readonly Buffer[]): Buffer => Buffer.concat([MARK, ...parts]);
+  it('撮った画像の形なら通る。絵のデータは、いくつに分かれていてもよい', () => {
+    const [half, data] = [1000, pixels()];
+    for (const image of [CARD, png(header(), chunk('IDAT', data), IEND), png(header(), chunk('sRGB', Buffer.from([0])), chunk('IDAT', data.subarray(0, half)), chunk('IDAT', data.subarray(half)), chunk('tEXt', Buffer.from('a')), IEND), png(header(1200, 630, 8, 6), chunk('IDAT', pixels(630 * (1 + 1200 * 4))), IEND)]) {
+      expect(broken('card.png', image)).toEqual({ status: 0, stderr: '' });
+    }
+  });
+  const turned = (at: number): Buffer => {
+    const bytes = Buffer.from(CARD);
+    bytes[at]! ^= 1;
+    return bytes;
+  };
+  const UNREADABLE = 'リンクの画像 card.png が無いか、PNG として読めない';
+  const PARTIAL = 'リンクの画像 card.png の絵が、終わりまで無い';
+  it.each<[what: string, content: Buffer | null, message: string]>([
+    ['無い画像', null, UNREADABLE],
+    ['空の画像', Buffer.alloc(0), UNREADABLE],
+    ['PNG でない画像', Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), CARD.subarray(4)]), UNREADABLE],
+    ['途中で切れた画像', CARD.subarray(0, -40), UNREADABLE],
+    ['途中が 1 文字だけ違う画像', turned(70_000), UNREADABLE],
+    ['終わりの印が無い画像', CARD.subarray(0, -12), UNREADABLE],
+    ['後ろに余分のある画像', Buffer.concat([CARD, Buffer.from([0])]), UNREADABLE],
+    ['2 つつないだ画像', Buffer.concat([CARD, CARD.subarray(8)]), UNREADABLE],
+    ['絵の無い画像', png(header(), IEND), UNREADABLE],
+    ['初めの部分が無い画像', png(chunk('IDAT', pixels()), IEND), UNREADABLE],
+    ['絵のデータが、間を空けて並ぶ画像', png(header(), chunk('IDAT', pixels().subarray(0, 1000)), chunk('tEXt'), chunk('IDAT', pixels().subarray(1000)), IEND), UNREADABLE],
+    ['16 ビットの画像', png(header(1200, 630, 16), chunk('IDAT', pixels(630 * (1 + 1200 * 6))), IEND), UNREADABLE],
+    ['色の表を使う画像', png(header(1200, 630, 8, 3), chunk('IDAT', pixels(630 * 1201)), IEND), UNREADABLE],
+    ['インターレースの画像', png(header(1200, 630, 8, 2, 0, 0, 1), chunk('IDAT', pixels()), IEND), UNREADABLE],
+    // 部分の形も検査の値も正しいが、絵が無い（1bA-05）
+    ['絵の中身が空の画像', png(header(), chunk('IDAT'), IEND), PARTIAL],
+    ['展開できない画像', png(header(), chunk('IDAT', Buffer.from('絵ではないもの')), IEND), PARTIAL],
+    ['展開の途中で切れる画像', png(header(), chunk('IDAT', pixels().subarray(0, -20)), IEND), PARTIAL],
+    ['1 行足りない画像', png(header(), chunk('IDAT', pixels(629 * 3601)), IEND), PARTIAL],
+    ['1 バイト多い画像', png(header(), chunk('IDAT', pixels(630 * 3601 + 1)), IEND), PARTIAL],
+    ['横長の画像', png(header(1280), chunk('IDAT', pixels(630 * (1 + 1280 * 3))), IEND), 'リンクの画像 card.png が 1200×630 でない: 1280×630'],
+    ['縦だけが違う画像', png(header(1200, 628), chunk('IDAT', pixels(628 * 3601)), IEND), 'リンクの画像 card.png が 1200×630 でない: 1200×628'],
+    ['縦と横が逆の画像', png(header(630, 1200), chunk('IDAT', pixels(1200 * (1 + 630 * 3))), IEND), 'リンクの画像 card.png が 1200×630 でない: 630×1200'],
+  ])('%s を断る（REL-03）', (_, content, message) => expect(broken('card.png', content)).toEqual({ status: 1, stderr: expect.stringContaining(message) }));
+
+  it('撮った画像の絵は、1 色の板でない', () => {
+    const parts: Buffer[] = [];
+    for (let at = 8; at < CARD.length; at += 12 + CARD.readUInt32BE(at)) if (CARD.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(CARD.subarray(at + 8, at + 8 + CARD.readUInt32BE(at)));
+    expect(new Set(inflateSync(Buffer.concat(parts))).size).toBeGreaterThan(100);
+  });
+
   it('スタイルの種類は、正しく書いてあっても通る（Reactor Lens の 1F-02）', () => {
     expect(broken('index.html', PAGE.replace('rel="stylesheet"', 'rel="stylesheet" type="text/css"'))).toEqual({ status: 0, stderr: '' });
   });
@@ -309,7 +445,7 @@ describe('dist の確かめ（REL-01・REL-02）', () => {
   });
 
   it('置く場所を省くと、サイトの根に置くものとして見る', () => {
-    writeFileSync(join(good, 'index.html'), PAGE.replaceAll('/array-lens/', '/'));
+    writeFileSync(join(good, 'index.html'), PAGE.replaceAll('"/array-lens/', '"/'));
     expect(spawnSync(process.execPath, [join(root, 'scripts/check-dist.mjs'), good]).status).toBe(0);
   });
 });

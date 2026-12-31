@@ -12,17 +12,17 @@ export const helpEn: HelpTexts = {
   newTab: '(opens in a new tab)',
   start: {
     intro: 'Array Lens lets you step the waves of a row of small antennas forward and back, to see why an antenna that does not move can steer its beam. The calculation is kept simple so that you can see how it works, so it cannot be used to design a real antenna.',
-    before: 'You can follow these steps from the first screen. If [Steer to 30°] is already chosen, press [Reset] first to go back to how the experiment started. On a narrow screen, [Reset] is under [More controls].',
+    before: 'You can follow these steps from the first screen. If [Steer to 30°] is already chosen, start by choosing another experiment.',
     steps: [
-      ['Choose [Steer to 30°] under [Experiment], and choose [Wave figure] and [Waves] above the figure.', 'The 8 elements send their waves with a step of 90° from each to the next. The crests line up toward 30°, to the right of straight ahead. Orange is a crest, and dark blue is a trough.'],
-      ['Choose [Add element] under [Section], and press [Start at 1].', 'Only 1 element is sending now. Its waves spread in circles, and [Beam direction] under [Meters] is [none]. One element alone cannot choose a direction.'],
+      ['Choose [Steer to 30°] under [Experiment].', 'The 8 elements send their waves with a step of 90° from each to the next. The crests line up toward 30°, to the right of straight ahead. Orange is a crest, and dark blue is a trough.'],
+      ['Press [Start at 1].', 'Only 1 element is sending now. Its waves spread in circles, and [Beam direction] under [Meters] is [none]. One element alone cannot choose a direction. [Section] is set to [Add element], so each [Step ▶] from here adds 1 more.'],
       ['Press [Step ▶] 7 times.', 'The elements join in one at a time, and the waves toward 30° gather into a narrower and narrower beam. [Beam width] is 90.0° with 2 elements, 30.9° with 4 and 14.8° with 8.'],
       ['Press [◀ Step Back], and then [Step ▶].', 'It goes back to 7 elements, and then to 8 again. Every value is the same as before.'],
       ['Choose [Arrow sum] above the figure, and [Beam] next to it.', 'Each thin arrow is the wave of 1 element. The path toward 30° is shorter for the elements on the right, and they send their waves later by just that much. The two cancel out, so the 8 arrows line up straight and their sum is as long as it can be.'],
       ['Then choose [Cancels out].', 'Now you are looking toward 14.5°. Each arrow turns by 45°, and the chain makes a loop back to where it started, so the sum is [about 0]. In this direction, the waves cancel out.'],
       ['Choose [Pattern] above the figure, and move [Target angle] to +45°.', 'The beam now points 45° to the right. The antenna has not moved. Only the step between the waves has changed: [Phase step] is now 127.3°.'],
-      ['Choose [The moment it switches] under [Experiment], choose [Wave figure] above the figure, and press [▶ Run]. After a few seconds, press [⏸ Pause].', 'It starts just as a beam straight ahead is switched to a beam toward 30°. When paused, a dotted line shows the front of the new waves. Beyond it, the old waves are still heading straight ahead.'],
-      ['Press [Reset], check that [Section] is set to [1 period], and press [Step ▶] 8 times.', 'With each press, the new waves go 1 wavelength farther. After 8 presses, the waves near the antenna head toward 30°, while those farther out still head straight ahead. Waves that have already left cannot be bent.'],
+      ['Choose [The moment it switches] under [Experiment], and press [▶ Run]. After a few seconds, press [⏸ Pause].', 'The large figure goes back to [Wave figure], and the motion starts just as a beam straight ahead is switched to a beam toward 30°. When paused, a dotted line shows the front of the new waves. Beyond it, the old waves are still heading straight ahead.'],
+      ['Press [Reset], and then press [Step ▶] 8 times.', '[Section] is set to [1 period], so with each press, the new waves go 1 wavelength farther. After 8 presses, the waves near the antenna head toward 30°, while those farther out still head straight ahead. Waves that have already left cannot be bent.'],
       ['Press [⛶ Just watch] above the figure.', 'The wave figure fills the whole page, and the beam keeps changing direction. [Back (Esc)] takes you back.'],
     ],
     notes: [
@@ -33,20 +33,20 @@ export const helpEn: HelpTexts = {
     experiments: {
       heading: 'What to look for in the 5 experiments',
       rows: [
-        ['[Straight ahead]', 'The 8 elements send their waves together, with no step between them.', 'Look for: straight ahead, the paths from all the elements are equally long, so crest falls on crest. [Beam width] is 12.8°. There is also a weak [Side lobe] in other directions, −12.8 dB at the strongest.'],
-        ['[Steer to 30°]', 'The same antenna, with a [Phase step] of 90°.', 'Look for: the beam goes where the difference in path and the phase step cancel out exactly. A beam steered to the side is wider: 14.8°.'],
+        ['[Straight ahead]', 'The 8 elements send their waves together, with no step between them.', 'Look for: straight ahead, the paths from all the elements are equally long, so crest falls on crest. Move [Target angle], and the beam turns while the antenna stays still. At the start, [Beam width] is 12.8°. There is also a weak [Side lobe] in other directions, −12.8 dB at the strongest.'],
+        ['[Steer to 30°]', 'The same antenna, with a [Phase step] of 90°.', 'Look for: the beam goes where the difference in path and the phase step cancel out exactly. Add the elements from 1, and waves that spread in circles gather into a narrow beam. A beam steered to the side is wider: 14.8°.'],
         ['[Spacing too wide]', '4 elements stand 1.20 wavelengths apart.', 'Look for: besides straight ahead, there is a beam of the same strength 56.4° to each side. With [Spacing] at 0.50, only the beam straight ahead is left.'],
-        ['[Cancel the front]', '2 elements send their waves 180° apart.', 'Look for: straight ahead, crest meets trough and they cancel out. The waves are strongest directly to the sides, toward −90° and +90°. The beam goes past the edge of the figure, so [Beam width] reads [undefined].'],
-        ['[The moment it switches]', 'While the waves are being sent, a beam straight ahead is switched to a beam toward 30°.', 'Look for: after 8 periods, you see the new beam toward 30° at 5 wavelengths from the antenna, but still the old beam straight ahead at 16 wavelengths. Nothing has to move, so the only wait is for the waves to travel.'],
+        ['[Cancel the front]', '2 elements send their waves 180° apart.', 'Look for: straight ahead, crest meets trough and they cancel out. The waves are strongest directly to the sides, toward −90° and +90°. The beam goes past the edge of the figure, so [Beam width] reads [undefined]. Move [Phase step] back to 0°, and the waves are strongest straight ahead.'],
+        ['[The moment it switches]', 'While the waves are being sent, a beam straight ahead is switched to a beam toward 30°.', 'Look for: after 8 periods, you see the new beam toward 30° at 5 wavelengths from the antenna, but still the old beam straight ahead at 16 wavelengths. Waves that have already left cannot be bent. Nothing has to move, so the only wait is for the waves to travel.'],
       ],
-      note: 'Each experiment starts paused, with [Look toward] back at [Beam]. The large figure and the part of [Details] you chose stay as they are.',
+      note: 'Each experiment starts paused, and the large figure, [Look toward], the part of [Details] and [Section] all change to suit it.',
     },
   },
   screen: [
     {
       heading: 'Explanation and figures',
       rows: [
-        ['[What is happening]', 'Explains what is going on now, using the calculated values. Except while switching, the last paragraph is about the arrows for [Look toward].'],
+        ['[What is happening]', 'Explains what is going on now, using the calculated values. Except while switching, the last paragraph is about the arrows for [Look toward].', 'While the settings and [Look toward] are as the experiment started, what to look for is written just below the title (for the switching experiment, only at the moment of the switch). The part about the arrows is left out then. To read it, choose [Arrow sum] as the large figure.'],
         ['[Wave figure]', 'The waves seen from above. The elements stand along the bottom, and the figure covers 27 wavelengths across and 20 wavelengths out. In [Waves], orange is a [crest], dark blue is a [trough], and a white line is the [top of a crest]. In [Mean strength], a larger amplitude is brighter.', 'The hands below show how far each element’s wave is shifted. Straight up is a crest, and the difference between neighboring hands is the [Phase step]. An element with an empty ring is not sending.'],
         ['[Pattern]', 'The strength in each direction, far enough away. Straight ahead is up. The outer circle is 0 dB, and each circle inside it is 10 dB weaker. 0 dB is the strength with all the elements in line.', 'While switching, a dashed line shows the pattern before the switch.'],
         ['[Arrow sum]', 'A thin arrow is the [wave of 1 element], and the thick arrow is the [sum of the waves]. The longer the thick arrow, the stronger the waves in that direction.', 'Below it, the difference between neighboring arrows is split into the path and the phase step. When these two cancel out, the arrows line up straight.'],
@@ -80,7 +80,7 @@ export const helpEn: HelpTexts = {
         ['[Section]', '[Add element] makes one more element send. [1/16 period] is for following the waves closely. [1 period] can be chosen only while switching, because settled waves repeat after 1 period.'],
         ['[Start at 1]', 'Goes back to 1 sending element. It appears when [Section] is set to [Add element].'],
         ['[◀ Step Back]', 'Goes back to the state before. It also undoes a change to the settings. Moving a slider counts as one change, from pressing it to letting go. A run counts as one up to where you paused it, but while switching it goes back 1 period at a time.'],
-        ['[Reset]', 'Goes back to how the experiment started, and stops. [◀ Step Back] undoes it.'],
+        ['[Reset]', 'Goes back to how the experiment started, and stops. It does not change which figure you see or how. [◀ Step Back] undoes it.'],
       ],
     },
     {

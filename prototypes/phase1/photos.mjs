@@ -1,16 +1,16 @@
-// README の写真を撮る（設計書 4.14、付録 B.11）。言語ごとに 2 枚。どちらも、案内の手順に出る場面。
-// 撮る前に、画面の言語・大きい図・時刻・見る向き・値が、README の写真の説明に書いた数と合うかを確かめ、違えば撮らずに止める。撮った後は、目でも見る。
-// 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/photos.mjs [写真を置く場所（無ければ docs/images）]
+// README の写真と、リンクの画像を撮る（設計書 4.14・5.6、付録 B.11・B.16）。写真は言語ごとに 2 枚で、どちらも、案内の手順に出る場面。リンクの画像（card.png）は、1200×630 の日本語の画面 1 枚。
+// 撮る前に、画面の言語・大きい図・時刻・見る向き・値が、README の写真の説明（リンクの画像は、index.html の og:image:alt）に書いた数と合うかを確かめ、違えば撮らずに止める。撮った後は、目でも見る。
+// 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/photos.mjs [置く場所（無ければ、写真は docs/images、リンクの画像は public）]
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { launch } from './chrome.mjs';
 registerHooks({ resolve: (name, context, next) => next(name.startsWith('.') && existsSync(new URL(`${name}.ts`, context.parentURL)) ? `${name}.ts` : name, context) }); // src/ は、拡張子を省いて書いてある
 const { TEXTS } = await import('../../src/text/index.ts');
-const to = process.argv[2] ?? fileURLToPath(new URL('../../docs/images', import.meta.url)), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/'; mkdirSync(to, { recursive: true });
+const to = process.argv[2] ?? fileURLToPath(new URL('../../docs/images', import.meta.url)), cardTo = process.argv[2] ?? fileURLToPath(new URL('../../public', import.meta.url)), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/'; mkdirSync(to, { recursive: true });
 const READMES = { ja: 'README.ja.md', en: 'README.md' };
-/** README の、その写真の説明 */
-const altOf = (language, photo) => new RegExp(`!\\[([^\\]]+)\\]\\(docs/images/${photo}-${language}\\.png\\)`).exec(readFileSync(new URL(`../../${READMES[language]}`, import.meta.url), 'utf8'))[1];
+/** README の、その写真の説明。リンクの画像なら、index.html の説明 */
+const altOf = (language, photo) => photo === 'card' ? /property="og:image:alt" content="([^"]+)"/.exec(readFileSync(new URL('../../index.html', import.meta.url), 'utf8'))[1] : new RegExp(`!\\[([^\\]]+)\\]\\(docs/images/${photo}-${language}\\.png\\)`).exec(readFileSync(new URL(`../../${READMES[language]}`, import.meta.url), 'utf8'))[1];
 /** 説明に書いた数。「8 本」「8 arrows」は、矢印の本数と比べる */
 const numbersIn = (alt) => [...alt.matchAll(/[+−]?\d+(?:\.\d+)?(?:°| 周期| periods)/g)].map(([each]) => each);
 const page = await launch();
@@ -24,11 +24,16 @@ async function check(language, photo, figure, part) {
   console.log(`${photo}-${language}: ${figure}、${now.clock}、${numbers.join('、')}`);
 }
 try {
+  const eighth = (language) => `document.querySelector('button[lang=${language}]').click(); await rest(80); await choose('front-1'); await choose('switch-1'); for (let i = 0; i < 8; i += 1) await press('${TEXTS[language].controls.step}'); document.activeElement.blur(); await rest(300);`;
+  // 貼った先で小さく出るので、字が読みやすいように、細かさは 1 のまま、決めた大きさの窓で撮る
+  await page.size(1200, 630); await page.open(url); await act(eighth('ja'));
+  await check('ja', 'card', TEXTS.ja.figures.titles.wave, 'front');
+  await page.shot(`${cardTo}/card.png`);
   await page.size(1400, 880);
   for (const language of ['ja', 'en']) {
-    const { controls: c, figures: { titles }, looks: { names } } = TEXTS[language];
+    const { figures: { titles }, looks: { names } } = TEXTS[language];
     await page.open(url);
-    await act(`document.querySelector('button[lang=${language}]').click(); await rest(80); await choose('switch-1'); for (let i = 0; i < 8; i += 1) await press('${c.step}'); document.activeElement.blur(); await rest(300);`);
+    await act(eighth(language));
     await check(language, 'switch', titles.wave, 'front');
     await page.shot(`${to}/switch-${language}.png`);
     await act(`await choose('steer-30-1'); await press('${titles.arrows}'); await press('${names.zero}'); document.activeElement.blur(); await rest(300);`);

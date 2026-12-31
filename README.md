@@ -6,11 +6,11 @@ Array Lens is a browser teaching tool about antennas. You step the waves from a 
 
 **Try it:** <https://rex0220.github.io/array-lens/>
 
-![The screen 8.00 periods after switching direction. In the wave figure on the left, the new waves inside the dotted line head toward +30°, while the old waves outside it still head straight ahead. On the right are an explanation that waves that have already left cannot be bent, the pattern, the arrow sum and the values](docs/images/switch-en.png)
+![The screen 8.00 periods after switching direction. In the wave figure on the left, the new waves inside the dotted line head toward +30°, while the old waves outside it still head straight ahead. On the right are an explanation that waves that have already left cannot be bent, the pattern, the arrow sum and the part for switching](docs/images/switch-en.png)
 
 ## What you can do
 
-- **Step forward and back.** `Step ▶` moves the waves by 1/16 of a period, and `◀ Step Back` takes them back, with every value exactly as it was. `▶ Run` keeps them moving.
+- **Step forward and back.** `Step ▶` moves the waves by the `Section` you choose, such as 1/16 of a period, and `◀ Step Back` takes them back, with every value exactly as it was. `▶ Run` keeps them moving.
 - **Add the elements one at a time.** `Start at 1` begins with waves that spread in circles. With each element you add, the waves gather and the beam gets narrower.
 - **Steer the beam.** Move the `Target angle` or `Phase step` slider, and all the figures change together. You can choose 2 to 12 elements, 0.25 to 1.50 wavelengths apart.
 - **Watch the waves travel.** Press `Switch and run`, and the waves that have already left keep going the old way. The new beam grows outward from the antenna, 1 wavelength per period.
@@ -24,7 +24,7 @@ You can switch the screen between English and Japanese.
 
 ## Five experiments
 
-Spacing is measured in wavelengths. 0° is straight ahead.
+When you choose an experiment, the figure that shows it best opens, and the explanation tells you what to look for. Spacing is measured in wavelengths. 0° is straight ahead.
 
 | Experiment | What to look for |
 |---|---|

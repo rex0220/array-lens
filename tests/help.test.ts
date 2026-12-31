@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { arrowsAt, currentOf, decibelsOf, emissionsOf, endOfSwitch, fieldAt, openSession, play, phaseOf, RANGES, readingOf, type Setting, type State, step as stepIn, TICKS_PER_PERIOD, VIEW } from '../src/engine';
 import { explain, gapOf, isAlmostZero, seenOf } from '../src/explain';
 import { type ExperimentId, EXPERIMENTS } from '../src/samples';
+import { openingOf } from '../src/share/experiments';
 import { FIGURES } from '../src/share/view';
 import { LANGUAGES, type Language, TEXTS, tellStory } from '../src/text';
 import * as f from '../src/text/format';
 import { HELP_TABS, HELP_TEXTS, helpParts, type HelpSection, type HelpTexts, README_URLS } from '../src/text/help';
 import { createPlayer, type Player } from '../src/ui/model/player';
 import { RINGS } from '../src/ui/model/polar';
+import { GUIDES } from './guides';
 
 // 使い方の案内の文と決まり（HLP-02・04、GEN-04）。docs/architecture.md 4.14。ダイアログは tests/ui/help.test.tsx、README は tests/readme.test.ts。
 
@@ -103,6 +105,20 @@ describe('案内の文（HLP-04）', () => {
 });
 
 describe('案内の中身（HLP-02、GEN-04）', () => {
+  // 画面の見どころ（UI-14）と、案内の見どころは、長さが違っても、同じことを言う
+  it('5 つの実験の見どころは、画面の見どころが言うことを、どれも言っている', () => {
+    const SAID: Readonly<Record<Language, readonly (readonly string[])[]>> = {
+      ja: [['アンテナは動かないまま、ビームの向きが変わります'], ['丸く広がる波が、', '細いビームにまとまっていきます'], ['左右の 56.4° にも、', '同じ強さのビームが出', '0.50 まで狭くすると、正面の 1 本だけになります'], ['正面では、', '山と谷が重なって消えます', 'を 0° に戻すと、正面がいちばん強くなります'], ['すでに出た波は、曲げられません', 'まだ正面へ']],
+      en: [['the beam turns while the antenna stays still'], ['aves that spread in circles gather into a narrow beam'], ['56.4° to each side', 'only the beam straight ahead is left'], ['traight ahead, ', 'cancel out', 'back to 0°, and the waves are strongest straight ahead'], ['cannot be bent', 'still']],
+    };
+    for (const language of BOTH) {
+      const { rows } = HELP_TEXTS[language].start.experiments;
+      EXPERIMENTS.forEach(({ id }, i) => {
+        for (const word of SAID[language][i]!) for (const text of [rows[i]![2]!, GUIDES[id][language]]) expect(text, `${language} ${id}`).toContain(word);
+      });
+    }
+  });
+
   it('タブは 5 つ。すべての実験の見どころが、選ぶ欄と同じ順にある', () => {
     expect(HELP_TABS).toHaveLength(5);
     for (const language of BOTH) {
@@ -226,10 +242,12 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect([setting.elements, phase, main]).toEqual([8, 90, [30]]);
     expectWords(step(1), ['8 個の素子が、隣どうし 90° ずつ', '右へ 30° の向き'], ['The 8 elements', 'a step of 90°', 'toward 30°, to the right']);
 
+    // 1 区間は、実験を選んだときの「素子を足す」のまま（UI-15）
+    expect(openingOf('steer-30-1').unit).toBe('element');
     player.setUnit('element');
     player.startAtOne();
     expect([player.state.active, readingIn(player.state).main]).toEqual([1, []]);
-    expectWords(step(2), ['素子が 1 個だけになります', '1 個だけでは、向きを選べません'], ['Only 1 element is sending', 'One element alone']);
+    expectWords(step(2), ['素子が 1 個だけになります', '1 個だけでは、向きを選べません', 'で、1 個ずつ足せます'], ['Only 1 element is sending', 'One element alone', 'adds 1 more']);
 
     const widths = new Map<number, string>();
     let presses = 0;
@@ -285,7 +303,7 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect(readingIn(front).phase).toBe(0);
     expectWords(look(0), [`${front.setting.elements} 個の素子`, `は ${widthIn(front)} です`, `${side} です`], [`The ${front.setting.elements} elements`, `is ${widthIn(front)}`, `${side} at the strongest`]);
     expect(readingIn(steer).width!).toBeGreaterThan(readingIn(front).width!);
-    expectWords(look(1), [`[位相差] を ${f.sizeDegrees(readingIn(steer).phase)} に`, `幅は ${widthIn(steer)} です`], [`[Phase step] of ${f.sizeDegrees(readingIn(steer).phase)}`, `is wider: ${widthIn(steer)}`]);
+    expectWords(look(1), [`[位相差] を ${f.sizeDegrees(readingIn(steer).phase)} に`, '素子を 1 個から足していくと、丸く広がる波が、細いビームに', `幅は ${widthIn(steer)} です`], [`[Phase step] of ${f.sizeDegrees(readingIn(steer).phase)}`, 'Add the elements from 1, and', `is wider: ${widthIn(steer)}`]);
 
     const { aligned } = readingIn(wide);
     expect(aligned).toEqual([expect.closeTo(-aligned[2]!, 9), 0, expect.any(Number)]);
@@ -296,6 +314,9 @@ const CHECKS: Readonly<Record<string, () => void>> = {
 
     const { main, width, phase } = readingIn(cancel);
     expect([main, width, isAlmostZero(arrowsAt(emissionsOf(cancel).now, 0).strength)]).toEqual([[-90, 90], null, true]);
+    const back = withSetting(cancel, { steer: { by: 'phase', phase: 0 } });
+    expect([readingIn(back).main, arrowsAt(emissionsOf(back).now, 0).strength]).toEqual([[0], expect.closeTo(1, 12)]);
+    expectWords(look(3), ['を 0° に戻すと、正面がいちばん強く'], ['back to 0°, and the waves are strongest straight ahead']);
     expectWords(look(3), [`${cancel.setting.elements} 個の素子の波を、${f.sizeDegrees(phase)} ずらします`, `真横の ${f.degrees(-90)} と ${f.degrees(90)}`], [`${cancel.setting.elements} elements send their waves ${f.sizeDegrees(phase)} apart`, `toward ${f.degrees(-90)} and ${f.degrees(90)}`]);
 
     const later: State = { ...turning, switching: { ...turning.switching!, elapsed: 8 * PERIOD } };

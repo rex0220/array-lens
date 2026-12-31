@@ -1,11 +1,12 @@
-// 使い方の案内を、本物の Chrome で、キーと、マウスと、指で使う（HLP-01〜04、設計書 4.14、付録 B.11）。並びは check-help.mjs。
-// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。
-// 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/check-guide.mjs [ja / en] [幅] [高さ]
+// 使い方の案内を、本物の Chrome で、キーと、マウスと、指で使う（HLP-01〜04、REL-04、設計書 4.14・5.4・5.5、付録 B.11・B.16）。並びは check-help.mjs。
+// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。3. 5 つの実験の見どころを、画面から読み、書いてあるとおりに、キーだけで操作する。
+// 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/check-guide.mjs [ja / en] [幅] [高さ]。つまみが畳まれる狭い窓（390 844）でも動かす
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { launch } from './chrome.mjs';
 registerHooks({ resolve: (name, context, next) => next(name.startsWith('.') && existsSync(new URL(`${name}.ts`, context.parentURL)) ? `${name}.ts` : name, context) }); // src/ は、拡張子を省いて書いてある
 const { TEXTS } = await import('../../src/text/index.ts');
+const { GUIDES, FRONT_RUNNING, LACKS } = await import('../../tests/guides.ts'); // 設計書の文の写し
 const [only, width = 1366, height = 768] = process.argv.slice(2), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/', q = JSON.stringify;
 const page = await launch(); let bad = 0, good = 0;
 const rest = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -102,20 +103,20 @@ async function followSteps(language) {
   const T = TEXTS[language], { controls: C, figures: { titles: F }, looks: { names: L } } = T, label = T.experiment;
   /** 押すものだけが、押す順に書いてある。labels は、押さずに読む名前 */
   const names = (i, wanted, labels = []) => { const found = guide[i].names.filter((each) => !labels.includes(each)); if (q(found) !== q(wanted)) throw new Error(`案内の順は ${q(found)}、押す順は ${q(wanted)}`); };
-  const W = { steer: T.experiments['steer-30-1'], change: T.experiments['switch-1'], wave: F.wave, show: T.wave.shows.wave, unit: C.units.element, one: C.one, step: C.step, back: C.stepBack, arrows: F.arrows, beam: L.beam, zero: L.zero, pattern: F.pattern, angle: T.sliders.angle, run: C.run, pause: C.pause, reset: C.reset, gaze: T.gaze.open };
+  const W = { steer: T.experiments['steer-30-1'], change: T.experiments['switch-1'], one: C.one, step: C.step, back: C.stepBack, arrows: F.arrows, beam: L.beam, zero: L.zero, pattern: F.pattern, angle: T.sliders.angle, run: C.run, pause: C.pause, reset: C.reset, gaze: T.gaze.open };
   const times = (i) => Number(/ (\d+) (?:回|times)/.exec(guide[i].action)[1]);
   const twice = async (n, name) => { for (let i = 0; i < n; i += 1) await press(name); };
   let early = '';
   const go = [
-    async () => { names(0, [W.steer, W.wave, W.show], [label]); await choose(label, W.steer); await press(W.wave); await press(W.show); },
-    async () => { names(1, [W.unit, W.one], [C.unit]); await press(W.unit); await press(W.one); },
+    async () => { names(0, [W.steer], [label]); await choose(label, W.steer); },
+    async () => { names(1, [W.one]); await press(W.one); },
     async () => { names(2, [W.step]); for (let i = 0; i < times(2); i += 1) { await press(W.step); early += await see(`return all()`); } },
     async () => { names(3, [W.back, W.step]); const whole = await behind(); await press(W.back); const less = await behind(); await press(W.step); same('戻して進めると、同じ画面', [less === whole, await behind()], [false, whole]); },
     async () => { names(4, [W.arrows, W.beam]); await press(W.arrows); await press(W.beam); },
     async () => { names(5, [W.zero]); await press(W.zero); },
     async () => { names(6, [W.pattern, W.angle]); await press(W.pattern); await reach(W.angle); for (let i = 0; i < 15; i += 1) await key('ArrowRight', { ms: 8 }); await rest(100); },
-    async () => { names(7, [W.change, W.wave, W.run, W.pause], [label]); await choose(label, W.change); await press(W.wave); await press(W.run); await rest(2500); await press(W.pause); await rest(80); same('止めると、点線が出る', await see(`return document.querySelectorAll('.figure [data-part=front]').length`), 1); },
-    async () => { names(8, [W.reset, W.step], [C.unit, C.units.period]); await press(W.reset); await twice(times(8), W.step); same('時刻が、押した回数の周期', (await clock()).replace(/[^\d.]/g, '').startsWith(String(times(8))), true); },
+    async () => { names(7, [W.change, W.run, W.pause], [label]); await choose(label, W.change); await press(W.run); await rest(2500); await press(W.pause); await rest(80); same('止めると、点線が出る', await see(`return document.querySelectorAll('.figure [data-part=front]').length`), 1); },
+    async () => { names(8, [W.reset, W.step]); await press(W.reset); await twice(times(8), W.step); same('時刻が、押した回数の周期', (await clock()).replace(/[^\d.]/g, '').startsWith(String(times(8))), true); },
     async () => { names(9, [W.gaze]); const before = await clock(); await press(W.gaze); await rest(400); const r = await see(`const e = [...document.querySelectorAll('dialog, [role=dialog]')].find(seen)?.getBoundingClientRect(); return e ? [Math.round(e.width), Math.round(e.height)] : null`); same('窓いっぱい', r, [Number(width), Number(height)]); await key('Escape', { ms: 150 }); same('Esc で戻る', [await clock(), await see(`return [...document.querySelectorAll('dialog, [role=dialog]')].some(seen)`)], [before, false]); },
   ];
   same('手順の数', guide.length, go.length);
@@ -128,8 +129,57 @@ async function followSteps(language) {
   }
 }
 
+/** 5 つの実験の見どころ（5.4）。文を画面から読み、書いてある回数と値のとおりに、キーだけで操作して、結果を見る */
+async function followGuides(language) {
+  await start(language);
+  const T = TEXTS[language], { controls: C, sliders: S, meters: M } = T, N = T.experiments;
+  const told = () => see(`return document.querySelector('.story [data-part=guide]')?.innerText.replaceAll('\\u00a0', ' ').replaceAll('\\u2060', '') ?? null`);
+  const meter = (label) => see(`return [...document.querySelectorAll('.meters dt')].find((e) => e.textContent === ${q(label)}).nextElementSibling.textContent.replaceAll('\\u00a0', ' ')`);
+  /** いまフォーカスのあるつまみの、横に書いた値 */
+  const value = () => see(`return document.activeElement.closest('label').lastElementChild.textContent`);
+  const slide = async (label, name, count) => { await reach(label); for (let i = 0; i < count; i += 1) await key(name, { ms: 3 }); await rest(80); };
+  const count = async () => Number(/ (\d+) (?:回|times)/.exec(await told())[1]), isFolded = !(await see(`return seen([...document.querySelectorAll('label')].find((e) => e.textContent.startsWith(${q(S.spacing)})))`));
+  const at = (id) => `${language} 見どころ ${N[id]}`;
+
+  same(`${at('front-1')}: 出ている`, await told(), GUIDES['front-1'][language]);
+  await press(C.run); await rest(1300);
+  same(`${at('front-1')}: 動いている間`, await told(), FRONT_RUNNING[language]);
+  await slide(S.angle, 'ArrowRight', 20);
+  same(`${at('front-1')}: 目標の角度を動かすと、ビームの向きが変わり、見どころは消える`, [await meter(M.beam), await told()], ['+20°', null]);
+  await press(C.pause); await slide(S.angle, 'ArrowLeft', 20);
+  same(`${at('front-1')}: 戻すと、また出る`, await told(), GUIDES['front-1'][language]);
+
+  await choose(T.experiment, N['steer-30-1']);
+  same(`${at('steer-30-1')}: 出ている`, await told(), GUIDES['steer-30-1'][language]);
+  const steps = await count(); await press(C.one);
+  same(`${at('steer-30-1')}: 1 個では、ビームが無い`, [await meter(M.beam), await told()], [T.none, null]);
+  const widths = []; for (let i = 0; i < steps; i += 1) { await press(C.step); widths.push(parseFloat(await meter(M.width))); }
+  same(`${at('steer-30-1')}: 細くなり、30° へ向かう。終わると、また出る`, [widths.every((each, i) => i === 0 || each < widths[i - 1]), await meter(M.beam), await see(`return [...document.querySelectorAll('.controls label')].some((e) => e.textContent.includes('8/8'))`), await told()], [true, '+30°', true, GUIDES['steer-30-1'][language]]);
+
+  await choose(T.experiment, N['wide-1']);
+  same(`${at('wide-1')}: 畳まれている文は、狭い窓でだけ出る`, await told(), GUIDES['wide-1'][language] + (isFolded ? T.gap + LACKS.folded[language] : ''));
+  same(`${at('wide-1')}: 別の向きにも出ている`, (await see(`return all()`)).includes('+56.4°'), true);
+  if (isFolded) { await press(C.more); same(`${at('wide-1')}: 開くと、畳まれている文は消える`, await told(), GUIDES['wide-1'][language]); }
+  const other = await meter(M.grating); await slide(S.spacing, 'ArrowLeft', 70);
+  same(`${at('wide-1')}: 0.50 で、正面の 1 本だけ`, [await value(), await meter(M.beam), await meter(M.grating), other !== T.none, await told()], ['0.50', '0°', T.none, true, null]);
+
+  await choose(T.experiment, N['cancel-1']);
+  same(`${at('cancel-1')}: 正面で消えている`, [await told(), await meter(M.look)], [GUIDES['cancel-1'][language], T.zero]);
+  await slide(S.phase, 'PageDown', 5);
+  same(`${at('cancel-1')}: 0° に戻すと、正面がいちばん強い`, [await value(), await meter(M.beam), await meter(M.look), await told()], ['0°', '0°', '0.0 dB', null]);
+
+  await choose(T.experiment, N['switch-1']);
+  same(`${at('switch-1')}: 出ている`, await told(), GUIDES['switch-1'][language]);
+  const periods = await count(); await press(C.step); same(`${at('switch-1')}: 進むと消える`, await told(), null);
+  for (let i = 1; i < periods; i += 1) await press(C.step);
+  same(`${at('switch-1')}: 点線が出て、向きは前と後の 2 つ`, [parseFloat((await clock()).replace(/[^\d.]/g, '')), await see(`return document.querySelectorAll('.figure [data-part=front]').length`), await meter(M.beam)], [8, 1, '0° → +30°']);
+  await press(C.reset); same(`${at('switch-1')}: Reset で、また出る`, await told(), GUIDES['switch-1'][language]);
+  await press(C.run); await rest(400); same(`${at('switch-1')}: 動かすと消える`, await told(), null); await press(C.pause);
+  console.log(`${language}: 5 つの見どころのとおりに操作した${isFolded ? '（つまみが畳まれる窓）' : ''}`);
+}
+
 try {
-  for (const language of only ? [only] : ['ja', 'en']) { await start(language); await useGuide(language); await followSteps(language); }
+  for (const language of only ? [only] : ['ja', 'en']) { await start(language); await useGuide(language); await followSteps(language); await followGuides(language); }
   for (const [file, words] of [['license.txt', ['MIT License']], ['third-party-licenses.md', ['react', 'react-dom', 'scheduler', 'MIT']], ['tailwindcss-license.txt', ['MIT License', 'Tailwind Labs']]]) {
     const text = await page.run(`fetch(new URL(${q(file)}, document.baseURI)).then(async (r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
     same(`${file} が配られる`, words.filter((each) => !text.includes(each)), []);
