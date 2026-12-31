@@ -503,15 +503,22 @@ describe('計測（UI-09、PHY-03・04・08）', () => {
     const { before, now } = emissionsOf(state);
     const all = [before, now].flatMap((each) => (each === null ? [] : [readingOf(each)]));
     const last = all.at(-1)!;
-    const seen = state.setting.steer.by === 'angle' ? state.setting.steer.angle : 90;
+    // 「正面を消す」は 0° を見て始まる（UI-15）。消えるので「ほぼ 0」
+    const isCancel = id === 'cancel-1';
+    const strengthAt = (angle: number): string => `${decibelsOf(arrowsAt(now, angle).strength).toFixed(1)} dB`;
     expect(meters()).toEqual({
       ビームの向き: all.map(({ main }) => main.map(tilt).join(' と ')).join(' → '),
       位相差: all.map(({ phase }) => tilt(phase)).join(' → '),
       ビームの幅: all.map(({ width }) => (width === null ? '決まらない' : `${width.toFixed(1)}°`)).join(' → '),
       サイドローブ: last.side === null ? '無し' : minus(`${decibelsOf(last.side.strength).toFixed(1)} dB`),
       別の向きのビーム: { none: '無し', spilling: '端に出かかっている', appears: 'ある' }[last.grating],
-      見る向きの強さ: `${decibelsOf(arrowsAt(now, seen).strength).toFixed(1)} dB`,
+      見る向きの強さ: isCancel ? 'ほぼ 0' : strengthAt(state.setting.steer.by === 'angle' ? state.setting.steer.angle : NaN),
     });
+    if (isCancel) {
+      expect(arrowsAt(now, 0).strength).toBeLessThan(1e-20);
+      slide('見る向き', 90);
+      expect(meters()['見る向きの強さ']).toBe(strengthAt(90));
+    }
   });
 
   it('値の例が、要件 7.1 の結末と合う', () => {
@@ -521,7 +528,7 @@ describe('計測（UI-09、PHY-03・04・08）', () => {
     choose('wide-1');
     expect(Object.values(meters()).slice(0, 5)).toEqual(['0°', '0°', '10.9°', '−11.3 dB', 'ある']);
     choose('cancel-1');
-    expect(Object.values(meters())).toEqual(['−90° と +90°', '+180°', '決まらない', '無し', 'ある', '0.0 dB']);
+    expect(Object.values(meters())).toEqual(['−90° と +90°', '+180°', '決まらない', '無し', 'ある', 'ほぼ 0']);
   });
 
   it('ビームが無いとき、0 の向きを見ていれば「ほぼ 0」。出している素子が 1 個でも書ける', () => {

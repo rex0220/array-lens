@@ -119,6 +119,7 @@ describe('3 つの図が、一緒に変わる（UI-03、GEN-02）', () => {
   it('切り替えの間は、前を破線で重ね、矢印と値は後の向きにする（PHY-08）', () => {
     show();
     choose('switch-1');
+    press('値'); // 初めは「切り替え」の欄（UI-15）
     press(PATTERN);
     frame();
     const { before, now } = emissionsOf(startOf('switch-1'));
@@ -202,17 +203,19 @@ describe('見る向き（UI-04、AD-20、設計書 4.9）', () => {
     expect(lines().slice(1)).toEqual(['隣との差: 道のり −216° ＋ ずらした分 −144° ＝ −360°', '−360° は、0° と同じ向き']);
   });
 
-  it('実験を選ぶと「ビーム」に戻る。図・見せ方・値の欄は、変えない（4.4）', () => {
+  it('実験を選ぶと、見る向きも、その実験のものになる。「正面を消す」は 0°、ほかは「ビーム」（UI-15）', () => {
     show();
-    press('平均の強さ');
     press(ARROWS);
-    press('素子ごと');
     press('消える向き');
     choose('steer-30-1');
+    expect(isBig(WAVE)).toBe(true);
+    press(ARROWS);
     frame();
-    expect([isPressed('ビーム'), lines()[0], isPressed('素子ごと'), isBig(ARROWS)]).toEqual([true, '見る向き +30°: 0.0 dB', true, true]);
-    press(WAVE);
-    expect(isPressed('平均の強さ')).toBe(true);
+    expect([isPressed('ビーム'), lines()[0]]).toEqual([true, '見る向き +30°: 0.0 dB']);
+    choose('cancel-1');
+    press(ARROWS);
+    frame();
+    expect([isPressed('ビーム'), isPressed('消える向き'), lines()[0]]).toEqual([false, false, '見る向き 0°: ほぼ 0']);
   });
 });
 
@@ -296,6 +299,7 @@ describe('詳しい値（UI-09、PHY-03〜05・08、設計書 4.10）', () => {
   it.each(EXPERIMENTS)('$id: 「値」が、エンジンの読み出しと同じ', ({ id, state }) => {
     show();
     choose(id);
+    if (id === 'switch-1') press('値'); // 初めは「切り替え」の欄（UI-15）
     const { now } = emissionsOf(state);
     const { aligned, side, spill, gathers } = readingOf(now);
     const peak = (each: typeof side): string => (each === null ? '無し' : `${each.angles.map(tilt).join(' と ')}　${minus(decibelsOf(each.strength).toFixed(1))} dB`);

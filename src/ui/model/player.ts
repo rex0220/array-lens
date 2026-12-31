@@ -43,7 +43,7 @@ export interface Player {
   switchTo(angle: number): void;
   /** `switchTo` ができないわけ。できるなら `null` */
   whyNotSwitch(angle: number): SwitchRefusal | null;
-  /** 実験を開く。at は、共有 URL の状態と 1 区間。`reset` では、実験の初めに戻る（STP-04） */
+  /** 実験を開く。at は、共有 URL か、実験の初めの見え方（5.3）の、状態と 1 区間。`reset` では、実験の初めに戻る（STP-04） */
   open(experiment: ExperimentId, at?: { readonly state: State; readonly unit: StepUnit }): void;
   setSpeed(speed: Speed): void;
   setUnit(unit: StepUnit): void;

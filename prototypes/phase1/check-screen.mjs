@@ -1,4 +1,4 @@
-// 製品の画面の並びを、2 つの言語と、窓 39 通りで調べる（設計書 4.5・4.16、付録 B.6〜B.11・C.5・C.6）。見本を調べる check-layout.mjs から写して直した。
+// 製品の画面の並びを、2 つの言語と、窓 40 通りで調べる（設計書 4.5・4.16・5.7、付録 B.6〜B.11・C.5・C.6）。見本を調べる check-layout.mjs から写して直した。
 // 使い方: npx vite build && npx vite preview --port 4527 --strictPort --host 127.0.0.1 を動かしておき、
 //   node prototypes/phase1/check-screen.mjs [何組目] [組の数] [文字の大きさ %] [言語 ja,en]
 // ふだんは、全部の組を動かす layout-all.mjs を使う。ONLY="1366x768 390x844" のように書くと、その窓だけを調べる
@@ -11,7 +11,7 @@ import { launch } from './chrome.mjs';
 registerHooks({ resolve: (name, context, next) => next(name.startsWith('.') && existsSync(new URL(`${name}.ts`, context.parentURL)) ? `${name}.ts` : name, context) }); // src/ は、拡張子を省いて書いてある
 const { TEXTS } = await import('../../src/text/index.ts');
 const pairs = (a, b) => (typeof a === 'string' ? [[a, b]] : typeof a === 'object' ? Object.keys(a).flatMap((key) => pairs(a[key], b[key])) : []);
-const SIZES = [[1920,1080],[1680,1050],[1440,900],[1366,768],[1366,650],[1280,800],[1280,720],[1280,600],[1200,600],[1199,680],[1180,820],[1024,768],[1024,680],[900,700],[820,1180],[768,1024],[768,680],[767,544],[767,543],[844,390],[740,360],[667,375],[640,360],[568,320],[480,544],[480,543],[480,320],[480,272],[479,544],[430,932],[390,844],[390,667],[390,544],[360,740],[320,568],[320,544],[390,500],[360,480],[320,480]];
+const SIZES = [[1920,1080],[1680,1050],[1440,900],[1366,768],[1366,650],[1280,800],[1280,720],[1280,600],[1200,630],[1200,600],[1199,680],[1180,820],[1024,768],[1024,680],[900,700],[820,1180],[768,1024],[768,680],[767,544],[767,543],[844,390],[740,360],[667,375],[640,360],[568,320],[480,544],[480,543],[480,320],[480,272],[479,544],[430,932],[390,844],[390,667],[390,544],[360,740],[320,568],[320,544],[390,500],[360,480],[320,480]];
 if (process.env.ONLY) { const only = process.env.ONLY.split(' '); SIZES.splice(0, Infinity, ...only.map((size) => { const found = SIZES.find((each) => each.join('x') === size); if (!found) throw new Error(`窓の一覧に無い: ${size}`); return found; })); }
 const [part = 0, parts = 1, percent = 100] = process.argv.slice(2, 5).map(Number), LANGUAGES = (process.argv[5] ?? 'ja,en').split(','), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/';
 if (!(Number.isInteger(part) && part >= 0 && part < parts)) throw new Error(`何組目は、0 から ${parts - 1} まで`);
@@ -82,6 +82,17 @@ const probeIn = (language, isTold) => `(async () => {
   const closed = async (at) => { button('閉じる').click(); await next(); if (document.querySelector('.notice') || document.activeElement !== copyButton()) add('知らせを閉じられない', at); };
   if (${isTold}) { for (const [figure, show] of FIGURES) await look('正面', figure, show, '値', ' 代わりに正面'); await closed('代わりに正面'); return { count, heights, out: Object.entries(out).map(([k, v]) => [k, v.length, v.slice(0, 3)]) }; }
   for (const [name, go] of Object.entries(SCENES)) for (const [figure, show] of FIGURES) for (const tab of ['値', '素子ごと', '切り替え']) { await go(); await next(); await look(name, figure, show, tab); }
+  // 実験を選んだばかりの画面と、見どころ（5.3・5.4）。約束した窓では、足りないものが重なったときも、送らずに終わりまで読める。room は、見どころの下の余り
+  let room = Infinity; const OPENINGS = { 'front-1': ['波', '値'], 'steer-30-1': ['波', '値'], 'wide-1': ['平均の強さ', '値'], 'cancel-1': ['波', '値'], 'switch-1': ['波', '切り替え'] };
+  for (const [id, [show, tab]] of Object.entries(OPENINGS)) for (const isWorst of [false, true]) {
+    const at = '選んだばかり ' + id + (isWorst ? ' 足りないものが重なる' : ''); open(id === 'front-1' ? 'cancel-1' : 'front-1'); await next(); open(id); await next();
+    if (isWorst) { if (id === 'front-1' || id === 'steer-30-1') await press('平均の強さ'); if (id === 'steer-30-1' || id === 'switch-1') await press('1/16 周期'); await press('放射パターン'); }
+    await drawn(); count += 1; const told = document.querySelector('.story [data-part=guide]'), pane = document.querySelector('.story .scroll-pane'); if (!told) { add('見どころが無い', at); continue; }
+    if (!isWorst && [button('波の図'), button(show), button(tab), button(id === 'steer-30-1' ? '素子を足す' : id === 'switch-1' ? '1 周期' : '1/16 周期')].some((e) => e?.getAttribute('aria-pressed') !== 'true')) add('選んだばかりの見え方が違う', at);
+    if (pane.scrollTop !== 0) add('解説が初めから始まらない', at); const left = box(pane).bottom - box(told).bottom; room = Math.min(room, left); if (promised && left < 0) add('見どころを送らないと読めない ' + Math.round(-left), at);
+    const folded = told.querySelector('span'), isFolded = box(slider('間隔')).width === 0; if ((folded !== null && box(folded).width > 0) !== (id === 'wide-1' && isFolded)) add('畳まれている文の有る無しが違う', at);
+    if (!isWorst) await look(at, '波の図', show, tab);
+  }
   // 知らせが出ている間（4.15）。クリップボードは、断るものに替える
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error()) } });
   const NOTICES = { 開けない: () => { location.hash = '${BAD}'; }, 手でコピー: () => copyButton().click() };
@@ -98,7 +109,7 @@ const probeIn = (language, isTold) => `(async () => {
     if (hit(a, b)) add('向きと「戻る」が重なる', at); if (document.activeElement !== dialog) add('フォーカスの場所', at);
     dialog.querySelector('button').click(); await next(); if (document.querySelector('dialog') || document.activeElement !== button('⛶ 眺める')) add('フォーカスが戻らない', at);
   }
-  Object.assign(heights, { 解説の行: Number(low.toFixed(1)), 解説の長さ: Number(most.toFixed(1)) });
+  Object.assign(heights, { 解説の行: Number(low.toFixed(1)), 解説の長さ: Number(most.toFixed(1)), 見どころの余り: Math.round(room) });
   return { count, heights, out: Object.entries(out).map(([k, v]) => [k, v.length, v.slice(0, 3)]) };
 })()`;
 const page = await launch({ text: (16 * percent) / 100, fast: true }); let total = 0, bad = 0;

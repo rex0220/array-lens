@@ -37,6 +37,7 @@ export {
   type Diagnostic,
   type DiagnosticKind,
   endOfSwitch,
+  isSamePhase,
   parseState,
   phaseOf,
   type Range,

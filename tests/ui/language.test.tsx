@@ -1,9 +1,10 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { explain } from '../../src/explain';
-import { EXPERIMENTS } from '../../src/samples';
+import { type ExperimentId, EXPERIMENTS } from '../../src/samples';
 import { TEXTS, tellStory } from '../../src/text';
 import { unbroken } from '../../src/text/format';
+import { GUIDES, LACKS, spaced } from '../guides';
 import { button, choose, clock, isPressed, pass, press, region, show, slide, slider } from './page';
 import { frame, isBooked, pictures } from './setup';
 
@@ -13,24 +14,34 @@ const [ja, en] = [TEXTS.ja, TEXTS.en];
 const story = (name = ja.story.title): HTMLElement => region(name);
 /** 題と 2 つの段落 */
 const written = (name?: string): string[] => [story(name).querySelector('h2')!.textContent, ...[...story(name).querySelectorAll('p')].map((each) => each.textContent)];
+/** 実験の初めの設定から離れた後の、いままでの解説 */
 const expected = (id: string, language: 'ja' | 'en' = 'ja'): string[] => {
   const { title, paragraphs } = tellStory(explain(EXPERIMENTS.find((each) => each.id === id)!.state, 'beam'), TEXTS[language]);
   return [title, ...paragraphs].map(unbroken);
+};
+/** 実験の初めの設定のままのとき。題のすぐ下に見どころ、その次に 1 段落めだけ（UI-14） */
+const opening = (id: ExperimentId, language: 'ja' | 'en' = 'ja'): string[] => {
+  const [title, first] = expected(id, language).map(spaced);
+  const folded = id === 'wide-1' ? `${TEXTS[language].gap}${LACKS.folded[language]}` : ''; // 広い窓では、CSS で隠れる
+  return [title!, `${GUIDES[id][language]}${folded}`, first!];
 };
 const language = (): readonly [boolean, boolean, string] => [isPressed('日本語'), isPressed('English'), document.documentElement.lang];
 
 describe('解説の欄（UI-08）', () => {
   it('実験、操作、見る向きに付いていく。Step Back で、元の文に戻る', () => {
     show();
-    expect(written()).toEqual(expected('front-1'));
+    expect(written().map(spaced)).toEqual(opening('front-1'));
     for (const { id } of EXPERIMENTS) {
       choose(id);
-      expect(written()).toEqual(expected(id));
+      expect(written().map(spaced)).toEqual(opening(id));
     }
     choose('steer-30-1');
     slide('目標の角度', -20);
     expect(written()[0]).toContain('−20° でそろいます');
     press('◀ Step Back');
+    expect(written().map(spaced)).toEqual(opening('steer-30-1'));
+    slide('見る向き', 31);
+    slide('見る向き', 30); // 同じ 30° でも、自分で選んだ向きなので、見どころは出ない
     expect(written()).toEqual(expected('steer-30-1'));
     press('矢印の足し算');
     press('消える向き');
@@ -73,7 +84,7 @@ describe('言語を替える（UI-08）', () => {
     expect(language()).toEqual([true, false, 'ja']);
     press('English');
     expect(language()).toEqual([false, true, 'en']);
-    expect(written(en.story.title)).toEqual(expected('front-1', 'en'));
+    expect(written(en.story.title).map(spaced)).toEqual(opening('front-1', 'en'));
     for (const [id, tab] of EXPERIMENTS.flatMap((each) => Object.values(en.values.tabs).map((name) => [each.id, name] as const))) {
       choose(id);
       press(tab);
@@ -106,7 +117,7 @@ describe('言語を替える（UI-08）', () => {
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('使えない'); }, setItem: () => { throw new Error('使えない'); } });
     show();
     press('English');
-    expect(written(en.story.title)).toEqual(expected('front-1', 'en'));
+    expect(written(en.story.title).map(spaced)).toEqual(opening('front-1', 'en'));
   });
 
   it('動いている間に替えても、状態・記録・見え方・動きが変わらず、進み続ける', () => {

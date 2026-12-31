@@ -105,6 +105,7 @@ describe('`?` のボタンと中身（HLP-01・02）', () => {
     }
     // 足した波が 0 になる向き、折り返す前の位相差、素子を一部だけ出したときのボタン、眺める
     choose('steer-30-1');
+    press(t.figures.titles.arrows);
     press(t.looks.names.zero);
     press(t.values.tabs.values);
     slide(t.sliders.spacing, 1.2);

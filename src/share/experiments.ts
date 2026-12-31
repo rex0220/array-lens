@@ -1,0 +1,65 @@
+// 実験を選んだときに開くものと、実験の定義のままかどうか（UI-14・15、docs/architecture.md 5.3・5.4）。
+import { isSamePhase, type State, type StepUnit, type Steer } from '../engine';
+import { type ExperimentId, EXPERIMENTS } from '../samples';
+import type { Shared } from './url';
+import { FIRST_VIEW, type View } from './view';
+
+/** 実験ごとの、初めの見え方（要件 7.2）。`view` に無いものは、`FIRST_VIEW` のまま */
+const OPENINGS: Readonly<Record<ExperimentId, { readonly view: Partial<View>; readonly unit: StepUnit }>> = {
+  'front-1': { view: {}, unit: 'sixteenth' },
+  'steer-30-1': { view: {}, unit: 'element' },
+  'wide-1': { view: { show: 'mean' }, unit: 'sixteenth' },
+  'cancel-1': { view: { look: 0 }, unit: 'sixteenth' },
+  'switch-1': { view: { tab: 'change' }, unit: 'period' },
+};
+
+/** 実験を選んだときに開くもの。共有 URL を読んだ結果と、同じ形（AD-26） */
+export function openingOf(experiment: ExperimentId): Shared {
+  const { state } = EXPERIMENTS.find(({ id }) => id === experiment)!;
+  const { view, unit } = OPENINGS[experiment];
+  return { experiment, state, view: { ...FIRST_VIEW, ...view }, unit };
+}
+
+/**
+ * 設定も、出している素子も、見る向きも、実験の初めのままか（AD-27）。向きは、同じ波になるなら同じとみなす（P34）。
+ * 落ち着いた波の時刻は見ない。切り替えの実験では、切り替えた瞬間だけを「まま」とする
+ */
+export function isUntouched(experiment: ExperimentId, { setting, active, switching }: State, look: View['look']): boolean {
+  const { state: own, view } = openingOf(experiment);
+  const { elements, spacing, steer } = own.setting;
+  const isSame = (a: Steer, b: Steer): boolean => isSamePhase(spacing, a, b);
+  return (
+    setting.elements === elements &&
+    setting.spacing === spacing &&
+    isSame(setting.steer, steer) &&
+    active === own.active &&
+    (switching === null || own.switching === null ? switching === own.switching : switching.elapsed === own.switching.elapsed && isSame(switching.from, own.switching.from)) &&
+    look === view.look
+  );
+}
+
+/** 「間隔が広すぎる」で、ビームが 1 本だけになり、端にも出ない間隔。見せるために選んだ値 */
+export const NARROW_SPACING = 0.5;
+/** 「向きを切り替えた瞬間」で、手前と奥の向きが違って見えるまでの周期。見せるために選んだ値 */
+export const PERIODS_TO_SEE = 8;
+
+/**
+ * 見どころのとおりに押せないか、見えないわけ（P29・P37）。`element` と `period` は 1 区間が違う。`figure` は大きい図が違う。
+ * `waves` は「平均の強さ」を見ている。`both` はその両方。`folded` は、使うつまみが、狭い窓で畳まれている
+ */
+export type Lack = 'element' | 'period' | 'figure' | 'waves' | 'both' | 'folded';
+
+/** 実験の見どころに書くこと（UI-14） */
+export interface Guide {
+  readonly experiment: ExperimentId;
+  /** 動いているか。「正面」の初めの文が替わる（P38） */
+  readonly isRunning: boolean;
+  /** 波を出している素子の数 */
+  readonly active: number;
+  /** そろう向きのうち、正面からいちばん離れたものの角度の大きさ（度） */
+  readonly angle: number;
+  readonly spacing: typeof NARROW_SPACING;
+  readonly periods: typeof PERIODS_TO_SEE;
+  /** 書く順 */
+  readonly lacks: readonly Lack[];
+}

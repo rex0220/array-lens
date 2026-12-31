@@ -21,4 +21,5 @@ export interface View {
   readonly tab: Tab;
 }
 
+/** 共有 URL に書いていないときの見え方（SHR-03）。実験を選んだときの見え方は、experiments.ts が、これとの違いで持つ */
 export const FIRST_VIEW: View = { figure: 'wave', show: 'wave', look: 'beam', tab: 'values' };

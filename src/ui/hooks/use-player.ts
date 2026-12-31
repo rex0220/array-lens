@@ -5,7 +5,7 @@ import { createPlayer, type Player } from '../model/player';
 import { useLeave } from './use-leave';
 
 // ブラウザーの描き替えと、再生をつなぐ（docs/architecture.md 4.4）。
-// 図は、描き替えのたびに、最後の状態だけを 1 回描く。文字と数字は、動いている間は 1 秒に 5 回まで、操作したときと、切り替えが終わったときは、すぐに書き直す。
+// 図は、描き替えのたびに、最後の状態だけを 1 回描く。文字と数字は、動いている間は 1 秒に 5 回まで、操作したときと、切り替えが動き始めたときと終わったときは、すぐに書き直す。
 
 /** 動いている間に、文字と数字を書き直す間隔（ミリ秒） */
 const REFRESH_INTERVAL = 200;
@@ -24,6 +24,9 @@ export interface PlayerHandle {
   readonly shownOf: () => Shown;
 }
 
+/** 切り替えの、どの段か。替わると、解説（5.4）か、押せるボタンと 1 区間が替わる */
+const momentOf = ({ switching }: State): 'none' | 'start' | 'middle' => (switching === null ? 'none' : switching.elapsed === 0 ? 'start' : 'middle');
+
 /** 描き替えの予約と、図に描くもの */
 function createStage(first: Shared, refresh: () => void) {
   const player = createPlayer(first.experiment);
@@ -41,7 +44,7 @@ function createStage(first: Shared, refresh: () => void) {
   const book = (): void => void (booked ??= requestAnimationFrame(draw));
   function draw(now: number): void {
     booked = null;
-    const wasSwitching = player.state.switching !== null;
+    const moment = momentOf(player.state);
     if (player.isRunning && before !== null) player.advance(now - before);
     before = player.isRunning ? now : null;
     if (shown.state !== player.state || shown.isRunning !== player.isRunning) {
@@ -49,8 +52,7 @@ function createStage(first: Shared, refresh: () => void) {
       for (const tell of watchers) tell();
     }
     if (!player.isRunning) return;
-    // 切り替えが終わると、押せるボタンと 1 区間が替わる
-    if (now - written >= REFRESH_INTERVAL || wasSwitching !== (player.state.switching !== null)) {
+    if (now - written >= REFRESH_INTERVAL || moment !== momentOf(player.state)) {
       written = now;
       refresh();
     }

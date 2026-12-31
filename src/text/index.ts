@@ -10,4 +10,5 @@ export const isLanguage = (value: unknown): value is Language => typeof value ==
 export const languageFor = (preferred: string): Language => (/^ja\b/i.test(preferred) ? 'ja' : 'en');
 export const TEXTS: Readonly<Record<Language, Text>> = { ja, en };
 export type { Text } from './ja';
+export { tellGuide, type ToldGuide } from './guide';
 export { tellStory, type ToldStory } from './story';

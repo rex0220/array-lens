@@ -69,6 +69,26 @@ export const en: Text = {
   sliders: { angle: 'Target angle', phase: 'Phase step', spacing: 'Spacing', elements: 'Elements', active: 'Sending', look: 'Look toward' },
   wavelengths: (count) => `${count} wavelengths`,
   outOf: (active, elements) => `${active}/${elements}`,
+  guide: {
+    head: 'Look for: ',
+    front: {
+      stopped: 'Press “▶ Run”, and the crests move straight ahead.',
+      running: 'The crests are moving straight ahead.',
+      turn: 'Move “Target angle”, and the beam turns while the antenna stays still.',
+    },
+    steer: (presses, angle) => `Press “Start at 1”, then press “Step ▶” ${presses} times. Waves that spread in circles gather into a narrow beam toward ${angle}.`,
+    wide: (angle, spacing) => `Beams as strong as the one straight ahead also appear ${angle} to each side. Move “Spacing” down to ${spacing}, and only the beam straight ahead is left.`,
+    cancel: 'Straight ahead, the crests of one wave meet the troughs of the other and cancel out. Move “Phase step” back to 0°, and the waves are strongest straight ahead.',
+    switched: (presses, angle) => `Press “Step ▶” ${presses} times. Near the antenna, the waves head toward ${angle}; farther out, they still head straight ahead. Waves that have left cannot be bent.`,
+    lacks: {
+      element: 'For “Start at 1”, set “Section” to “Add element”.',
+      period: 'Set “Section” to “1 period”.',
+      figure: 'Choose “Wave figure” to see it.',
+      waves: 'Choose “Waves” to see the crests.',
+      both: 'Choose “Wave figure”, then “Waves”.',
+      folded: '“Spacing” is under “More controls”.',
+    },
+  },
   story: {
     title: 'What is happening',
     place: { front: 'straight ahead (0°)', toward: (angles) => `toward ${listed(angles)}` },

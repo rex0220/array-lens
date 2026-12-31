@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { FIRST_VIEW, type View } from '../share/view';
+import { openingOf } from '../share/experiments';
+import type { View } from '../share/view';
 import { TEXTS } from '../text';
 import { useLanguage } from './hooks/use-language';
 import { usePlayer } from './hooks/use-player';
@@ -21,6 +22,7 @@ export function App() {
   const { player, act } = handle;
   const [view, setView] = useState(opened.view);
   const change = (part: Partial<View>): void => setView((before) => ({ ...before, ...part }));
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [brush] = useState(createBrush);
   const [language, setLanguage] = useLanguage();
   const text = TEXTS[language];
@@ -39,17 +41,18 @@ export function App() {
         onLanguage={setLanguage}
         experiment={player.experiment}
         onExperiment={(next) => {
-          act((p) => p.open(next));
-          change({ look: FIRST_VIEW.look }); // ほかの見え方は、変えない（4.4）
+          const opening = openingOf(next); // 図と欄も、その実験のものにする（UI-15）
+          act((p) => p.open(next, opening));
+          setView(opening.view);
         }}
       >
         <CopyButton copy={share.copy} text={text} ref={copyButton} />
       </Header>
       <NoticeBar notice={share.notice} onClose={closeNotice} text={text} />
-      <ControlPanel player={player} act={act} look={look} onLook={(next) => change({ look: next })} text={text} />
+      <ControlPanel player={player} act={act} look={look} onLook={(next) => change({ look: next })} isOpen={isMoreOpen} onOpen={setIsMoreOpen} text={text} />
       <main className="screen">
         <div className="lead">
-          <StoryPanel state={player.state} look={look} text={text} />
+          <StoryPanel player={player} view={view} isMoreOpen={isMoreOpen} text={text} />
           <FigurePanel handle={handle} brush={brush} view={view} onView={change} text={text} />
         </div>
         <MiniFigures handle={handle} brush={brush} view={view} text={text} />

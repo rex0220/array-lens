@@ -211,12 +211,13 @@ describe('アドレスの `#` の後ろ（4.13）', () => {
     ['同じ実験を選び直す', () => choose('steer-30-1')],
     ['スライダーを動かし始める', () => void (hold('間隔'), slide('間隔', 0.6))],
     ['全部出して切り替える', () => void (press('切り替え'), press('全部出す'), press('切り替えて動かす'))],
-  ])('%s と消す。`?` の後ろと、履歴の数は変えない。見え方は残る', (name, move) => {
+  ])('%s と消す。`?` の後ろと、履歴の数は変えない。見え方は、実験を選んだときだけ替わる', (name, move) => {
     history.replaceState(null, '', `/array-lens/?from=note#${text}`);
     show();
     const { length } = history;
     move();
-    expect([location.href, history.length, chosen('大きく見る図'), name === '全部出して切り替える' || chosen('詳しい値') === '素子ごと']).toEqual([`${location.origin}/array-lens/?from=note`, length, '放射パターン', true]);
+    const [figure, tab] = name.includes('実験を選') ? ['波の図', '値'] : ['放射パターン', name === '全部出して切り替える' ? '切り替え' : '素子ごと'];
+    expect([location.href, history.length, chosen('大きく見る図'), chosen('詳しい値')]).toEqual([`${location.origin}/array-lens/?from=note`, length, figure, tab]);
   });
   it('開いて消した後に、もう一度開いても、また消える', () => {
     showAt(text);
@@ -280,7 +281,7 @@ describe('「URL をコピー」（SHR-01・03）', () => {
     slide('見る向き', -33);
     const before = seen();
     await copy();
-    expect(copied).toEqual([`${location.origin}/#${textFor(stateOf(4, 0.65, { by: 'phase', phase: -40 }, { active: 3, tick: 4 }), { figure: 'pattern', look: -33, tab: 'each' }, 'element', 'wide-1')}`]);
+    expect(copied).toEqual([`${location.origin}/#${textFor(stateOf(4, 0.65, { by: 'phase', phase: -40 }, { active: 3, tick: 4 }), { figure: 'pattern', show: 'mean', look: -33, tab: 'each' }, 'element', 'wide-1')}`]); // 「平均の強さ」は、実験の初めの見え方
     expect([status(), alert(), address(), location.hash]).toEqual([T.copied, null, null, '']);
     goTo('');
     expect(seen()).not.toEqual(before);

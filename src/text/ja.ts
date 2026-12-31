@@ -1,6 +1,7 @@
 import type { Grating, StepUnit, SwitchRefusal } from '../engine';
 import type { Follow } from '../explain';
 import type { ExperimentId } from '../samples';
+import type { Lack } from '../share/experiments';
 import type { ShareProblem } from '../share/url';
 import type { FigureKey, Show, Tab } from '../share/view';
 
@@ -81,6 +82,28 @@ export const ja = {
   wavelengths: (count: string) => `${count} 波長`,
   /** 出している数と、全部の数 */
   outOf: (active: number, elements: number) => `${active}/${elements}`,
+  /** 実験の見どころ（UI-14、5.4）。画面の名前は「」で囲む */
+  guide: {
+    head: '見どころ: ',
+    front: {
+      stopped: '「▶ Run」で、波の山が正面へ進みます。',
+      running: '波の山が、正面へ進んでいます。',
+      turn: '「目標の角度」を動かすと、アンテナは動かないまま、ビームの向きが変わります。',
+    },
+    steer: (presses: number, angle: string) => `「1 個から」を押してから、「Step ▶」を ${presses} 回押すと、丸く広がる波が、${angle} へ進む細いビームにまとまっていきます。`,
+    wide: (angle: string, spacing: string) => `左右の ${angle} にも、正面と同じ強さのビームが出ています。「間隔」を ${spacing} まで狭くすると、正面の 1 本だけになります。`,
+    cancel: '正面では、2 つの波の山と谷が重なって消えます。「位相差」を 0° に戻すと、正面がいちばん強くなります。',
+    switched: (presses: number, angle: string) => `「Step ▶」を ${presses} 回押すと、手前の波は ${angle} へ、奥の波は、まだ正面へ進んでいます。すでに出た波は、曲げられません。`,
+    /** 見どころのとおりに押せないか、見えないときだけ足す（P29・P37） */
+    lacks: {
+      element: '「1 個から」は、「1 区間」を「素子を足す」にすると出ます。',
+      period: '「1 区間」は「1 周期」にします。',
+      figure: '「波の図」を選ぶと見えます。',
+      waves: '「波」を選ぶと、山が見えます。',
+      both: '「波の図」の「波」で見えます。',
+      folded: '「間隔」は、「ほかの操作」の中にあります。',
+    } satisfies Record<Lack, string>,
+  },
   /** 解説（4.11）。`place` は、`story.place` で作った「どの向きか」。いつも、文の頭か、「、」の後に置く */
   story: {
     title: '解説',

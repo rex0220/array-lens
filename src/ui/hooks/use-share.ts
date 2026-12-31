@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { EXPERIMENTS } from '../../samples';
+import { openingOf } from '../../share/experiments';
 import { decodeShare, encodeShare, type Shared, type ShareProblem } from '../../share/url';
-import { FIRST_VIEW, type View } from '../../share/view';
+import type { View } from '../../share/view';
 import { addressText, addressWith, clearAddress, useAddressChange } from './use-address';
 import type { PlayerHandle } from './use-player';
 
@@ -14,8 +14,8 @@ export type Notice =
   /** 自動でコピーできなかった */
   | { readonly kind: 'manual'; readonly address: string };
 
-/** 何も書かれていない URL で開くもの */
-export const START: Shared = { experiment: 'front-1', state: EXPERIMENTS.find(({ id }) => id === 'front-1')!.state, view: FIRST_VIEW, unit: 'sixteenth' };
+/** 何も書かれていない URL で開くもの。「正面」を選んだときと同じ（AD-26） */
+export const START: Shared = openingOf('front-1');
 /** `#` の後ろの文字を開く。だめなら、そのわけ */
 function sharedIn(text: string): Shared | ShareProblem {
   if (text === '') return START;

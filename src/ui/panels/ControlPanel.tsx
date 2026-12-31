@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { phaseOf, type Range, RANGES, readingOf, TICKS_PER_PERIOD } from '../../engine';
 import { beamAngleOf, type Look, LOOK_RANGE, seenOf } from '../../explain';
 import type { Text } from '../../text';
@@ -11,6 +10,9 @@ import { Slider } from './Slider';
 interface ControlPanelProps extends Pick<PlayerHandle, 'player' | 'act'> {
   readonly look: Look;
   readonly onLook: (look: Look) => void;
+  /** 狭い窓で、「ほかの操作」を開いているか */
+  readonly isOpen: boolean;
+  readonly onOpen: (isOpen: boolean) => void;
   readonly text: Text;
 }
 
@@ -48,8 +50,7 @@ function rowsOf({ player: { state }, text }: Pick<ControlPanelProps, 'player' | 
 }
 
 /** 操作（UI-06）。狭い窓では、いつも要るもののほかを畳む（4.5） */
-export function ControlPanel({ player, act, look, onLook, text }: ControlPanelProps) {
-  const [isOpen, setIsOpen] = useState(false);
+export function ControlPanel({ player, act, look, onLook, isOpen, onOpen, text }: ControlPanelProps) {
   const t = text.controls;
   const { state, session, isRunning, isAtStart, speed, unit } = player;
   const { tick, switching, active, setting } = state;
@@ -82,7 +83,7 @@ export function ControlPanel({ player, act, look, onLook, text }: ControlPanelPr
           </Button>
         ) : null}
       </div>
-      <button type="button" aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)} className="rounded border border-line px-2 py-1 text-sm font-semibold hover:bg-raised md:hidden">
+      <button type="button" aria-expanded={isOpen} onClick={() => onOpen(!isOpen)} className="rounded border border-line px-2 py-1 text-sm font-semibold hover:bg-raised md:hidden">
         {t.more}
       </button>
       <div className={`${GROUP} ${inWide}`}>
