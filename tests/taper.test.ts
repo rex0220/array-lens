@@ -242,12 +242,12 @@ describe('3 つの計算が合う（PHY-03・09、TST-06）', () => {
 });
 
 describe('山の形（設計書 7.4、AD-36・37）', () => {
-  it('全部の端の強さで、山と谷の数と場所が、強さをたどって数えたものと合い、0 の谷と浅い谷が分かれる', () => {
+  it('5,280 の形の全部で、山と谷の数と場所が、強さをたどって数えたものと合い、0 の谷と浅い谷が分かれる（3B-01）', () => {
     const wrong: string[] = [];
     let count = 0;
     for (let elements = 2; elements <= 12; elements += 1) {
-      for (const edge of elements % 3 === 2 ? EDGES.slice(1) : [99, 80, 50, 33, 32, 31, 28, 27, 20]) {
-        for (let active = 2; active <= elements; active += active === elements - 1 || edge % 10 === 0 ? 1 : Math.max(1, elements - 1 - active)) {
+      for (const edge of EDGES.slice(1)) {
+        for (let active = 2; active <= elements; active += 1) {
           const target = setting(elements, 0.5, angle(0), edge);
           const shape = shapeOf(target, active);
           if (shape === null) throw new Error('形があるはず');
@@ -272,7 +272,12 @@ describe('山の形（設計書 7.4、AD-36・37）', () => {
         }
       }
     }
-    expect([wrong, count > 700]).toEqual([[], true]);
+    expect([wrong, count]).toEqual([[], 5280]);
+  });
+
+  it('0 と見分けにくい浅い谷を、0 と取り違えない（12 素子の 12 個・29% と、10 個・99%。3B-01）', () => {
+    const zerosOf = (active: number, edge: number): number | undefined => shapeOf(setting(12, 0.5, angle(0), edge), active)?.zeros?.length;
+    expect([zerosOf(12, 29), zerosOf(10, 99)]).toEqual([7, 0]);
   });
 
   it('±90° の、すぐ内側にある山を、落とさない（5 素子のうち 4 個・間隔 0.3・3°・+19%・67%。AD-41）', () => {

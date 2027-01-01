@@ -247,7 +247,7 @@ export const en: Text = {
       against: (before, now) => `The strength is ${now}. With every element at 100%, it was ${before}.`,
       goneFrom: (before) => `With every element at 100%, the strength was ${before}.`,
       same: (now) => `The strength is ${now}, about the same as with every element at 100%.`,
-      why: { skirt: 'It is stronger because the beam got wider and its edge now reaches here.', moved: 'It is stronger because the directions that cancel out, and the peaks of the side lobes, have moved.' },
+      why: { skirt: 'It is stronger because this direction is on the slope of a beam, and the beam got wider.', other: 'It is stronger because the lengths of the arrows changed, and less of the total cancels out.' },
     },
   },
   figures: {

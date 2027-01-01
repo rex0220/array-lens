@@ -118,6 +118,8 @@ for (let count = 0; count < times; count += 1) {
   // 山と谷が近すぎて、0.05° ごとでは見えない山がある（11 素子のうち 5 個・20% など）。エンジンのほうが強いときは、その向きが本当に山かを、細かく見る
   const isSummit = (angle) => [-2e-3, 2e-3].every((step) => strength(angle + step) < strength(angle));
   const found = reading.side?.strength ?? 0;
+  // 返した向きの強さと同じか。走査とくらべるだけでは、強すぎる値を見逃す（3B-02）
+  if (reading.side?.angles.some((angle) => Math.abs(strength(angle) - found) > 1e-9)) fault('サイドローブの強さ', { emission, engine: reading.side });
   if (side > found + 2e-3 * top || (found > side + 2e-3 * top && !reading.side.angles.every(isSummit))) fault('サイドローブ', { emission, side, engine: reading.side });
 
   // 幅: ビームから両側へ進み、半分になる所

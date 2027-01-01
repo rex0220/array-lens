@@ -259,22 +259,33 @@ describe('2 段落め。見ている向きの強さの、くらべ（UI-22、P69
     ['3. 一部だけで、強くなった向きでも、わけは書かない', at(8, 0.5, angle(0), 40, { active: 7 }), 17, /です。強さは .* でした。$/],
     ['3. ビームが無くて、強くなった向き', at(8, 0.25, phase(180), 40), 75, /です。強さは .* でした。$/],
     ['3. いまは消える向き', at(12, 0.5, angle(0), 40), 'zero', /^\+13\.2° では、矢印が 41\.1° ずつ回って、元の所に戻ります。波が打ち消し合って、消えます。どの素子も 100% のときの強さは、−13\.2 dB でした。$/],
-    ['4. 強くなった。すその中', at(8, 1, angle(60), 40), 0, /です。強さは −18\.7 dB です。どの素子も 100% のときは、−23\.3 dB でした。強くなったのは、ビームが太くなって、すそが、ここまで広がったからです。$/],
-    ['5. 強くなった。すその外（P69）', at(5, 0.4, angle(-30), 20), 88, /です。強さは −30\.3 dB です。どの素子も 100% のときは、ほぼ 0 でした。強くなったのは、消える向きと、サイドローブの山の場所が変わったからです。$/],
+    ['4. 強くなった。別の向きのビームの、すその中', at(8, 1, angle(60), 40), 0, /です。強さは −18\.7 dB です。どの素子も 100% のときは、−23\.3 dB でした。強くなったのは、ここがビームのすその中で、ビームが太くなったからです。$/],
+    ['4. 強くなった。初めから、すその中（3C-02）', at(8, 0.5, angle(0), 40), 12, /です。強さは −11\.6 dB です。どの素子も 100% のときは、−14\.1 dB でした。強くなったのは、ここがビームのすその中で、ビームが太くなったからです。$/],
+    ['5. 強くなった。すその外（P69）', at(5, 0.4, angle(-30), 20), 88, /です。強さは −30\.3 dB です。どの素子も 100% のときは、ほぼ 0 でした。強くなったのは、矢印の長さが変わって、打ち消し合う分が減ったからです。$/],
+    ['5. 強くなった。消える向きも、サイドローブも無い（3C-01）', at(5, 0.5, angle(0), 20), 53, /です。強さは −30\.3 dB です。どの素子も 100% のときは、−52\.9 dB でした。強くなったのは、矢印の長さが変わって、打ち消し合う分が減ったからです。$/],
+    ['5. 強くなった。近いビームは、±90° の外（P76）', at(8, 0.58, angle(30), 40), -90, /です。強さは −17\.5 dB です。どの素子も 100% のときは、−28\.1 dB でした。強くなったのは、矢印の長さが変わって、打ち消し合う分が減ったからです。$/],
   ])('%s', (_, state, look, expected) => {
     expect(told(state, look).paragraphs[1]).toMatch(expected);
   });
 
-  /** ビームの頂上から、見ている向きまで、強さが下がり続けるか。頂上は、ずれがいちばん近いもの */
+  /** 図に出ているビームの頂上から、見ている向きまで、強さが下がり続けるか。頂上は、ずれがいちばん近いもの */
   function isInSkirt(state: State, sine: number): boolean {
     const { spacing, steer } = state.setting;
     const offset = steer.by === 'angle' ? sineOf(steer.angle) : steer.phase / 360 / spacing;
     const top = offset + Math.round((sine - offset) * spacing) / spacing;
+    if (Math.abs(top) > 1 + 1e-9) return false;
     const along = Array.from({ length: 401 }, (_, i) => naiveStrength(naiveOf(state), top + ((sine - top) * i) / 400));
     return along.every((strength, i) => i === 0 || strength <= along[i - 1]! + 1e-12);
   }
+  /** 強くなったわけの文（P76）。弱くなったか、言い切れなければ書かない */
+  const WHY = {
+    weaker: ['', ''],
+    silent: ['', ''],
+    skirt: ['強くなったのは、ここがビームのすその中で、ビームが太くなったからです。', ' It is stronger because this direction is on the slope of a beam, and the beam got wider.'],
+    other: ['強くなったのは、矢印の長さが変わって、打ち消し合う分が減ったからです。', ' It is stronger because the lengths of the arrows changed, and less of the total cancels out.'],
+  } as const;
   it('5 つの行の、どれになるかと、書く数と、わけが、別に求めた強さのとおり', () => {
-    const counts = { zero: 0, same: 0, gone: 0, weaker: 0, skirt: 0, moved: 0, silent: 0, straight: 0 };
+    const counts = { zero: 0, same: 0, gone: 0, weaker: 0, skirt: 0, other: 0, silent: 0, straight: 0 };
     for (const state of [...WHOLE.map(({ state: each }) => each), ...PARTLY]) {
       if (state.active === 1) continue;
       const hasBeam = !told(state).title.endsWith('ありません');
@@ -296,9 +307,11 @@ describe('2 段落め。見ている向きの強さの、くらべ（UI-22、P69
           expect(second.endsWith(`どの素子も 100% のときの強さは、${level(even)} でした。`), where).toBe(true);
           counts.gone += 1;
         } else {
-          const why = now < even || state.active < state.setting.elements || !hasBeam ? '' : isInSkirt(state, sineOf(look)) ? '強くなったのは、ビームが太くなって、すそが、ここまで広がったからです。' : '強くなったのは、消える向きと、サイドローブの山の場所が変わったからです。';
-          expect(second.endsWith(`強さは ${level(now)} です。どの素子も 100% のときは、${level(even)} でした。${why}`), where).toBe(true);
-          counts[now < even ? 'weaker' : why === '' ? 'silent' : why.includes('すそ') ? 'skirt' : 'moved'] += 1;
+          const kind = now < even ? 'weaker' : state.active < state.setting.elements || !hasBeam ? 'silent' : isInSkirt(state, sineOf(look)) ? 'skirt' : 'other';
+          const [ja, en] = WHY[kind];
+          expect(second.endsWith(`強さは ${level(now)} です。どの素子も 100% のときは、${level(even)} でした。${ja}`), where).toBe(true);
+          expect(told(state, look, 'en').paragraphs[1]!.endsWith(`, it was ${level(even).replace('ほぼ 0', 'about 0')}.${en}`), where).toBe(true);
+          counts[kind] += 1;
         }
       }
     }

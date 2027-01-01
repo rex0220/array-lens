@@ -76,8 +76,8 @@ export interface Toward {
 export interface Against {
   readonly even: number | null;
   readonly now: number | null;
-  /** かえって強くなったわけ。ビームのすそが広がったか、山と谷の場所が変わったか。弱くなったか、言い切れなければ `null` */
-  readonly why: 'skirt' | 'moved' | null;
+  /** かえって強くなったわけ（P76）。図に出ているビームのすその中か、ほかの向きか。弱くなったか、言い切れなければ `null` */
+  readonly why: 'skirt' | 'other' | null;
 }
 
 export interface Story {
@@ -158,13 +158,14 @@ function settledScene(emission: Emission, reading: Reading, edge: Edge | null): 
 const levelOf = (strength: number): number | null => (isAlmostZero(strength) ? null : decibelsOf(strength));
 
 /** どの素子も 100% のときと、見ている向きの強さをくらべる */
-function againstOf(emission: Emission, { main }: Reading, angle: number, strength: number): Against {
+function againstOf(emission: Emission, { main, aligned }: Reading, angle: number, strength: number): Against {
   const { setting, active } = emission;
   const even = arrowsAt({ setting: atEven(setting), active }, angle).strength;
-  const gap = gapOf(arrowsAt(emission, angle))!;
-  const isInside = Math.abs(gap.same ?? gap.total) < valleyOf(emission)!; // ビームのすその中か
+  const pathOf = (toward: number): number => gapOf(arrowsAt(emission, toward))!.path;
+  // ビームのすその中か。±90° の外のビームは、図に出ていないので、数えない
+  const isInside = aligned.some((beam) => Math.abs(pathOf(angle) - pathOf(beam)) < valleyOf(emission)!);
   const canSay = strength > even && active === setting.elements && main.length > 0; // 一部だけ出していると、ビームは細くなることもある
-  return { even: levelOf(even), now: levelOf(strength), why: canSay ? (isInside ? 'skirt' : 'moved') : null };
+  return { even: levelOf(even), now: levelOf(strength), why: canSay ? (isInside ? 'skirt' : 'other') : null };
 }
 
 function towardOf(emission: Emission, reading: Reading, look: Look): Toward {
