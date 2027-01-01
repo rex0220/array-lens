@@ -1,8 +1,9 @@
 // @ts-check
 // 共有 URL と、開いたときの読み出しの一覧を作る（docs/architecture.md 4.16、TST-03）。
 //
-// 使い方: node scripts/write-urls.mjs tests/urls/v1.0.0.txt
+// 使い方: node scripts/write-urls.mjs tests/urls/v1.2.0.txt
 // 公開した版の一覧は書き直さない（SHR-01）。あるファイルには書かないので、公開の前に作り直すときは、先に消す。
+// v1.2.0 の一覧は、v1.0.0 と同じ設定の URL（版 1）の後ろに、周波数・6 つめの実験・「周波数」の欄を使う URL（版 2）を足したもの。
 import { writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 
@@ -43,6 +44,40 @@ const RUNS = /** @type {const} */ ([
   ['cancel-1', 5, 0.83, p(1), a(-60)],
 ]);
 
+/**
+ * 周波数を変えた設定（版 2）: 実験の名前、素子の数、間隔、向き、周波数の増減（%）、途中まで出す数。
+ * もとのビームのゆくえ（動く・ほとんど動かない・正面のまま・無くなる・別の向きだけ残る・できる・もとから無い）と、範囲の端が、どれも入るようにする。
+ */
+const SHIFTED = /** @type {const} */ ([
+  // 6 つめの実験のまま、見どころのとおり、逆へ
+  ['squint-1', 12, 0.45, a(45), 0, 6],
+  ['squint-1', 12, 0.45, a(45), 20, 7],
+  ['squint-1', 12, 0.45, a(-45), -20, 11],
+  // 範囲の端
+  ['front-1', 12, 1.5, a(-60), 20, 3],
+  ['front-1', 2, 0.25, p(-180), -20, 2],
+  // ほとんど動かない、正面のまま
+  ['steer-30-1', 8, 0.5, a(3), 1, 4],
+  ['wide-1', 4, 1.2, a(0), 20, 2],
+  // 真横を越える手前、越えて無くなる、別の向きだけが残る
+  ['steer-30-1', 8, 0.5, a(60), -13, 5],
+  ['steer-30-1', 8, 0.5, a(60), -14, 5],
+  ['steer-30-1', 8, 0.8, a(60), -20, 7],
+  // 左右に 2 つ、無かったビームができる、どちらにも無い
+  ['cancel-1', 2, 0.5, p(180), 20, 2],
+  ['steer-30-1', 8, 0.45, p(180), 20, 3],
+  ['front-1', 4, 0.25, p(180), 5, 3],
+  // 左右で「まとまる」が分かれる（2B-01）、半端な値
+  ['cancel-1', 12, 1.07, p(180), -15, 11],
+  ['switch-1', 9, 0.57, p(-77), -7, 4],
+]);
+/** 周波数はもとのまま、「周波数」の欄だけを開いた URL（版 2）。切り替えの途中も入れる */
+const OPENED = /** @type {const} */ ([
+  ['front-1', 8, 0.5, a(0), null],
+  ['switch-1', 8, 0.5, a(30), a(0)],
+  ['wide-1', 7, 0.29, a(-37), p(41)],
+]);
+
 const [, , file] = process.argv;
 if (file === undefined) throw new Error('書き出すファイルを書いてください');
 
@@ -71,6 +106,22 @@ for (const [experiment, elements, spacing, steer, from] of RUNS) {
     const units = its.switching === null ? ['sixteenth', 'element'] : ['period', 'sixteenth', 'element'];
     lines.push(`${encodeShare({ experiment, state, view, unit: units[(at >> 1) % units.length] })}\t${JSON.stringify(readingsOf(state, view.look))}`);
   }
+}
+const sixth = lines.length;
+for (const [experiment, elements, spacing, steer, frequency, some] of SHIFTED) {
+  const setting = { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }) };
+  for (const its of [{ active: elements, tick: 0 }, { active: elements, tick: 63 }, { active: 1, tick: 5 }, { active: some, tick: 16 }]) {
+    const at = lines.length - sixth;
+    const state = { setting, ...its, switching: null };
+    // 4 つの欄は、4 つの状態と同じ周期になるので、設定ごとに 1 つずらす
+    const view = { figure: FIGURES[at % 3], show: SHOWS[(at >> 1) % 2], look: LOOKS[(at + (at >> 3)) % LOOKS.length], tab: TABS[(at + (at >> 2)) % TABS.length] };
+    lines.push(`${encodeShare({ experiment, state, view, unit: at % 3 === 0 ? 'element' : 'sixteenth' })}\t${JSON.stringify(readingsOf(state, view.look))}`);
+  }
+}
+for (const [experiment, elements, spacing, steer, from] of OPENED) {
+  const state = { setting: { elements, spacing, steer }, active: elements, tick: 9, switching: from === null ? null : { from, elapsed: 300 } };
+  const view = { figure: 'wave', show: 'wave', look: 'beam', tab: 'freq' };
+  lines.push(`${encodeShare({ experiment, state, view, unit: 'sixteenth' })}\t${JSON.stringify(readingsOf(state, view.look))}`);
 }
 await server.close();
 writeFileSync(file, `${lines.join('\n')}\n`, { flag: 'wx' });

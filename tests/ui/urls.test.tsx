@@ -4,11 +4,12 @@ import { clock, isOff, isPressed, meters, press, show, written } from './page';
 import { isBooked } from './setup';
 
 // 公開した URL を、文字のまま持っておき、画面で開く（SHR-01・SHR-03、docs/architecture.md 4.16）。
-// v1.0.0 で作られる URL。公開した後は、URL も、期待する値も書き直さない。
+// v1.0.0 で作られる URL と、v1.2.0 で足した書き方（版 2）の URL。公開した後は、URL も、期待する値も書き直さない。
 // 期待する値は、URL の中の値から、製品を通さずに求めたもの:
 //   位相差は 360° × 間隔 × sin(目標の角度)。位相差で操作しているときの向きは asin(位相差 ÷ 360° ÷ 間隔)。
 //   消える向きは asin((90° ± 360° ÷ 8) ÷ 180°) の 14.5° と 48.6° のうち、ビームに近いほう、サイドローブの向きは、矢印の和を 0.001° ごとに求めた総当たり。
 //   時刻と、切り替えてからの時間は、`t` と `k` を 64 で割ったもの。
+//   周波数を f% 変えたビームの向きは asin(sin(目標の角度) ÷ (1 + f ÷ 100))。位相差は、f によらない。
 // 鍵ごとに違う値を書き、読み書きの両方で鍵を取り違えても、気づけるようにする。
 
 const HOST = 'https://rex0220.github.io/array-lens/';
@@ -27,6 +28,8 @@ interface Published {
   readonly show: '波' | '平均の強さ';
   /** `Reset` の後の、スライダーの初めの 5 つ */
   readonly start: readonly string[];
+  /** 「周波数」の欄を開いているときの、つまみの横の値と、もとの向き・いまの向き・動いた角度 */
+  readonly frequency?: readonly string[];
 }
 const PUBLISHED: Readonly<Record<string, Published>> = {
   '初めの画面': {
@@ -54,17 +57,28 @@ const PUBLISHED: Readonly<Record<string, Published>> = {
     experiment: 'cancel-1', at: '切り替えから 1.56 周期', sliders: ['+20°', '+98.5°', '0.80', '5', '5/5', '+44.8°'], phase: '−120° → +98.5°',
     chosen: ['波の図', '切り替え', '1/16 周期'], look: 'サイドローブ', show: '平均の強さ', start: ['+90°', '+180°', '0.50', '2', '2/2'],
   },
+  '版 2: 6 つめの実験を、見どころのとおりにした所': {
+    url: `${HOST}#v=2&e=squint-1&n=12&d=0.45&f=20&a=45&on=12&t=0&look=45&tab=freq`,
+    experiment: 'squint-1', at: '時刻 0.00 周期', sliders: ['+45°', '+114.6°', '0.45', '12', '12/12', '+45°'], phase: '+114.6°',
+    chosen: ['波の図', '周波数', '1/16 周期'], look: null, show: '波', start: ['+45°', '+114.6°', '0.45', '12', '12/12'], frequency: ['+20%', '+45°', '+36.1°', '−8.9°'],
+  },
+  '版 2: 周波数を下げて、左のビームが、さらに左へ': {
+    url: `${HOST}#v=2&e=wide-1&n=9&d=0.4&f=-10&a=-40&on=7&t=24&fig=arrows&show=mean&tab=each&unit=element`,
+    experiment: 'wide-1', at: '時刻 0.38 周期', sliders: ['−40°', '−92.6°', '0.40', '9', '7/9', '−45.6°'], phase: '−92.6°',
+    chosen: ['矢印の足し算', '素子ごと', '素子を足す'], look: 'ビーム', show: '平均の強さ', start: ['0°', '0°', '1.20', '4', '4/4'],
+  },
 };
 const SLIDERS = ['目標の角度', '位相差', '間隔', '素子の数', '出す素子', '見る向き'] as const;
 
 describe('公開した URL を、文字のまま開く（SHR-01・SHR-03、STP-04）', () => {
-  it.each(Object.entries(PUBLISHED))('%s', (_, { url, experiment, at, sliders, phase, chosen, look, show: way, start }) => {
+  it.each(Object.entries(PUBLISHED))('%s', (_, { url, experiment, at, sliders, phase, chosen, look, show: way, start, frequency }) => {
     history.replaceState(null, '', url.slice(HOST.length - 1));
     show();
     const pressed = (group: string): string | null => within(screen.getByRole('group', { name: group })).queryByRole('button', { pressed: true })?.textContent ?? null;
     const seen = () => ({ experiment: screen.getByRole<HTMLSelectElement>('combobox').value, at: clock(), sliders: SLIDERS.map(written), phase: meters()['位相差'], chosen: ['大きく見る図', '詳しい値', '1 区間'].map(pressed) });
     const opened = seen();
     expect([opened, screen.queryByRole('alert'), isBooked(), isOff('◀ Step Back')]).toEqual([{ experiment, at, sliders, phase, chosen }, null, false, true]);
+    if (frequency !== undefined) expect([written('周波数'), ...within(screen.getByRole('region', { name: '詳しい値' })).getAllByRole('term').slice(0, 3).map((term) => term.nextElementSibling!.textContent)]).toEqual(frequency);
     // 見る向きの決め方と、「波」か「平均の強さ」かは、その図を大きく見ているときだけ選べる
     if (chosen[0] === '波の図') press('放射パターン');
     expect(pressed('見る向き')).toBe(look);

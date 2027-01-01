@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { emissionsOf, readingOf, reset } from '../src/engine';
 import { explain, FOLLOWS } from '../src/explain';
 import { EXPERIMENTS } from '../src/samples';
 import { decodeShare, encodeShare, type Shared } from '../src/share/url';
-import { FIGURES, SHOWS } from '../src/share/view';
+import { FIGURES, SHOWS, TABS } from '../src/share/view';
 import { TEXTS, tellStory } from '../src/text';
 import { createPlayer, UNITS } from '../src/ui/model/player';
 import { type Readings, readingsOf } from './readings';
@@ -18,11 +18,19 @@ interface Line {
   readonly text: string;
   readonly readings: Readings;
 }
-const [head = '', ...rows] = readFileSync(fileURLToPath(new URL('urls/v1.0.0.txt', import.meta.url)), 'utf8').trimEnd().split('\n');
-const LINES = rows.map((row): Line => {
-  const [text = '', readings = ''] = row.split('\t');
-  return { text, readings: JSON.parse(readings) as Readings };
-});
+/** 一覧のある版と、行の数。URL の書き方を足した版だけにある */
+const COUNTS = { 'v1.0.0': 160, 'v1.2.0': 223 } as const;
+const listOf = (version: keyof typeof COUNTS): { readonly head: string; readonly lines: readonly Line[] } => {
+  const [head = '', ...rows] = readFileSync(fileURLToPath(new URL(`urls/${version}.txt`, import.meta.url)), 'utf8').trimEnd().split('\n');
+  const lines = rows.map((row): Line => {
+    const [text = '', readings = ''] = row.split('\t');
+    return { text, readings: JSON.parse(readings) as Readings };
+  });
+  return { head, lines };
+};
+const { lines: LINES } = listOf('v1.0.0');
+/** v1.2.0 で足した書き方（版 2）の分 */
+const ADDED = listOf('v1.2.0').lines.slice(LINES.length);
 const read = (text: string): Shared => {
   const result = decodeShare(text);
   if (!result.ok) throw new Error(`${result.problem}: ${text}`);
@@ -44,11 +52,18 @@ function gapBetween(one: Readings, other: Readings): number {
 }
 
 describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () => {
-  it('すべて開ける。同じ状態の、同じ読み出しになり、書き直しても同じ文字になる。Reset で、実験の初めに戻る', () => {
+  it('一覧は、決めた版の分だけ。v1.2.0 の一覧は、v1.0.0 と同じ行で始まり、後ろは、どれも版 2（SHR-04）', () => {
+    expect(readdirSync(fileURLToPath(new URL('urls/', import.meta.url)))).toEqual(Object.keys(COUNTS).map((version) => `${version}.txt`));
+    expect(listOf('v1.2.0').lines.slice(0, LINES.length)).toEqual(LINES);
+    expect([LINES.every(({ text }) => text.startsWith('v=1&')), ADDED.every(({ text }) => text.startsWith('v=2&'))]).toEqual([true, true]);
+  });
+
+  it.each(Object.keys(COUNTS) as (keyof typeof COUNTS)[])('%s: すべて開ける。同じ状態の、同じ読み出しになり、書き直しても同じ文字になる。Reset で、実験の初めに戻る', (version) => {
+    const { head, lines } = listOf(version);
     expect(head).toMatch(/^# (arm64|x64)（Node\.js v/);
-    expect(LINES).toHaveLength(160);
+    expect(lines).toHaveLength(COUNTS[version]);
     const player = createPlayer('front-1');
-    for (const { text, readings } of LINES) {
+    for (const { text, readings } of lines) {
       const shared = read(text);
       const { experiment, view, unit } = shared;
       player.open(experiment, shared);
@@ -90,6 +105,27 @@ describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () =>
       ['値の欄', seen(({ view }) => view.tab), ['values', 'each', 'change']],
       ['1 区間', seen(({ unit, state }) => `${state.switching === null ? '落ち着いた波' : '切り替え'} ${unit}`), [...UNITS.map((unit) => `切り替え ${unit}`), '落ち着いた波 element', '落ち着いた波 sixteenth']],
     );
+  });
+
+  it('周波数、6 つめの実験、「周波数」の欄と、もとのビームのゆくえが、ひととおり入っている（SHR-04、PHY-11）', () => {
+    const all = ADDED.map(({ text }) => read(text));
+    const seen = <T,>(pick: (shared: Shared) => T): Set<T> => new Set(all.map(pick));
+    expect(new Set(ADDED.map(({ text }) => text)).size).toBe(ADDED.length);
+    expect(seen(({ experiment }) => experiment)).toEqual(new Set(EXPERIMENTS.map(({ id }) => id)));
+    const has = (name: string, set: Set<unknown>, wanted: readonly unknown[]): void => expect([name, wanted.filter((each) => !set.has(each))]).toEqual([name, []]);
+    has('周波数', seen(({ state }) => state.setting.frequency ?? 0), [-20, -14, -13, -7, 0, 1, 5, 20]);
+    has('値の欄', seen(({ view }) => view.tab), TABS);
+    has('図と欄', seen(({ view }) => `${view.figure} ${view.tab}`), FIGURES.flatMap((figure) => TABS.map((tab) => `${figure} ${tab}`)));
+    has('見る向き', seen(({ view }) => view.look), [...FOLLOWS, -90, 0, 90]);
+    has('出す素子', seen(({ state: { setting, active } }) => (active === setting.elements ? '全部' : active === 1 ? '1 個' : '途中')), ['全部', '1 個', '途中']);
+    has('切り替えの間に、「周波数」の欄', seen(({ state, view }) => state.switching !== null && view.tab === 'freq'), [true]);
+    const fates = seen(({ state, view }) => {
+      const { scene } = explain(state, view.look);
+      if (scene.kind !== 'drifted') return scene.kind;
+      const { from, to, others } = scene;
+      return `${from.length} → ${to.length}${to.length === 0 && others.length > 0 ? '、別の向き' : ''}${from.length === 1 && to.length === 1 ? (from[0] === 0 ? '、正面' : Math.abs(to[0]! - from[0]!) < 0.1 ? '、少し' : '') : ''}`;
+    });
+    has('ビームのゆくえ', fates, ['single', '1 → 1', '1 → 1、正面', '1 → 1、少し', '1 → 0', '1 → 0、別の向き', '2 → 2', '0 → 2', '0 → 0']);
   });
 
   it('値の違いも、無くなった値も、区分の違いも、見のがさない', () => {
