@@ -50,6 +50,9 @@ When you choose an experiment, the figure that shows it best opens, and the expl
 - Apart from switching direction, a change of settings changes the whole figure at once.
 - The phase step and the strength of the elements stay the same when the frequency changes. In a real antenna, they change a little.
 - Only 1 frequency is sent at a time. A signal for communication covers a range of frequencies, so in a real antenna, the shift of the beam matters more when it is steered far to the side or when the antenna is large. If each wave is delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency. That method is not calculated.
+- The strength and the phase step of each element are taken to be set exactly as chosen. In a real antenna, there are small errors, so the side lobes do not get as weak as calculated.
+- You cannot set the strength of the elements one at a time. You choose only the `Edge strength`, and the other elements get smoothly stronger toward the middle.
+- Lowering the `Edge strength` also lowers the total power sent to the elements. With 8 elements and an edge strength of 40%, it is 49% of what it is with every element at 100%. This is most of the reason why the beam gets weaker. Compared at the same total power, the beam gets only about 0.5 dB weaker (for radio waves that spread in all directions of space, at a spacing of 0.50).
 - The screen is slowed down enormously. For radio waves at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm.
 
 It does not reproduce a real product, and it is not a tool for designing antennas. Everything that moves on the screen and every value comes from one and the same calculation.
@@ -62,6 +65,8 @@ Everything runs in your browser, and your settings are not sent to a server. Onl
 |---|---|
 | Speed of light, 299,792,458 m/s | [The International System of Units (SI)](https://www.bipm.org/en/publications/si-brochure), 9th edition, BIPM. Used to work out the length of 1 wavelength at 10 GHz |
 | That the phase step does not depend on the frequency, and how the beam shifts when the frequency changes | A. B. Smolders, H. J. Visser and U. Johannsen, [Modern Antennas and Microwave Circuits](https://arxiv.org/abs/1911.08484v5), January 2022 version, section 6.5.2. The same formula is used here |
+| How the strength of each element is set when the ones at both ends are weakened, and that the beam gets wider as the side lobes get weaker | The same textbook as above, section 6.1.5. The cosine-squared form (m = 2) of formula 6.18 is used here |
+| How to compare at the same total power, what small errors in strength and phase do to the side lobes, and why the strength of the side lobes guides a design | The same textbook as above, sections 6.1.6, 6.5.3 and 2.4 |
 | 0.05 wavelengths (at the original frequency) added to the distance on top of an element | A **placeholder value**, chosen for the look of the figure and not measured on a real antenna |
 
 ## Development

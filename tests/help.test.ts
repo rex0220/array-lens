@@ -157,15 +157,15 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
   it('実物の設計に使えないことを、前文に書く。対象外（要件 2.2）を、漏れなく書く', () => {
     expect([HELP_TEXTS.ja.start.intro, HELP_TEXTS.en.start.intro]).toEqual([expect.stringContaining('実物のアンテナの設計には使えません'), expect.stringContaining('cannot be used to design a real antenna')]);
     const all = (language: Language): string => allOf(HELP_TEXTS[language].about[1]);
-    for (const word of ['実在のアンテナや衛星', '設計する道具', '素子どうしの影響', '偏波', '地面や建物', '受信', 'どの向きにも同じ強さ', '強さは変えられません', '同時に出すのは、1 つの周波数だけ', '縦にも並べたアレイ']) expect(all('ja')).toContain(word);
-    for (const word of ['real antenna or satellite', 'tool for designing', 'Elements affecting each other', 'Polarization', 'ground or buildings', 'Receiving', 'equally in all directions', 'same strength. It cannot be changed', 'only 1 frequency is sent at a time', 'several rows']) expect(all('en')).toContain(word);
+    for (const word of ['実在のアンテナや衛星', '設計する道具', '素子どうしの影響', '偏波', '地面や建物', '受信', 'どの向きにも同じ強さ', '素子を 1 つずつ、別の強さにすること', '真ん中へ向かって、なだらかに強くなるように、決まった式で求めます', '同時に出すのは、1 つの周波数だけ', '縦にも並べたアレイ']) expect(all('ja')).toContain(word);
+    for (const word of ['real antenna or satellite', 'tool for designing', 'Elements affecting each other', 'Polarization', 'ground or buildings', 'Receiving', 'equally in all directions', 'Setting each element on its own', 'comes from a fixed formula. They get smoothly stronger toward the middle', 'only 1 frequency is sent at a time', 'several rows']) expect(all('en')).toContain(word);
   });
 
-  it('実物との違い（設計書 4.14 の表）を、1 行ずつ、すべて書く（PHY-01・05〜08・10、UI-07、HLP-05）', () => {
+  it('実物との違い（設計書 4.14 の表）を、1 行ずつ、すべて書く（PHY-01・05〜08・10、UI-07、HLP-05・06）', () => {
     const rows = (language: Language) => HELP_TEXTS[language].about[2]!.rows.map(([, text]) => text);
     const words: Readonly<Record<Language, readonly string[]>> = {
-      ja: ['距離の平方根に反比例して小さくなります。立体に広がる実物の電波では、距離に反比例', '弱まる分を戻して', '色で止めています', '同じにはなりません', '裏側にも、同じ形', 'すぐに変わります。実物では、変化は、波の速さで', '位相を変える部品にも、少し時間', 'そのまま続くとしたときの平均', '周波数を変えても同じとしています。実物では、どちらも、少し変わります', '周波数の幅があり、ビームの向きが、周波数ごとに少しずつ違います。大きく曲げたときや、アンテナが大きくてビームが細いときほど、このずれが問題になります'],
-      en: ['falls with the square root of the distance. Real radio waves spread in all directions of space, and fall with the distance', 'the loss with distance is made up for', 'the color stops', 'they are not the same', 'also goes out behind', 'at once to the settled waves. In a real antenna, the change spreads at the speed of the waves', 'the parts that shift the phase also take a little time', 'if the waves now arriving went on', 'stay the same when the frequency changes. In a real antenna, they change a little', 'covers a range of frequencies, and the beam points in a slightly different direction at each of them. This matters more when the beam is steered far to the side, or when the antenna is large and its beam is narrow'],
+      ja: ['距離の平方根に反比例して小さくなります。立体に広がる実物の電波では、距離に反比例', '弱まる分を戻して', '色で止めています', '同じにはなりません', '裏側にも、同じ形', 'すぐに変わります。実物では、変化は、波の速さで', '位相を変える部品にも、少し時間', 'そのまま続くとしたときの平均', '周波数を変えても同じとしています。実物では、どちらも、少し変わります', '周波数の幅があり、ビームの向きが、周波数ごとに少しずつ違います。大きく曲げたときや、アンテナが大きくてビームが細いときほど、このずれが問題になります', '素子ごとの強さも位相差も、決めた値のとおりに、ぴったり付けられるものとしています。実物では、わずかにばらつくので、サイドローブは、計算ほどには弱まりません', 'サイドローブが強いと、ほかの向きから来る、余計な電波の影響を受けやすくなります。だから、サイドローブの強さは、アンテナを設計するときの目安の 1 つになります。ここでは、受けることは計算していません'],
+      en: ['falls with the square root of the distance. Real radio waves spread in all directions of space, and fall with the distance', 'the loss with distance is made up for', 'the color stops', 'they are not the same', 'also goes out behind', 'at once to the settled waves. In a real antenna, the change spreads at the speed of the waves', 'the parts that shift the phase also take a little time', 'if the waves now arriving went on', 'stay the same when the frequency changes. In a real antenna, they change a little', 'covers a range of frequencies, and the beam points in a slightly different direction at each of them. This matters more when the beam is steered far to the side, or when the antenna is large and its beam is narrow', 'taken to be set exactly as chosen. In a real antenna, there are small errors, so the side lobes do not get as weak as calculated', 'strong side lobes let in more unwanted radio waves from other directions. That is why the strength of the side lobes is often a guide when an antenna is designed. Receiving is not calculated here'],
     };
     for (const language of BOTH) {
       expect(rows(language)).toHaveLength(words[language].length);
@@ -178,6 +178,22 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
     const signal = (language: Language): string => HELP_TEXTS[language].about[2]!.rows[9]!.join('');
     for (const word of ['決まった角度でなく、決まった時間だけ遅らせる方式なら、向きは周波数によりません', 'この方式は、計算していません']) expect(signal('ja')).toContain(word);
     for (const word of ['delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency', 'not calculated here']) expect(signal('en')).toContain(word);
+  });
+
+  it('端の強さを変えられることと、食い違う文が無い。弱くなるわけと、できないことを書く（HLP-06、P75）', () => {
+    for (const text of [allOf(HELP_TEXTS.ja), allOf(HELP_TEXTS.en)]) expect(text).not.toMatch(/強さは変えられません|どの素子も、同じ強さで波を出します|It cannot be changed|send at the same strength|0 dB は、素子の全部|with all the elements in line/);
+    // 強いか弱いか、広いか狭いかが逆になると、誤りになるので、文のまま比べる
+    const SAID: readonly (readonly [pick: (texts: HelpTexts) => string, ja: readonly string[], en: readonly string[]])[] = [
+      [rowOf('about', 0, 4), ['端の強さを下げたとき\n', 'ずらす量は、もとのままで、足す矢印だけが短くなります。素子に送る力の合計も減り、', 'ビームが 3.6 dB 弱くなるのは、ほとんど、このためです。', '送る力の合計を同じにしてくらべると、弱くなるのは約', 'このくらべは、画面には出しません。'], ['Lowering the edge strength\n', 'The waves are still shifted by the original amount. Only the arrows to add get shorter. The total power sent to the elements drops too.', 'This is most of the reason why the beam gets 3.6 dB weaker.', 'Compared at the same total power, the beam gets only about', 'The screen does not show this comparison.']],
+      [rowOf('about', 0, 5), ['間隔が広すぎて出る、別の向きのビームは、端の強さを下げても無くなりません。どのビームも同じだけ弱くなるので、差はつきません。向きと周波数を変えずに無くすには、間隔を狭くします。'], ['Beams in other directions\n', 'When the spacing is too wide, lowering the edge strength does not remove the beams in other directions. All the beams get weaker by the same amount, so the difference between them stays the same. To remove them without changing the direction or the frequency, make the spacing narrower.']],
+      [rowOf('about', 1, 6), ['[端の強さ] は変えられますが、ほかの素子の強さは、真ん中へ向かって、なだらかに強くなるように、決まった式で求めます。'], ['You can change [Edge strength], but the strength of the other elements comes from a fixed formula. They get smoothly stronger toward the middle.']],
+      [rowOf('screen', 0, 2), ['円 1 つ内側に入るごとに 10 dB 弱くなります。', '端の強さを下げても、この基準は変わりません。', '切り替えの前を、破線で重ねます。'], ['each circle inside it is 10 dB weaker.', 'Lowering the edge strength does not change this.', 'a dashed line shows the pattern before the switch.']],
+      [rowOf('screen', 2, 5), ['両端の素子を弱くする欄です。素子ごとの強さを、棒で並べます。', 'のときと [いま] をくらべます。', '[ビームとの差] は、サイドローブの強さを、ビームの強さとくらべた値です。'], ['This is where you weaken the elements at both ends. Bars show the strength of each element.', '[Below the beam] is the strength of the side lobe compared with that of the beam.']],
+      [rowOf('words', 0, 5), ['この教材の 0 dB は、どの素子も 100% で、全部の波がそろったときの強さです。'], ['how many times stronger or weaker something is', 'Here, 0 dB is the strength with every element at 100% and all the waves in line.']],
+      [rowOf('words', 1, 2), ['素子の強さは、その素子が出す波の振れ幅で、いちばん強いときを 100% として書きます。端の強さは、両端の素子の強さです。dB で書く強さは、波を足し合わせた結果で、これとは別のものです。'], ['The strength of an element is the amplitude of the wave it sends, with the strongest as 100%. The edge strength is that of the elements at both ends. A strength in dB is a different thing: it is what the waves add up to.']],
+      [rowOf('words', 2, 2), ['ビームとは別の向きに出る、弱い波の束。全部の素子から波を出していれば、両端の素子を弱くするほど弱まり、その代わり、ビームが太くなります。'], ['A weaker bundle of waves in another direction than the beam. When all the elements are sending, the weaker the ones at both ends are, the weaker it gets. In return, the beam gets wider.']],
+    ];
+    for (const [pick, ja, en] of SAID) for (const [language, words] of [['ja', ja], ['en', en]] as const) for (const word of words) expect(pick(HELP_TEXTS[language])).toContain(word);
   });
 
   // いまの波長で読むと、誤りになる（2A-08）
@@ -396,7 +412,10 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect(FIGURES).toHaveLength(3);
     expectWords(rowOf('screen', 0, 1), [`横は ${VIEW.width} 波長、奥行きは ${VIEW.depth} 波長`], [`${VIEW.width} wavelengths across and ${VIEW.depth} wavelengths out`]);
     expect([RINGS[0], ...RINGS.slice(1).map((ring, i) => RINGS[i]! - ring)]).toEqual([0, 10, 10, 10]);
-    expectWords(rowOf('screen', 0, 2), ['外の円が 0 dB、円 1 つ内側に入るごとに 10 dB', '0 dB は、素子の全部'], ['The outer circle is 0 dB, and each circle inside it is 10 dB weaker', '0 dB is the strength with all']);
+    expectWords(rowOf('screen', 0, 2), ['外の円が 0 dB、円 1 つ内側に入るごとに 10 dB', '0 dB は、どの素子も 100% で、全部がそろったとき'], ['The outer circle is 0 dB, and each circle inside it is 10 dB weaker', '0 dB is the strength with every element at 100% and all of them in line']);
+    // 端の強さを下げても、0 dB の基準は変わらない。だから、ビームは 0 dB より下がる（PHY-03）
+    const beamOf = (change: Partial<Setting>): number => decibelsOf(arrowsAt(emissionsOf(withSetting(stateOf('front-1'), change)).now, 0).strength);
+    expect([beamOf({}), beamOf({ edge: 40 }), beamOf({ edge: 20 })]).toEqual([expect.closeTo(0, 9), expect.closeTo(-3.576, 3), expect.closeTo(-5.193, 3)]);
     expectWords(rowOf('screen', 0, 2), ['素子を弱くしているときの破線は、どの素子も 100% のとき', '両方なら、もとの周波数で、どの素子も 100% のとき'], ['with every element at 100%. When you do both', 'at the original frequency with every element at 100%']);
     expectWords(rowOf('screen', 0, 3), ['この 2 つが'], ['When these two']);
     expectWords(noteOf('screen', 0), ['1 つ選びます。ほかの 2 つは'], ['Choose one figure', 'The other two']);
@@ -514,11 +533,22 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect([decibelsOf(1 / 2), decibelsOf(1 / 10), decibelsOf(1 / 100)]).toEqual([expect.closeTo(-3, 1), expect.closeTo(-10, 9), expect.closeTo(-20, 9)]);
     expectWords(rowOf('words', 0, 5), ['−3 dB で約半分、−10 dB で 10 分の 1、−20 dB で 100 分の 1'], ['−3 dB is about a half, −10 dB is 1/10, and −20 dB is 1/100']);
     expectWords(rowOf('words', 1, 0), ['アンテナの 1 つ'], ['One of the small antennas']);
+    expectWords(rowOf('words', 0, 5), ['0 dB は、どの素子も 100% で、全部の波が'], ['0 dB is the strength with every element at 100% and all the waves']);
     expectWords(rowOf('words', 1, 1), [], ['at one end']);
+    // 素子の強さは、振れ幅の割合。強さ（dB にするもの）は、その 2 乗になる
+    const alone = (change: Partial<Setting>): number => fieldAt(withSetting(single, change), -1.75, 7.1).mean;
+    expect(alone({ edge: 40 }) / alone({})).toBeCloseTo(0.4 ** 2, 12);
+    expectWords(rowOf('words', 1, 2), ['いちばん強いときを 100% として'], ['with the strongest as 100%', 'at both ends']);
     // 幅の端は、ビームの真ん中の半分の強さ
     const { now } = emissionsOf(stateOf('front-1'));
     expect(arrowsAt(now, readingOf(now).width! / 2).strength).toBeCloseTo(1 / 2, 9);
     expectWords(rowOf('words', 2, 1), ['真ん中の半分（約 −3 dB）'], ['drops to half of the middle of the beam (about −3 dB)']);
+    // 全部を出していれば、端を弱くするほど、サイドローブは弱まり、ビームは太くなる
+    for (let elements = 3; elements <= RANGES.elements.max; elements += 1) for (const spacing of [0.5, 0.7]) {
+      const all = Array.from({ length: 9 }, (_, i) => readingIn({ ...stateOf('front-1'), active: elements, setting: { elements, spacing, steer: { by: 'angle', angle: 0 }, ...(i === 0 ? {} : { edge: 100 - 10 * i }) } }));
+      for (const [i, { side: lobe, width: wide }] of all.entries()) if (i > 0) expect([(lobe?.strength ?? 0) < (all[i - 1]!.side?.strength ?? 1e-9), wide! > all[i - 1]!.width!]).toEqual([true, true]);
+    }
+    expectWords(rowOf('words', 2, 2), [], ['the ones at both ends']);
     const nulls = sumIn(stateOf('front-1'), 'zero');
     expect(isAlmostZero(nulls.strength)).toBe(true);
     expectWords(rowOf('words', 2, 4), ['強さが 0 になる向き'], ['the strength is 0']);
@@ -538,7 +568,40 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect([at(15), at(30), at(45)].map(({ moved }) => moved)).toEqual([expect.closeTo(0.73, 2), expect.closeTo(1.56, 2), expect.closeTo(2.67, 2)]);
     expect(at(45, 12).share).toBeGreaterThan(at(45, 8).share * 1.4);
     expect(readingIn(withSetting(stateOf('front-1'), { steer: { by: 'phase', phase: 90 * 1.2 }, frequency: 20 })).main).toEqual([expect.closeTo(30, 9)]);
-    expectWords(rowOf('about', 0, 4), ['1 周期に 1 波長ずつ'], ['1 wavelength per period']);
+    // 端の強さを下げると、送る力の合計（振れ幅の 2 乗の合計）が減る。弱くなるのは、ほとんど、そのため。同じ力でくらべると、残りの分だけ（HLP-06、教科書の式 6.24・6.26）
+    const eight = stateOf('front-1').setting;
+    const weights = strengthsOf({ ...eight, edge: 40 });
+    const [sum, power] = [weights.reduce((total, w) => total + w, 0), weights.reduce((total, w) => total + w * w, 0)];
+    const loss = -decibelsOf((sum / eight.elements) ** 2);
+    const fromPower = -decibelsOf(power / eight.elements);
+    expect(fromPower / loss).toBeGreaterThan(0.8);
+    /** 立体に広がる波で、送る力の合計を同じにしたときの、ビームの強さ（指向性） */
+    const directivity = (each: readonly number[], spacing: number): number => each.reduce((total, w) => total + w, 0) ** 2 / each.reduce((total, w, k) => total + each.reduce((inner, v, l) => inner + w * v * (k === l ? 1 : Math.sin(2 * Math.PI * spacing * (k - l)) / (2 * Math.PI * spacing * (k - l))), 0), 0);
+    const rest = -decibelsOf(directivity(weights, 0.5) / directivity(weights.map(() => 1), 0.5));
+    expect([eight.elements, eight.spacing, rest]).toEqual([8, 0.5, expect.closeTo(loss - fromPower, 9)]);
+    const share = `${Math.round((power / eight.elements) * 100)}%`;
+    const [lost, left] = [f.decibels(loss), f.decibels(rest)];
+    expectWords(rowOf('about', 0, 4), [`8 個の素子で 40% なら、どの素子も 100% のときの ${share} です`, `ビームが ${lost} 弱くなる`, `約 ${left} です`, '間隔が 0.50 のとき'], [`With 8 elements and an edge strength of 40%, it is ${share} of what it is with every element at 100%`, `gets ${lost} weaker`, `only about ${left} weaker`, 'at a spacing of 0.50']);
+    // 別の向きのビームも、同じだけ弱くなる。そろう向きは変わらない（P75）
+    const two = (edge?: number) => emissionsOf(withSetting(stateOf('wide-1'), edge === undefined ? {} : { edge })).now;
+    expect(readingOf(two(40)).aligned).toEqual(readingOf(two()).aligned);
+    const lows = readingOf(two()).aligned.map((angle) => arrowsAt(two(40), angle).strength / arrowsAt(two(), angle).strength);
+    expect(lows).toHaveLength(3);
+    for (const low of lows) expect(low).toBeCloseTo(lows[0]!, 9);
+    expect(lows[0]!).toBeLessThan(0.5);
+    // 強さと位相がわずかにばらつくと、ならして、サイドローブの山は、計算より強くなる。ばらつきは、決まった並びの数で作る
+    const { now: weak } = emissionsOf(withSetting(stateOf('front-1'), { edge: 20 }));
+    const { angles: [peak], strength: ideal } = readingOf(weak).side!;
+    let seed = 7;
+    const error = (size: number): number => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648 - 0.5) * 2 * size;
+    const shaken = Array.from({ length: 400 }, () => {
+      const parts = strengthsOf(weak.setting).map((w, n) => [w * (1 + error(0.1)), 2 * Math.PI * 0.5 * n * Math.sin((peak! * Math.PI) / 180) + error(0.1)] as const);
+      return (parts.reduce((total, [w, turn]) => total + w * Math.cos(turn), 0) ** 2 + parts.reduce((total, [w, turn]) => total + w * Math.sin(turn), 0) ** 2) / 64;
+    });
+    expect(shaken.reduce((total, each) => total + each, 0) / shaken.length).toBeGreaterThan(ideal * 1.5);
+    expectWords(rowOf('about', 2, 11), ['目安の 1 つ'], []);
+    expectWords(rowOf('about', 1, 6), ['素子を 1 つずつ、別の強さに'], []);
+    expectWords(rowOf('about', 0, 6), ['1 周期に 1 波長ずつ'], ['1 wavelength per period']);
     expectWords(noteOf('about', 3), ['10 GHz は、目安'], ['10 GHz is only an example']);
     expectWords(rowOf('about', 1, 7), ['1 つの周波数だけ'], ['only 1 frequency']);
     // 時間の目安。光の速さは、国際単位系（SI）の定義の値

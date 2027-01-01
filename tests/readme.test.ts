@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { arrowsAt, currentOf, decibelsOf, emissionsOf, fieldAt, openSession, RANGES, readingOf, STANDARD, type State, step, TICKS_PER_PERIOD } from '../src/engine';
+import { arrowsAt, currentOf, decibelsOf, emissionsOf, fieldAt, openSession, RANGES, readingOf, STANDARD, type State, step, strengthsOf, TICKS_PER_PERIOD } from '../src/engine';
 import { gapOf, isAlmostZero, seenOf } from '../src/explain';
 import { type ExperimentId, EXPERIMENTS } from '../src/samples';
 import { FIGURES } from '../src/share/view';
@@ -59,19 +59,22 @@ describe('README（GEN-04）', () => {
     }
   });
 
-  it('実物との違いと、仮の値があることを書く（GEN-04、PHY-01・05〜08・10、HLP-05）', () => {
+  it('実物との違いと、仮の値があることを書く（GEN-04、PHY-01・05〜08・10、HLP-05・06）', () => {
     expect([sectionOf('ja', 1), sectionOf('en', 1)]).toEqual([expect.stringContaining('もとの周波数のときの形を、破線で'), expect.stringContaining('its shape at the original frequency')]);
     // もとの周波数の波長で数えるもの（2A-08）
     expect([sectionOf('ja', 2), sectionOf('en', 2)]).toEqual([expect.stringContaining('間隔は、もとの周波数の波長を 1 とした長さ'), expect.stringContaining('wavelengths at the original frequency')]);
     expect([sectionOf('ja', 4), sectionOf('en', 4)]).toEqual([expect.stringContaining('0.05 波長（もとの周波数の波長）'), expect.stringContaining('0.05 wavelengths (at the original frequency)')]);
-    for (const word of ['距離の平方根に反比例', '弱まる分を戻して', '色で止めています', '素子どうしの影響、偏波、反射、受信は計算しません', '裏側にも', '位相を変える部品にも、少し時間', '図の全体がすぐに変わります', '位相差と素子の強さは、周波数を変えても同じとします。実物では、少し変わります', '通信の信号には周波数の幅がある', '決まった時間だけ遅らせる方式なら、向きは周波数によりません。この方式は計算していません', 'とても遅くしています', 'アンテナを設計する道具でもありません', '同じ 1 つの計算', 'サーバーに送りません']) expect(sectionOf('ja', 3)).toContain(word);
-    for (const word of ['falls with the square root of the distance', 'the loss with distance is made up for', 'the color stops', 'The effect of elements on each other, polarization, reflection and receiving are left out', 'also goes out behind', 'the parts that shift the phase also take a little time', 'changes the whole figure at once', 'stay the same when the frequency changes. In a real antenna, they change a little', 'covers a range of frequencies', 'delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency. That method is not calculated', 'slowed down enormously', 'not a tool for designing antennas', 'one and the same calculation', 'not sent to a server']) expect(sectionOf('en', 3)).toContain(word);
+    for (const word of ['距離の平方根に反比例', '弱まる分を戻して', '色で止めています', '素子どうしの影響、偏波、反射、受信は計算しません', '裏側にも', '位相を変える部品にも、少し時間', '図の全体がすぐに変わります', '位相差と素子の強さは、周波数を変えても同じとします。実物では、少し変わります', '素子は、どの向きにも同じ強さで波を出します', '素子ごとの強さも位相差も、決めた値のとおりに、ぴったり付けられるものとします。実物では、わずかにばらつくので、サイドローブは、計算ほどには弱まりません', '別の強さにすることはできません。選べるのは `端の強さ` だけで、ほかの素子の強さは、真ん中へ向かって、なだらかに強くなるように決まります', '`端の強さ` を下げると、素子に送る力の合計も減ります', 'ビームが弱くなるのは、ほとんど、このためです。送る力の合計を同じにしてくらべると、弱くなるのは約', '通信の信号には周波数の幅がある', '決まった時間だけ遅らせる方式なら、向きは周波数によりません。この方式は計算していません', 'とても遅くしています', 'アンテナを設計する道具でもありません', '同じ 1 つの計算', 'サーバーに送りません']) expect(sectionOf('ja', 3)).toContain(word);
+    for (const word of ['falls with the square root of the distance', 'the loss with distance is made up for', 'the color stops', 'The effect of elements on each other, polarization, reflection and receiving are left out', 'also goes out behind', 'the parts that shift the phase also take a little time', 'changes the whole figure at once', 'stay the same when the frequency changes. In a real antenna, they change a little', 'Every element sends equally in all directions', 'taken to be set exactly as chosen. In a real antenna, there are small errors, so the side lobes do not get as weak as calculated', 'cannot set the strength of the elements one at a time. You choose only the `Edge strength`, and the other elements get smoothly stronger toward the middle', 'Lowering the `Edge strength` also lowers the total power sent to the elements', 'most of the reason why the beam gets weaker. Compared at the same total power, the beam gets only about', 'covers a range of frequencies', 'delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency. That method is not calculated', 'slowed down enormously', 'not a tool for designing antennas', 'one and the same calculation', 'not sent to a server']) expect(sectionOf('en', 3)).toContain(word);
+    // 端の強さの話の出典。どれも、上の行と同じ教科書（HLP-06）
+    for (const word of ['| 両端の素子を弱くするときの、素子ごとの強さの決め方と、サイドローブが弱まる代わりに、ビームが太くなること | 上と同じ教科書の 6.1.5 節。', '| 送る力の合計を同じにしたくらべ方、強さと位相がばらつくときのサイドローブ、サイドローブの強さが設計の目安になること | 上と同じ教科書の 6.1.6 節、']) expect(sectionOf('ja', 4)).toContain(word);
+    for (const word of ['| How the strength of each element is set when the ones at both ends are weakened, and that the beam gets wider as the side lobes get weaker | The same textbook as above, section 6.1.5.', '| How to compare at the same total power, what small errors in strength and phase do to the side lobes, and why the strength of the side lobes guides a design | The same textbook as above, sections 6.1.6,']) expect(sectionOf('en', 4)).toContain(word);
     for (const [language, mark] of [['ja', '**仮の値**'], ['en', '**placeholder value**']] as const) {
       expect(sectionOf(language, 4)).toContain(mark);
       expect(links(sectionOf(language, 4))).toEqual(['https://www.bipm.org/en/publications/si-brochure', 'https://arxiv.org/abs/1911.08484v5']);
       // 要件の PHY-10・11 の出典と、同じ版の、同じ節
       const requirements = readFileSync(place('docs/requirements.md'), 'utf8');
-      for (const word of ['Modern Antennas and Microwave Circuits', '6.5.2']) for (const text of [sectionOf(language, 4), requirements]) expect(text).toContain(word);
+      for (const word of ['Modern Antennas and Microwave Circuits', '6.5.2', '6.1.5', '6.1.6', '6.5.3', '2.4', '6.18']) for (const text of [sectionOf(language, 4), requirements]) expect(text).toContain(word);
       expect(requirements).toContain('arXiv:1911.08484v5');
       // 案内の出典と、同じ文書
       const title = { ja: '国際単位系（SI）', en: 'The International System of Units (SI)' }[language];
@@ -128,6 +131,10 @@ describe('README に書いた数（HLP-04）', () => {
     const weak: State = { ...taper, setting: { ...taper.setting, edge: 40 } };
     const lobes = [taper, weak].map((state) => f.decibels(decibelsOf(readingIn(state).side!.strength))) as [string, string];
     const [full, left] = [taper, weak].map((state) => decibelsOf(arrowsAt(emissionsOf(state).now, 0).strength)) as [number, number];
+    // 素子に送る力の合計と、それを同じにしたときの分（HLP-06。式は tests/help.test.ts）
+    const weights = strengthsOf(weak.setting);
+    const power = weights.reduce((sum_, w) => sum_ + w * w, 0) / count(weak);
+    const [share, rest] = [`${Math.round(power * 100)}%`, f.decibels(full - left + decibelsOf(power))];
     // 10 GHz の電波
     const light = 299_792_458;
     expect([1e9 / 10e9, Math.round((light / 10e9) * 100)]).toEqual([0.1, 3]);
@@ -135,7 +142,7 @@ describe('README に書いた数（HLP-04）', () => {
 
     const words: Readonly<Record<Language, readonly string[]>> = {
       ja: [
-        '8.00 周期後の画面', '新しい波が +30° へ', '（1/16 周期など）ずつ進め', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '7 つの実験', '波長を 1 とした', '同時に出す周波数は、1 つだけ', '（2022 年 1 月版）の 6.5.2 節', '正面が 0° です',
+        '8.00 周期後の画面', '新しい波が +30° へ', '（1/16 周期など）ずつ進め', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '7 つの実験', '波長を 1 とした', '同時に出す周波数は、1 つだけ', '（2022 年 1 月版）の 6.5.2 節', '素子を 1 つずつ、別の強さに', `${count(weak)} 素子で 40% なら、どの素子も 100% のときの ${share} です`, `約 ${rest} です（立体に広がる電波で、間隔 ${gap(weak)} のとき）`, '教科書の 6.1.5 節。式 6.18 の、コサインの 2 乗の形（m = 2）', '教科書の 6.1.6 節、6.5.3 節、2.4 節', '正面が 0° です',
         `| ${count(front)} 素子、間隔 ${gap(front)}、ずらさない。ビームは 0° を向き、幅は ${width(front)}。いちばん強いサイドローブは ${side} |`, `| 30° に曲げる | 同じアンテナで、隣どうしを ${shift} ずつずらす。ビームは +30° を向き、幅は ${width(steer)}。`, `| ${count(wide)} 素子、間隔 ${gap(wide)}。±${f.sizeDegrees(away!)} にも`, `| ${count(cancel)} 素子、間隔 ${gap(cancel)}、ずれは 180°。正面では打ち消し合って 0 になり、±90° で`, `| ${count(turning)} 素子を、0° から 30° へ切り替える。8 周期の後、アンテナから 5 波長の所のビームは曲がっているが、16 波長の所は`,
         `| ${count(squint)} 素子、間隔 ${gap(squint)}、ビームは ${from}。位相差を変えずに周波数を ${most}% 上げると、ビームは ${to} へずれる |`,
         `| 「正面」と同じ ${count(taper)} 素子。両端の素子の強さを 40% まで下げると、いちばん強いサイドローブは ${lobes[0]} から ${lobes[1]} に弱まる。その代わり、ビームの幅は ${width(taper)} から ${width(weak)} に広がり、${f.decibels(full - left)} 弱くなる |`,
@@ -146,7 +153,7 @@ describe('README に書いた数（HLP-04）', () => {
         `| ${count(front)} elements, spacing ${gap(front)}, no shift. The beam points to 0° and is ${width(front)} wide. The strongest side lobes are at ${side} |`, `| Steer to 30° | The same antenna with a shift of ${shift} between neighbors. The beam points to +30° and is ${width(steer)} wide.`, `| ${count(wide)} elements, spacing ${gap(wide)}. Beams of the same strength also appear at ±${f.sizeDegrees(away!)} |`, `| ${count(cancel)} elements, spacing ${gap(cancel)}, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |`, `| ${count(turning)} elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths`,
         `| ${count(squint)} elements, spacing ${gap(squint)}, beam at ${from}. Raise the frequency by ${most}% without changing the phase step, and the beam shifts to ${to} |`,
         `| The same ${count(taper)} elements as “Straight ahead”. Lower the strength of the elements at both ends to 40%, and the strongest side lobes drop from ${lobes[0]} to ${lobes[1]}. In return, the beam widens from ${width(taper)} to ${width(weak)} and gets ${f.decibels(full - left)} weaker |`,
-        '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths (at the original frequency) added', 'Only 1 frequency is sent', 'January 2022 version, section 6.5.2', 'Node.js 22.12 or later (except 23 and 25)', 'run it with Node.js 24.',
+        '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths (at the original frequency) added', 'Only 1 frequency is sent', 'January 2022 version, section 6.5.2', `With ${count(weak)} elements and an edge strength of 40%, it is ${share} of what it is with every element at 100%`, `only about ${rest} weaker (for radio waves that spread in all directions of space, at a spacing of ${gap(weak)})`, 'the ones at both ends are weakened', 'section 6.1.5. The cosine-squared form (m = 2) of formula 6.18', 'sections 6.1.6, 6.5.3 and 2.4', 'Node.js 22.12 or later (except 23 and 25)', 'run it with Node.js 24.',
       ],
     };
     for (const language of BOTH) {
