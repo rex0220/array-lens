@@ -47,11 +47,11 @@ Array Lens は、ブラウザーで動く、アンテナの教材です。並べ
 | 使われる所 | 何をするか | この教材と違う所 | 出典 |
 |---|---|---|---|
 | 携帯電話の基地局（5G の高い周波数） | 細いビームを、決めた向きへ順に送って、よく届く向きを探す | 素子を、縦にも横にも並べる。建物などでのはね返りは、この教材では計算しない | M. Giordani ほか「[A Tutorial on Beam Management for 3GPP NR at mmWave Frequencies](https://arxiv.org/abs/1804.01908v2)」（2019 年） |
-| 衛星通信の、地上のアンテナ | 空を動いていく衛星へ、ビームを向け続ける | 実物の平らなアンテナは、大きく曲げるほど、ビームが弱くなる。この教材では、太くなるだけで、弱くならない。アンテナを機械で動かすものや、両方を使うものもある | G. Amendola ほか「[Low-Earth Orbit User Segment in the Ku and Ka-Band](https://doi.org/10.1109/MMM.2022.3217961)」IEEE Microwave Magazine（2023 年） |
+| 衛星通信の、地上のアンテナ | 空を動いていく衛星へ、ビームを向け続ける | 実物の平らなアンテナでは、アンテナを動かさずに、ビームを正面から大きく曲げるほど、同じ力で送っても弱くなる。この教材では、太くなるだけで、弱くならない。アンテナを機械で動かすものや、両方を使うものもある | G. Amendola ほか「[Low-Earth Orbit User Segment in the Ku and Ka-Band](https://doi.org/10.1109/MMM.2022.3217961)」IEEE Microwave Magazine（2023 年） |
 | 気象レーダー | 雨雲を、下から上まで、短い時間で調べる | 出典のレーダーは、左右へは、アンテナを機械で回す。受けた波からは、計算で、細いビームをいくつも作る | 花土弘ほか「[偏波化されたフェーズドアレイ気象レーダー（MP-PAWR）開発](https://www.nict.go.jp/publication/shuppan/kihou-journal/houkoku65-1_HTML/2019R-02-01%2803%29.pdf)」情報通信研究機構研究報告（2019 年） |
 | 心臓の超音波診断 | 肋骨の間の狭い所から、扇形に広く調べる | 電波でなく、音を使う。波は、決まった角度でなく、決まった時間だけ遅らせる。近くの 1 点に集めることもする。絵は、はね返った音から作る | オスロ大学の教材「[Sector scan](https://studmed.uio.no/elaring/fag/ultralyd/en/teknologi/org/sektorskan.html)」、J. A. Kisslo ほか「[Dynamic cardiac imaging using a focused, phased-array ultrasound system](https://pubmed.ncbi.nlm.nih.gov/879196/)」The American Journal of Medicine（1977 年） |
 
-受けるときは、この教材では計算しません。アンテナの部分は、送るときに強い向きが、受けるときにも敏感な向きになります。このことと、素子を縦にも横にも並べることは、A. B. Smolders ほか「[Modern Antennas and Microwave Circuits](https://arxiv.org/abs/1911.08484v5)」（2022 年 1 月版）によります。
+受けるときは、この教材では計算しません。電子回路を含まない同じアンテナなら、送るときに強い向きが、受けるときにも敏感な向きになります。このことと、素子を縦にも横にも並べることは、A. B. Smolders ほか「[Modern Antennas and Microwave Circuits](https://arxiv.org/abs/1911.08484v5)」（2022 年 1 月版）によります。
 
 右上の `?` の案内には、それぞれで試す実験と、実物で困ることから実験を選ぶ表があります。
 

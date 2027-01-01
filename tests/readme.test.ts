@@ -92,6 +92,14 @@ describe('README（GEN-04）', () => {
       [{ ja: 'Dynamic cardiac imaging using a focused, phased-array ultrasound system', en: 'Dynamic cardiac imaging using a focused, phased-array ultrasound system' }, 'https://pubmed.ncbi.nlm.nih.gov/879196/', '10.1016/0002-9343(77)90118-8'],
       [{ ja: 'Modern Antennas and Microwave Circuits', en: 'Modern Antennas and Microwave Circuits' }, 'https://arxiv.org/abs/1911.08484v5', 'arXiv:1911.08484v5'],
     ];
+    /** 案内の出典の行。名前と、`SOURCES` の何番目から何番目までか。初めの行だけは、README では表の下の文にある */
+    const PLACES: readonly (readonly [names: Readonly<Record<Language, string>>, from: number, to: number])[] = [
+      [{ ja: 'しくみと、受けるとき', en: 'How it works, and receiving' }, 5, 6],
+      [{ ja: '携帯電話の基地局', en: 'Base stations' }, 0, 1],
+      [{ ja: '衛星通信', en: 'Satellites' }, 1, 2],
+      [{ ja: '気象レーダー', en: 'Radar' }, 2, 3],
+      [{ ja: '超音波診断', en: 'Ultrasound' }, 3, 5],
+    ];
     const requirements = readFileSync(place('docs/requirements.md'), 'utf8').split(/^### 8\.2 /m)[1]!.split(/^## /m)[0]!;
     for (const language of BOTH) {
       const text = sectionOf(language, 3);
@@ -103,7 +111,7 @@ describe('README（GEN-04）', () => {
       expect(rows.map(([name]) => name)).toEqual(uses!.rows.map(([name]) => name));
       for (const [name, purpose, different, source] of rows) expect([name, purpose!.length > 10, different!.length > 20, links(source!).length > 0]).toEqual([name, true, true, true]);
       // 実物が、このとおりだとは書かない
-      for (const word of { ja: ['アンテナを動かさずに、波のずらし方でビームの向きを変えるところ', '実物は、この教材よりずっと複雑', '受けるときは、この教材では計算しません'], en: ['shifting the waves, not moving the antenna, turns the beam', 'Real equipment is far more complex than this tool', 'Receiving is not calculated here'] }[language]) expect(text).toContain(word);
+      for (const word of { ja: ['アンテナを動かさずに、波のずらし方でビームの向きを変えるところ', '実物は、この教材よりずっと複雑', '受けるときは、この教材では計算しません。電子回路を含まない同じアンテナなら、送るときに強い向きが、受けるときにも敏感な向きになります', 'アンテナを動かさずに、ビームを正面から大きく曲げるほど、同じ力で送っても弱くなる。この教材では、太くなるだけで、弱くならない'], en: ['shifting the waves, not moving the antenna, turns the beam', 'Real equipment is far more complex than this tool', 'Receiving is not calculated here. For the same antenna with no electronics in it, the directions where it sends strongly are also the directions where it is sensitive when receiving', 'When a real flat antenna stays still, the farther the beam is steered from straight ahead, the weaker it gets, even at the same total power. Here, it only gets wider, not weaker'] }[language]) expect(text).toContain(word);
       // 資料の名前が、README ではリンクになり、案内には名前だけがある
       const told = stringsOf(sources).join('\n');
       for (const [titles, link, source] of SOURCES) {
@@ -113,7 +121,12 @@ describe('README（GEN-04）', () => {
         expect(requirements).toContain(source);
       }
       expect(links(text)).toEqual(SOURCES.map(([, link]) => link));
-      expect([...told.matchAll(/「([^」]+)」|“([^”]+)”/g)].map(([, ja, en]) => ja ?? en).filter((title) => title !== HELP_TEXTS[language].readme).sort()).toEqual(SOURCES.map(([titles]) => titles[language]).sort());
+      // 案内の出典は、1 行ずつ、どこの話の資料かを、題名と組でくらべる（4A-04）。README の表の行とも、同じ組になる
+      const titled = (each: string): readonly string[] => [...each.matchAll(/「([^」]+)」|“([^”]+)”/g)].map(([, ja, en]) => (ja ?? en)!);
+      const pairs = PLACES.map(([names, from, to]) => [names[language], SOURCES.slice(from, to).map(([titles]) => titles[language])]);
+      expect(sources!.rows.map(([name, ...rest]) => [name, titled(rest.join())])).toEqual(pairs);
+      expect(titled(sources!.note!)).toEqual([HELP_TEXTS[language].readme]);
+      expect(rows.map(([, , , source]) => [...source!.matchAll(/\[([^\]]+)\]\(/g)].map(([, title]) => title))).toEqual(pairs.slice(1).map(([, titles]) => titles));
     }
   });
 });

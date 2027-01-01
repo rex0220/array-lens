@@ -256,12 +256,12 @@ describe('「使われる所」の形と書き方（HLP-07・08、TST-07、設�
     }
   });
 
-  it('断りを、並びの前に書く。受けるときは、計算しないと書く（P81・P82）', () => {
+  it('断りを、並びの前に書く。受けるときは、計算しないと、成り立つ条件を書く（P81・P82・P88）', () => {
     const SAID: Readonly<Record<Language, readonly (readonly string[])[]>> = {
       ja: [['実物は、この教材よりずっと複雑', '同じ所と違う所を、分けて'], ['ほかのわけでも、同じことが起きます', '故障を探す道具ではありません']],
       en: [['Real equipment is far more complex than this tool', 'what is the same and what is different'], ['other causes can lead to the same problem', 'not a tool for finding faults']],
     };
-    const RECEIVING: Readonly<Record<Language, readonly string[]>> = { ja: ['受けるときは、この教材では計算しません', '送るときに強い向きが、受けるときにも敏感な向き'], en: ['Receiving is not calculated here', 'where it sends strongly are also the directions where it is sensitive when receiving'] };
+    const RECEIVING: Readonly<Record<Language, readonly string[]>> = { ja: ['受けるときは、この教材では計算しません', '電子回路を含まない同じアンテナなら、送るときに強い向きが、受けるときにも敏感な向き'], en: ['Receiving is not calculated here', 'For the same antenna with no electronics in it, the directions where it sends strongly are also the directions where it is sensitive when receiving'] };
     for (const language of BOTH) {
       const [real, problems, sources] = HELP_TEXTS[language].uses as readonly [HelpSection, HelpSection, HelpSection];
       [real, problems].forEach(({ lead }, i) => SAID[language][i]!.forEach((word) => expect(lead).toContain(word)));
@@ -703,7 +703,7 @@ const CHECKS: Readonly<Record<string, () => void>> = {
       expect(width!).toBeGreaterThan(last);
       last = width!;
     }
-    expectWords(rowOf('uses', 0, 1), ['太くなるだけで、弱くなりません', 'を +45° まで動かします', `${widthIn(steer)} から ${widthIn(toward(steer, 45))} に広がります`], ['it only gets wider, not weaker', 'up to +45°', `from ${widthIn(steer)} to ${widthIn(toward(steer, 45))}`, 'the two methods together']);
+    expectWords(rowOf('uses', 0, 1), ['アンテナを動かさずに、ビームを正面から大きく曲げるほど、同じ力で送っても弱くなります', '太くなるだけで、弱くなりません', 'を +45° まで動かします', `${widthIn(steer)} から ${widthIn(toward(steer, 45))} に広がります`], ['when a real flat antenna stays still, the farther the beam is steered from straight ahead, the weaker it gets, even at the same total power', 'it only gets wider, not weaker', 'up to +45°', `from ${widthIn(steer)} to ${widthIn(toward(steer, 45))}`, 'the two methods together']);
     // 素子の数を替えても同じ。幅が決まるのは、2 素子では 30°、3 素子では 43° まで
     for (const elements of range(2, 12)) for (const side of [1, -1]) {
       const widths = range(0, 45).map((angle) => {
@@ -754,9 +754,11 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect(widths.every((width, i) => i === 0 || width < widths[i - 1]!)).toBe(true);
     expect(readingIn(withSetting(front, { spacing: 0.3 })).width!).toBeGreaterThan(readingIn(front).width!);
     expectWords(rowOf('uses', 1, 2), ['素子が少なく、アレイの幅が狭いと、ビームは太くなります', '素子が 1 つ増え、ビームが細くなります'], ['the array is narrow and the beam is wide', 'adds an element, and the beam gets narrower']);
-    // 向きがずれる。位相差は同じまま
+    // 向きがずれる。位相差は同じまま。ずれるのは、斜めに向けたビームだけで、正面のビームは動かない（4A-03）
     const raised = withSetting(stateOf('squint-1'), { frequency: 20 });
     expect([readingIn(raised).phase, readingIn(stateOf('squint-1')).main, readingIn(raised).main]).toEqual([readingIn(stateOf('squint-1')).phase, [45], [expect.closeTo(36.1, 1)]]);
+    for (const frequency of [-20, 20]) expect(readingIn(withSetting(front, { frequency })).main).toEqual([0]);
+    expectWords(rowOf('uses', 1, 3), ['ビームを斜めに向けているからです。波長が変わると、山がそろう向きも変わります'], ['to steer the beam away from straight ahead. When the wavelength changes, the direction where the crests line up changes, too']);
     // ある向きにだけ、届かない
     expect(isAlmostZero(strengthAt(stateOf('cancel-1'), 0))).toBe(true);
     expect(strengthAt(stateOf('cancel-1'), 90)).toBeCloseTo(1, 12);

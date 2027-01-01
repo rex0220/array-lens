@@ -179,11 +179,11 @@ export const helpEn: HelpTexts = {
       lead: 'These are real examples of steering a beam by shifting waves. Real equipment is far more complex than this tool, so what is the same and what is different are listed separately.',
       rows: [
         ['Mobile phone base stations (high 5G frequencies)', 'They send narrow beams toward set directions in turn, to find which direction gets through well.', 'The same: the beam switches direction just by changing how the waves are shifted.', 'Different: the elements are placed in rows and columns. Here, there is only a single row. Reflections from buildings and so on are not calculated here, either.', 'Try: choose [The moment it switches], and press [▶ Run]. The beam changes to another direction while the antenna stays still.'],
-        ['Ground antennas for satellites', 'They keep a beam on a satellite as it moves across the sky.', 'The same: the beam is aimed again without moving the antenna.', 'Different: with a real flat antenna, the farther the beam is steered, the weaker it gets. Here, it only gets wider, not weaker. Some antennas are moved mechanically instead, and some use the two methods together.', 'Try: choose [Steer to 30°], and move [Target angle] up to +45°. [Beam width] grows from 14.8° to 18.4°.'],
+        ['Ground antennas for satellites', 'They keep a beam on a satellite as it moves across the sky.', 'The same: the beam is aimed again without moving the antenna.', 'Different: when a real flat antenna stays still, the farther the beam is steered from straight ahead, the weaker it gets, even at the same total power. Here, it only gets wider, not weaker. Some antennas are moved mechanically instead, and some use the two methods together.', 'Try: choose [Steer to 30°], and move [Target angle] up to +45°. [Beam width] grows from 14.8° to 18.4°.'],
         ['Weather radar', 'It scans rain clouds from bottom to top in a short time.', 'The same: the beam moves up and down without tilting the antenna.', 'Different: to face left or right, the radar in the source is turned mechanically. From the waves it receives, many narrow beams are worked out by calculation.', 'Try: choose [Straight ahead], and move [Target angle] from 0° to +45°. Think of the right of the figure as higher in the sky.'],
         ['Ultrasound of the heart', 'It looks at a wide, fan-shaped area through the narrow gap between the ribs.', 'The same: the beam changes direction step by step, while the part held against the body stays still.', 'Different: it uses sound, not radio waves. The waves are delayed by a set time, not shifted by a set angle. They can also be focused at a nearby point. The picture is made from the sound that comes back.', 'Try: choose [Straight ahead], and move [Target angle] from −45° to +45°.'],
       ],
-      note: 'Receiving is not calculated here. For the antenna itself, the directions where it sends strongly are also the directions where it is sensitive when receiving.',
+      note: 'Receiving is not calculated here. For the same antenna with no electronics in it, the directions where it sends strongly are also the directions where it is sensitive when receiving.',
     },
     {
       heading: 'Find an experiment by problem',
@@ -192,7 +192,7 @@ export const helpEn: HelpTexts = {
         ['Waves go out just as strongly in a direction you did not aim at', 'The spacing of the elements is too wide for the wavelength.', 'Try: [Spacing too wide]'],
         ['Weak waves leak out in other directions', 'These are side lobes. They get weaker when you weaken the elements at both ends, but the beam gets wider and weaker.', 'Try: [Weaken the side lobes]'],
         ['The beam is too wide to aim well', 'With few elements, the array is narrow and the beam is wide.', 'Try: choose [Steer to 30°], and press [Start at 1]. Each press of [Step ▶] adds an element, and the beam gets narrower.'],
-        ['The beam shifts when the frequency changes', 'The waves are shifted by a set angle. When the wavelength changes, the direction where the crests line up changes, too.', 'Try: [Change the frequency]'],
+        ['The beam shifts when the frequency changes', 'The waves are shifted by a set angle to steer the beam away from straight ahead. When the wavelength changes, the direction where the crests line up changes, too.', 'Try: [Change the frequency]'],
         ['Nothing gets through in a certain direction', 'The waves cancel out in that direction.', 'Try: [Cancel the front]'],
       ],
     },
