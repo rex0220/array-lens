@@ -1,9 +1,10 @@
 // @ts-check
 // 共有 URL と、開いたときの読み出しの一覧を作る（docs/architecture.md 4.16、TST-03）。
 //
-// 使い方: node scripts/write-urls.mjs tests/urls/v1.2.0.txt
+// 使い方: node scripts/write-urls.mjs tests/urls/v1.3.0.txt
 // 公開した版の一覧は書き直さない（SHR-01）。あるファイルには書かないので、公開の前に作り直すときは、先に消す。
 // v1.2.0 の一覧は、v1.0.0 と同じ設定の URL（版 1）の後ろに、周波数・6 つめの実験・「周波数」の欄を使う URL（版 2）を足したもの。
+// v1.3.0 の一覧は、さらにその後ろに、端の強さ・7 つめの実験・「強さ」の欄を使う URL（版 3）を足したもの。前の一覧にある行は、同じ文字になる。
 import { writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 
@@ -78,6 +79,56 @@ const OPENED = /** @type {const} */ ([
   ['wide-1', 7, 0.29, a(-37), p(41)],
 ]);
 
+/**
+ * 端を弱めた設定（版 3）: 実験の名前、素子の数、間隔、向き、端の強さ（%）、周波数の増減（%）、途中まで出す数。
+ * サイドローブ（弱まる・無くなる）、消える向きとサイドローブの有る無しの境目、出かかり、まとまるかの境目、別の向きのビーム、ビームが無いもの、周波数との組み合わせと、範囲の端が、どれも入るようにする。
+ */
+const TAPERED = /** @type {const} */ ([
+  // 7 つめの実験を、見どころのとおり、いちばん下、いちばん上
+  ['taper-1', 8, 0.5, a(0), 40, 0, 5],
+  ['taper-1', 8, 0.5, a(0), 20, 0, 7],
+  ['taper-1', 8, 0.5, a(30), 99, 0, 4],
+  // 範囲の端
+  ['front-1', 12, 1.5, a(-60), 20, 20, 3],
+  ['front-1', 2, 0.25, p(-180), 20, -20, 2],
+  ['cancel-1', 2, 0.5, p(180), 60, 0, 2],
+  // 消える向きが 2 つ減る境目、180° でちょうど 0、サイドローブが無くなる境目、どちらも無い
+  ['steer-30-1', 8, 0.5, a(30), 31, 0, 6],
+  ['steer-30-1', 8, 0.5, a(30), 32, 0, 6],
+  ['wide-1', 3, 0.8, a(-20), 50, 0, 2],
+  ['wide-1', 4, 0.6, a(10), 27, 0, 3],
+  ['wide-1', 4, 0.6, a(10), 28, 0, 3],
+  ['front-1', 5, 0.5, a(0), 20, 0, 4],
+  // 広がったすそが端に掛かる、別の向きのビーム、まとまるかの境目（3A-02）、ビームが無い
+  ['steer-30-1', 8, 0.56, a(30), 40, 0, 5],
+  ['wide-1', 4, 1.2, a(0), 40, 0, 2],
+  ['wide-1', 8, 1.2, a(0), 27, 0, 3],
+  ['wide-1', 8, 1.2, a(0), 28, 0, 3],
+  ['steer-30-1', 4, 0.25, p(180), 70, 0, 2],
+  // 周波数も変える: 動く、逆へ動く、無くなる、別の向きだけが残る、半端な値
+  ['squint-1', 12, 0.45, a(45), 40, 20, 7],
+  ['squint-1', 12, 0.45, a(-45), 65, -20, 11],
+  ['steer-30-1', 8, 0.5, a(60), 50, -14, 5],
+  ['steer-30-1', 8, 0.8, a(60), 33, -20, 7],
+  ['switch-1', 9, 0.57, p(-77), 85, -7, 4],
+  ['cancel-1', 11, 1.13, p(180), 99, 3, 10],
+]);
+/** 端を弱めたままの切り替え（版 3）: 実験の名前、素子の数、間隔、いまの向き、切り替えの前の向き、端の強さ（%） */
+const SWITCHED = /** @type {const} */ ([
+  ['switch-1', 8, 0.5, a(30), a(0), 40],
+  ['switch-1', 12, 0.5, a(-45), a(0), 20],
+  ['steer-30-1', 6, 0.72, a(-45), p(-22), 99],
+  ['cancel-1', 5, 0.83, p(133), a(-60), 57],
+]);
+/** 7 つめの実験の初めと見どころ、端の強さは 100% のまま「強さ」の欄だけを開いた URL（版 3）。切り替えの途中と、周波数を変えたものも入れる */
+const WEIGHED = /** @type {const} */ ([
+  ['taper-1', { elements: 8, spacing: 0.5, steer: a(0) }, null, 21, 'mean'],
+  ['taper-1', { elements: 8, spacing: 0.5, steer: a(0), edge: 40 }, null, 21, 'mean'],
+  ['front-1', { elements: 8, spacing: 0.5, steer: a(0) }, null, 'beam', 'wave'],
+  ['switch-1', { elements: 8, spacing: 0.5, steer: a(30) }, a(0), 'beam', 'wave'],
+  ['squint-1', { elements: 12, spacing: 0.45, steer: a(45), frequency: 10 }, null, 45, 'wave'],
+]);
+
 const [, , file] = process.argv;
 if (file === undefined) throw new Error('書き出すファイルを書いてください');
 
@@ -114,7 +165,7 @@ for (const [experiment, elements, spacing, steer, frequency, some] of SHIFTED) {
     const at = lines.length - sixth;
     const state = { setting, ...its, switching: null };
     // 4 つの欄は、4 つの状態と同じ周期になるので、設定ごとに 1 つずらす
-    const view = { figure: FIGURES[at % 3], show: SHOWS[(at >> 1) % 2], look: LOOKS[(at + (at >> 3)) % LOOKS.length], tab: TABS[(at + (at >> 2)) % TABS.length] };
+    const view = { figure: FIGURES[at % 3], show: SHOWS[(at >> 1) % 2], look: LOOKS[(at + (at >> 3)) % LOOKS.length], tab: TABS[(at + (at >> 2)) % 4] };
     lines.push(`${encodeShare({ experiment, state, view, unit: at % 3 === 0 ? 'element' : 'sixteenth' })}\t${JSON.stringify(readingsOf(state, view.look))}`);
   }
 }
@@ -122,6 +173,32 @@ for (const [experiment, elements, spacing, steer, from] of OPENED) {
   const state = { setting: { elements, spacing, steer }, active: elements, tick: 9, switching: from === null ? null : { from, elapsed: 300 } };
   const view = { figure: 'wave', show: 'wave', look: 'beam', tab: 'freq' };
   lines.push(`${encodeShare({ experiment, state, view, unit: 'sixteenth' })}\t${JSON.stringify(readingsOf(state, view.look))}`);
+}
+const third = lines.length;
+/** @param {number} at */
+const viewAt = (at) => ({ figure: FIGURES[at % 3], show: SHOWS[(at >> 1) % 2], look: LOOKS[(at + (at >> 3)) % LOOKS.length], tab: TABS[at % TABS.length] });
+for (const [experiment, elements, spacing, steer, edge, frequency, some] of TAPERED) {
+  const setting = { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }), edge };
+  for (const its of [{ active: elements, tick: 0 }, { active: elements, tick: 63 }, { active: 1, tick: 5 }, { active: some, tick: 16 }]) {
+    const at = lines.length - third;
+    const state = { setting, ...its, switching: null };
+    const view = viewAt(at);
+    lines.push(`${encodeShare({ experiment, state, view, unit: at % 3 === 0 ? 'element' : 'sixteenth' })}\t${JSON.stringify(readingsOf(state, view.look))}`);
+  }
+}
+for (const [experiment, elements, spacing, steer, from, edge] of SWITCHED) {
+  const setting = { elements, spacing, steer, edge };
+  const end = endOfSwitch(setting);
+  for (const elapsed of [0, 1, Math.round(end * 0.37), end - 1]) {
+    const at = lines.length - third;
+    const state = { setting, active: elements, tick: (elapsed * 7 + elements) % 64, switching: { from, elapsed } };
+    const view = viewAt(at);
+    lines.push(`${encodeShare({ experiment, state, view, unit: ['period', 'sixteenth', 'element'][at % 3] })}\t${JSON.stringify(readingsOf(state, view.look))}`);
+  }
+}
+for (const [experiment, setting, from, look, show] of WEIGHED) {
+  const state = { setting, active: setting.elements, tick: from === null ? 0 : 9, switching: from === null ? null : { from, elapsed: 300 } };
+  lines.push(`${encodeShare({ experiment, state, view: { figure: 'wave', show, look, tab: 'edge' }, unit: 'sixteenth' })}\t${JSON.stringify(readingsOf(state, look))}`);
 }
 await server.close();
 writeFileSync(file, `${lines.join('\n')}\n`, { flag: 'wx' });

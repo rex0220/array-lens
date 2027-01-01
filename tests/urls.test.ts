@@ -19,7 +19,7 @@ interface Line {
   readonly readings: Readings;
 }
 /** 一覧のある版と、行の数。URL の書き方を足した版だけにある */
-const COUNTS = { 'v1.0.0': 160, 'v1.2.0': 223 } as const;
+const COUNTS = { 'v1.0.0': 160, 'v1.2.0': 223, 'v1.3.0': 336 } as const;
 const listOf = (version: keyof typeof COUNTS): { readonly head: string; readonly lines: readonly Line[] } => {
   const [head = '', ...rows] = readFileSync(fileURLToPath(new URL(`urls/${version}.txt`, import.meta.url)), 'utf8').trimEnd().split('\n');
   const lines = rows.map((row): Line => {
@@ -31,6 +31,8 @@ const listOf = (version: keyof typeof COUNTS): { readonly head: string; readonly
 const { lines: LINES } = listOf('v1.0.0');
 /** v1.2.0 で足した書き方（版 2）の分 */
 const ADDED = listOf('v1.2.0').lines.slice(LINES.length);
+/** v1.3.0 で足した書き方（版 3）の分 */
+const WEAKENED = listOf('v1.3.0').lines.slice(LINES.length + ADDED.length);
 const read = (text: string): Shared => {
   const result = decodeShare(text);
   if (!result.ok) throw new Error(`${result.problem}: ${text}`);
@@ -52,10 +54,11 @@ function gapBetween(one: Readings, other: Readings): number {
 }
 
 describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () => {
-  it('一覧は、決めた版の分だけ。v1.2.0 の一覧は、v1.0.0 と同じ行で始まり、後ろは、どれも版 2（SHR-04）', () => {
+  it('一覧は、決めた版の分だけ。前の版の一覧と、読み出しの数まで同じ行で始まり、後ろは、足した版（SHR-04・05、DEF-06）', () => {
     expect(readdirSync(fileURLToPath(new URL('urls/', import.meta.url)))).toEqual(Object.keys(COUNTS).map((version) => `${version}.txt`));
     expect(listOf('v1.2.0').lines.slice(0, LINES.length)).toEqual(LINES);
-    expect([LINES.every(({ text }) => text.startsWith('v=1&')), ADDED.every(({ text }) => text.startsWith('v=2&'))]).toEqual([true, true]);
+    expect(listOf('v1.3.0').lines.slice(0, LINES.length + ADDED.length)).toEqual([...LINES, ...ADDED]);
+    expect([LINES, ADDED, WEAKENED].map((lines) => new Set(lines.map(({ text }) => text.split('&')[0])))).toEqual([new Set(['v=1']), new Set(['v=2']), new Set(['v=3'])]);
   });
 
   it.each(Object.keys(COUNTS) as (keyof typeof COUNTS)[])('%s: すべて開ける。同じ状態の、同じ読み出しになり、書き直しても同じ文字になる。Reset で、実験の初めに戻る', (version) => {
@@ -128,6 +131,35 @@ describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () =>
       return `${from.length} → ${to.length}${to.length === 0 && others.length > 0 ? '、別の向き' : ''}${from.length === 1 && to.length === 1 ? (from[0] === 0 ? '、正面' : Math.abs(to[0]! - from[0]!) < 0.1 ? '、少し' : '') : ''}`;
     });
     has('ビームのゆくえ', fates, ['single', '1 → 1', '1 → 1、正面', '1 → 1、少し', '1 → 0', '1 → 0、別の向き', '2 → 2', '0 → 2', '0 → 0']);
+  });
+
+  it('端の強さ、7 つめの実験、「強さ」の欄と、端を弱めて起きることが、ひととおり入っている（SHR-05、PHY-12・13、UI-22）', () => {
+    const all = WEAKENED.map(({ text }) => read(text));
+    const seen = <T,>(pick: (shared: Shared) => T): Set<T> => new Set(all.map(pick));
+    const told = all.map(({ state, view }) => ({ state, ...explain(state, view.look) }));
+    expect(new Set(WEAKENED.map(({ text }) => text)).size).toBe(WEAKENED.length);
+    // v1.3.0 にあった 7 つの実験と、5 つの欄
+    expect(seen(({ experiment }) => experiment)).toEqual(new Set(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1', 'squint-1', 'taper-1']));
+    const tabs = ['values', 'each', 'change', 'freq', 'edge'];
+    const has = (name: string, set: Set<unknown>, wanted: readonly unknown[]): void => expect([name, wanted.filter((each) => !set.has(each))]).toEqual([name, []]);
+    has('端の強さ', seen(({ state }) => state.setting.edge ?? 100), [20, 27, 28, 31, 32, 40, 50, 99, 100]);
+    has('端の強さと周波数', seen(({ state }) => (state.setting.edge === undefined ? '' : Math.sign(state.setting.frequency ?? 0))), [-1, 0, 1]);
+    has('端の強さは 100% のまま、周波数と「強さ」の欄', seen(({ state, view }) => state.setting.edge === undefined && state.setting.frequency !== undefined && view.tab === 'edge'), [true]);
+    has('図と欄', seen(({ view }) => `${view.figure} ${view.tab}`), FIGURES.flatMap((figure) => tabs.map((tab) => `${figure} ${tab}`)));
+    has('見る向き', seen(({ view }) => view.look), [...FOLLOWS, -90, 0, 90, 21]);
+    has('波の見せ方', seen(({ view }) => view.show), SHOWS);
+    has('出す素子', seen(({ state: { setting, active } }) => (active === setting.elements ? '全部' : active === 1 ? '1 個' : '途中')), ['全部', '1 個', '途中']);
+    has('切り替えの 1 区間', seen(({ unit, state }) => (state.switching === null ? '' : unit)), UNITS);
+    has('もう 1 本のビーム', seen(({ state }) => readingOf(emissionsOf(state).now).grating), ['none', 'spilling', 'appears']);
+    has('まとまるか', seen(({ state }) => readingOf(emissionsOf(state).now).gathers), [true, false]);
+    const scenes = told.map(({ scene, edge }) => {
+      if (scene.kind !== 'tapered') return `${scene.kind}${edge === null ? '' : '、端'}`;
+      const { even, now, others } = scene;
+      const side = now.side !== null ? '弱まる' : even.side === null ? 'もとから無い' : '無くなる';
+      return `${scene.active < scene.elements ? '一部' : now.beam === null ? 'ビーム無し' : scene.elements === 2 ? '2 個' : side}${others.length > 0 ? '、別の向き' : ''}`;
+    });
+    has('場面', new Set(scenes), ['弱まる', '弱まる、別の向き', '無くなる', '2 個', 'ビーム無し', '一部', '一部、別の向き', 'single、端', 'drifted、端', 'switched、端', 'spreading、端']);
+    has('強くなったわけ', new Set(told.map(({ toward }) => toward?.against?.why)), ['skirt', 'other', null]);
   });
 
   it('値の違いも、無くなった値も、区分の違いも、見のがさない', () => {
