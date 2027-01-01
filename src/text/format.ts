@@ -37,6 +37,9 @@ export const trimmed = (value: number, digits: number): string => fixed(value, d
 /** 周波数の、もとからの増減 */
 export const percent = (value: number): string => `${signed(value)}%`;
 
+/** 素子の強さの「40%」。増減でないので、正の印は付けない */
+export const plainPercent = (value: number): string => `${fixed(value)}%`;
+
 export const decibels = (value: number): string => `${fixed(value, 1)} dB`;
 
 /** 折り返してもよい所で分ける。前と後の間（「→」の後）と、次の数の前。「−19.5° と」「+19.5° →」「+30°」になる */

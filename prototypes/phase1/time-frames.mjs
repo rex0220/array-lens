@@ -44,6 +44,9 @@ function measure() {
     put(slider('間隔'), 0.45); put(slider('目標の角度'), 45); button('周波数').click(); await rest(100);
     await drag('周波数', (n) => back(n, -20, 20));
     button('0% に戻す').click(); await rest(100);
+    button('強さ').click(); await rest(100);
+    await drag('端の強さ', (n) => back(n, 20, 100));
+    button('100% に戻す').click(); await rest(100);
     put(slider('間隔'), 0.5); put(slider('位相差'), 0); await rest(100);
     button('切り替え').click(); await rest(100); button('切り替えて動かす').click(); await rest(50); clear(); await rest(5000); take('切り替えの途中');
     button('⏸ Pause')?.click(); // 窓が隠れると、製品が先に止めている。そのときは「途中で隠れた」と出る

@@ -1,4 +1,4 @@
-import type { Gap, Scene, Story, Toward } from '../explain';
+import type { Edge, Gap, Scene, Story, Toward } from '../explain';
 import * as f from './format';
 import type { Text } from './index';
 
@@ -61,6 +61,34 @@ function drifted({ frequency, ratio, from, to, phase, path, width, most, others 
   return [t.moved.title(by, from.map(f.degrees), to.map(f.degrees)), t.moved.same(shiftOf(phase, text)), t.moved.path(times, placeOf([place], text), f.degrees(path.before), f.degrees(path.now)), t.moved.now(placeOf(to, text)), ...more];
 }
 
+/** ビームが弱くなった分。書いたときに 0.0 dB になるなら `null` */
+const lossOf = ({ loss }: Edge): string | null => (loss === null || f.fixed(loss, 1) === '0.0' ? null : f.decibels(loss));
+
+/** ビームが太くなったこと。初めから幅が決まらないか、書くと同じ数になるなら、書かない */
+function widerOf(even: number | null, now: number | null, { story: { tapered: t } }: Text): readonly string[] {
+  if (even === null) return [];
+  if (now === null) return [t.unsure];
+  const [before, after] = [f.plainDegrees(even), f.plainDegrees(now)];
+  return before === after ? [] : [t.wider(before, after)];
+}
+
+/** 端を弱めて、どうなったか（UI-22、7.7 の表。上から順に見て、初めに当てはまったもの） */
+function tapered({ edge, elements, active, main, others, total, phase, most, even, now }: SceneOf<'tapered'>, text: Text): ToldStory['paragraphs'] {
+  const { tapered: t, none } = text.story;
+  const strength = f.plainPercent(edge.strength);
+  const place = placeOf(main, text);
+  const more = others.length === 0 ? [] : [t.others(placeOf(others, text), place)];
+  if (now.beam === null) return [t.none.title(strength), none.body(f.sizeDegrees(phase), f.sizeDegrees(most)), t.none.body];
+  if (active < elements) return [t.part.title(strength, active, elements), t.part.same, t.part.body(place, active, f.fixed(total, 2), f.decibels(now.beam), elements), ...more];
+  const loss = lossOf(edge);
+  if (elements === 2) return [t.pair.title, t.pair.body(strength, loss), ...more];
+  const [before, after] = [even.side, now.side].map((side) => (side === null ? null : f.decibels(side))) as [string | null, string | null];
+  const isGone = before !== null && after === null;
+  const isLower = before !== null && after !== null && before !== after; // 全部を出していてビームがあれば、強くなることは無い（7.7）
+  const title = isGone ? t.gone(strength) : isLower ? t.lower(strength, before, after) : t.plain(strength);
+  return [title, ...(isGone || isLower ? [t.why] : []), loss === null ? t.tiny : t.weaker(loss), ...widerOf(even.width, now.width, text), ...more];
+}
+
 /** 題と、1 段落めの文 */
 function sentencesOf(scene: Scene, text: Text): ToldStory['paragraphs'] {
   const { story: t } = text;
@@ -73,6 +101,8 @@ function sentencesOf(scene: Scene, text: Text): ToldStory['paragraphs'] {
       return [t.single.title, t.single.body(f.decibels(scene.decibels), scene.elements), ...(scene.frequency === 0 ? [] : [t.drifted.single(f.percent(scene.frequency))])];
     case 'drifted':
       return drifted(scene, text);
+    case 'tapered':
+      return tapered(scene, text);
     case 'adding':
       return adding(scene, text);
     case 'pair':
@@ -121,7 +151,27 @@ function lookingAt(toward: Toward, text: Text): readonly string[] {
   const place = placeOf([toward.angle], text);
   const lacks = [...(toward.lack === null ? [] : [t.lacks[toward.lack]]), ...(toward.missing === null ? [] : [t.lacks[toward.missing]])];
   const opening = lacks.length === 0 ? [] : [...lacks, t.seeing(place)];
-  return [...opening, toward.gap === null ? t.alone : (opening.length === 0 ? t.at(place) : t.here) + arrows(toward, toward.gap, text)];
+  return [...opening, toward.gap === null ? t.alone : (opening.length === 0 ? t.at(place) : t.here) + arrows(toward, toward.gap, text), ...against(toward, text)];
+}
+
+/** どの素子も 100% のときと、強さをくらべる（UI-22） */
+function against({ against: each }: Toward, text: Text): readonly string[] {
+  if (each === null || (each.even === null && each.now === null)) return [];
+  const { toward: t } = text.story;
+  const [even, now] = [each.even, each.now].map((level) => (level === null ? text.zero : f.decibels(level))) as [string, string];
+  if (even === now) return [t.same(now)];
+  if (each.now === null) return [t.goneFrom(even)];
+  return [t.against(even, now), ...(each.why === null ? [] : [t.why[each.why]])];
+}
+
+/** ほかの場面に足す、端の強さの 1 文 */
+function edgeNote({ kind }: Scene, edge: Edge, { story: { tapered: t } }: Text): readonly string[] {
+  const strength = f.plainPercent(edge.strength);
+  if (kind === 'single') return [t.single(strength)];
+  if (kind === 'switched' || kind === 'spreading') return [t.switching(strength)];
+  if (kind !== 'drifted') return [];
+  const loss = lossOf(edge);
+  return [loss === null ? t.driftedPlain(strength) : t.drifted(strength, loss)];
 }
 
 /** 切り替えの間の、2 段落め（GEN-05） */
@@ -131,10 +181,10 @@ function switching({ now }: SceneOf<'switched' | 'spreading'>, text: Text): read
 }
 
 /** 解説を、選んだ言語の文にする */
-export function tellStory({ scene, toward, wrapped, isLoose }: Story, text: Text): ToldStory {
+export function tellStory({ scene, toward, edge, wrapped, isLoose }: Story, text: Text): ToldStory {
   const { story: t } = text;
   const [title = '', ...first] = sentencesOf(scene, text);
-  const added = [...(wrapped === null ? [] : [t.wrapped.same(shiftOf(wrapped.raw, text), shiftOf(wrapped.phase, text))]), ...(isLoose ? [t.loose] : [])];
-  const second = toward !== null ? lookingAt(toward, text) : 'now' in scene ? switching(scene, text) : [];
+  const added = [...(edge === null ? [] : edgeNote(scene, edge, text)), ...(wrapped === null ? [] : [t.wrapped.same(shiftOf(wrapped.raw, text), shiftOf(wrapped.phase, text))]), ...(isLoose ? [t.loose] : [])];
+  const second = toward !== null ? lookingAt(toward, text) : 'periods' in scene ? switching(scene, text) : [];
   return { title: capital(title), paragraphs: [[...first, ...added], second].map((sentences) => sentences.map(capital).join(text.gap)) };
 }

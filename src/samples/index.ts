@@ -4,7 +4,7 @@
 // 後の版で標準の値を変えても意味が変わらないように、標準と同じ値も全部書く。
 import type { State } from '../engine';
 
-export type ExperimentId = 'front-1' | 'steer-30-1' | 'wide-1' | 'cancel-1' | 'switch-1' | 'squint-1';
+export type ExperimentId = 'front-1' | 'steer-30-1' | 'wide-1' | 'cancel-1' | 'switch-1' | 'squint-1' | 'taper-1';
 
 export interface Experiment {
   readonly id: ExperimentId;
@@ -53,6 +53,11 @@ const LIST: readonly Experiment[] = [
   {
     id: 'squint-1',
     state: { setting: { elements: 12, spacing: 0.45, steer: { by: 'angle', angle: 45 } }, active: 12, tick: 0, switching: null },
+  },
+  // サイドローブを弱める
+  {
+    id: 'taper-1',
+    state: { setting: { elements: 8, spacing: 0.5, steer: { by: 'angle', angle: 0 } }, active: 8, tick: 0, switching: null },
   },
 ];
 

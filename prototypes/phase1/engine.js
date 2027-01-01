@@ -671,6 +671,8 @@ var engine = (function(exports) {
 	}
 	/** 波がすべてそろった向きの強さ。どの素子も 100% で、全部を出していれば 1（PHY-13） */
 	const topOf = ({ setting, active }) => (strengthsOf(setting).slice(0, active).reduce((sum, strength) => sum + strength, 0) / setting.elements) ** 2;
+	/** そろう向きの頂上から、初めの谷までの、隣どうしのずれ（度）。1 個だけなら、山も谷も無いので `null` */
+	const valleyOf = ({ setting, active }) => shapeOf(setting, active)?.valley ?? null;
 	/** 放射パターンの、1° あたりの点の数 */
 	const POINTS_PER_DEGREE = 4;
 	/** 放射パターン。−90〜90° を 0.25° ごとの、721 個の強さ（PHY-03） */
@@ -1052,6 +1054,22 @@ var engine = (function(exports) {
 				tick: 0,
 				switching: null
 			}
+		},
+		{
+			id: "taper-1",
+			state: {
+				setting: {
+					elements: 8,
+					spacing: .5,
+					steer: {
+						by: "angle",
+						angle: 0
+					}
+				},
+				active: 8,
+				tick: 0,
+				switching: null
+			}
 		}
 	].map(fixed));
 	exports.RANGES = RANGES;
@@ -1085,6 +1103,7 @@ var engine = (function(exports) {
 	exports.stepBack = stepBack;
 	exports.strengthsOf = strengthsOf;
 	exports.topOf = topOf;
+	exports.valleyOf = valleyOf;
 	exports.waveWeights = waveWeights;
 	return exports;
 })({});

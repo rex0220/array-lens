@@ -29,8 +29,8 @@ describe('開いたとき（UI-06・09）', () => {
     show();
     expect(['操作', '解説', '波の図', '詳しい値', '計測'].map((name) => region(name).tagName)).toEqual(Array(5).fill('SECTION'));
     expect([clock(), isBooked(), isShowing(FRONT)]).toEqual(['時刻 0.00 周期', false, true]);
-    expect(within(screen.getByRole('combobox')).getAllByRole('option').map((each) => each.textContent)).toEqual(['正面', '30° に曲げる', '間隔が広すぎる', '正面を消す', '向きを切り替えた瞬間', '周波数を変える']);
-    expect(within(screen.getByRole('group', { name: '詳しい値' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['値', '素子ごと', '切り替え', '周波数']);
+    expect(within(screen.getByRole('combobox')).getAllByRole('option').map((each) => each.textContent)).toEqual(['正面', '30° に曲げる', '間隔が広すぎる', '正面を消す', '向きを切り替えた瞬間', '周波数を変える', 'サイドローブを弱める']);
+    expect(within(screen.getByRole('group', { name: '詳しい値' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['値', '素子ごと', '切り替え', '周波数', '強さ']);
     expect(within(region('操作')).getAllByRole('button').map((each) => each.firstChild!.textContent)).toEqual(['▶ Run', '◀ Step Back', 'Step ▶', '素子を足す', '1/16 周期', '1 周期', 'ほかの操作', '1/4', '1/2', '1', 'Reset']);
     expect(screen.getAllByRole('slider').map((each) => each.parentElement!.firstChild!.textContent)).toEqual(['目標の角度', '位相差', '間隔', '素子の数', '出す素子', '見る向き']);
   });
@@ -504,7 +504,7 @@ describe('計測（UI-09、PHY-03・04・08）', () => {
     const { before, now } = emissionsOf(state);
     const all = [before, now].flatMap((each) => (each === null ? [] : [readingOf(each)]));
     const last = all.at(-1)!;
-    // 「正面を消す」は 0° を見て始まる（UI-15）。消えるので「ほぼ 0」
+    // 「正面を消す」は 0° を見て始まる（UI-15）。消えるので「ほぼ 0」。「サイドローブを弱める」は 21°
     const isCancel = id === 'cancel-1';
     const strengthAt = (angle: number): string => `${decibelsOf(arrowsAt(now, angle).strength).toFixed(1)} dB`;
     expect(meters()).toEqual({
@@ -513,7 +513,7 @@ describe('計測（UI-09、PHY-03・04・08）', () => {
       ビームの幅: all.map(({ width }) => (width === null ? '決まらない' : `${width.toFixed(1)}°`)).join(' → '),
       サイドローブ: last.side === null ? '無し' : minus(`${decibelsOf(last.side.strength).toFixed(1)} dB`),
       別の向きのビーム: { none: '無し', spilling: '端に出かかっている', appears: 'ある' }[last.grating],
-      見る向きの強さ: isCancel ? 'ほぼ 0' : strengthAt(state.setting.steer.by === 'angle' ? state.setting.steer.angle : NaN),
+      見る向きの強さ: isCancel ? 'ほぼ 0' : minus(strengthAt(id === 'taper-1' ? 21 : state.setting.steer.by === 'angle' ? state.setting.steer.angle : NaN)),
     });
     if (isCancel) {
       expect(arrowsAt(now, 0).strength).toBeLessThan(1e-20);

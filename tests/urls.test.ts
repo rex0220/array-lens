@@ -5,7 +5,7 @@ import { emissionsOf, readingOf, reset } from '../src/engine';
 import { explain, FOLLOWS } from '../src/explain';
 import { EXPERIMENTS } from '../src/samples';
 import { decodeShare, encodeShare, type Shared } from '../src/share/url';
-import { FIGURES, SHOWS, TABS } from '../src/share/view';
+import { FIGURES, SHOWS } from '../src/share/view';
 import { TEXTS, tellStory } from '../src/text';
 import { createPlayer, UNITS } from '../src/ui/model/player';
 import { type Readings, readingsOf } from './readings';
@@ -111,11 +111,13 @@ describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () =>
     const all = ADDED.map(({ text }) => read(text));
     const seen = <T,>(pick: (shared: Shared) => T): Set<T> => new Set(all.map(pick));
     expect(new Set(ADDED.map(({ text }) => text)).size).toBe(ADDED.length);
-    expect(seen(({ experiment }) => experiment)).toEqual(new Set(EXPERIMENTS.map(({ id }) => id)));
+    // v1.2.0 にあった 6 つの実験と、4 つの欄
+    expect(seen(({ experiment }) => experiment)).toEqual(new Set(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1', 'squint-1']));
+    const tabs = ['values', 'each', 'change', 'freq'];
     const has = (name: string, set: Set<unknown>, wanted: readonly unknown[]): void => expect([name, wanted.filter((each) => !set.has(each))]).toEqual([name, []]);
     has('周波数', seen(({ state }) => state.setting.frequency ?? 0), [-20, -14, -13, -7, 0, 1, 5, 20]);
-    has('値の欄', seen(({ view }) => view.tab), TABS);
-    has('図と欄', seen(({ view }) => `${view.figure} ${view.tab}`), FIGURES.flatMap((figure) => TABS.map((tab) => `${figure} ${tab}`)));
+    has('値の欄', seen(({ view }) => view.tab), tabs);
+    has('図と欄', seen(({ view }) => `${view.figure} ${view.tab}`), FIGURES.flatMap((figure) => tabs.map((tab) => `${figure} ${tab}`)));
     has('見る向き', seen(({ view }) => view.look), [...FOLLOWS, -90, 0, 90]);
     has('出す素子', seen(({ state: { setting, active } }) => (active === setting.elements ? '全部' : active === 1 ? '1 個' : '途中')), ['全部', '1 個', '途中']);
     has('切り替えの間に、「周波数」の欄', seen(({ state, view }) => state.switching !== null && view.tab === 'freq'), [true]);

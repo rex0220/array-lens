@@ -15,6 +15,7 @@ Array Lens is a browser teaching tool about antennas. You step the waves from a 
 - **Steer the beam.** Move the `Target angle` or `Phase step` slider, and all the figures change together. You can choose 2 to 12 elements, 0.25 to 1.50 wavelengths apart.
 - **Watch the waves travel.** Press `Switch and run`, and the waves that have already left keep going the old way. The new beam grows outward from the antenna, 1 wavelength per period.
 - **Change the frequency.** Move the `Frequency` slider, and the beam shifts although the phase step stays the same. A dashed line on the pattern shows its shape at the original frequency.
+- **Weaken the side lobes.** Use the `Edge strength` slider to make the elements at both ends weaker, and the waves that go out in directions other than the beam get weaker. In return, the beam gets wider and weaker.
 - **Read why it points that way.** The calculated values are turned into sentences that say why the crests line up, or why the waves cancel. The wave of each element is also shown as an arrow. Joined together, the arrows form a straight line where the waves are strong, and close into a loop where they cancel.
 - **Compare three figures.** `Wave figure`, `Pattern` and `Arrow sum` always show the same settings at the same time.
 - **Just watch.** Press `⛶ Just watch`, and the wave figure fills the whole page while the beam keeps changing direction.
@@ -23,7 +24,7 @@ Array Lens is a browser teaching tool about antennas. You step the waves from a 
 
 You can switch the screen between English and Japanese.
 
-## Six experiments
+## Seven experiments
 
 When you choose an experiment, the figure that shows it best opens, and the explanation tells you what to look for. Spacing is measured in wavelengths at the original frequency. 0° is straight ahead.
 
@@ -35,6 +36,7 @@ When you choose an experiment, the figure that shows it best opens, and the expl
 | Cancel the front | 2 elements, spacing 0.50, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |
 | The moment it switches | 8 elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths it still points straight ahead |
 | Change the frequency | 12 elements, spacing 0.45, beam at +45°. Raise the frequency by 20% without changing the phase step, and **the beam shifts to +36.1°** |
+| Weaken the side lobes | The same 8 elements as “Straight ahead”. Lower the strength of the elements at both ends to 40%, and **the strongest side lobes drop from −12.8 dB to −25.1 dB**. In return, the beam widens from 12.8° to 15.3° and gets 3.6 dB weaker |
 
 ![The screen of “Steer to 30°”, looking in a direction where the waves cancel out. On the left is the arrow sum toward +14.5°: 8 arrows each turn by 45° and make a loop back to where they started. On the right are an explanation that the waves cancel out in this direction, the wave figure, the pattern and the values](docs/images/arrows-en.png)
 
@@ -75,7 +77,7 @@ npm test
 npm run build
 ```
 
-The calculation in `src/engine/` is TypeScript that uses neither the DOM nor any outside library, so it also runs in Node.js. The settings of the six experiments are in [`src/samples/`](src/samples/).
+The calculation in `src/engine/` is TypeScript that uses neither the DOM nor any outside library, so it also runs in Node.js. The settings of the seven experiments are in [`src/samples/`](src/samples/).
 
 ```ts
 import { currentOf, emissionsOf, fieldAt, openSession, play, readingOf, STANDARD, startSwitch } from './src/engine';

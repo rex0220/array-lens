@@ -147,7 +147,7 @@ describe('共有 URL を開く（SHR-01〜03、STP-04）', () => {
     press('放射パターン');
     press('▶ Run');
     pass(1 + 16);
-    const BAD = [['v=3', 'newer'], ['v=2&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=1&e=squint-1&n=12&d=0.45&a=45&on=12&t=0', 'unknown-experiment'], ['v=1&e=front-1&n=99&d=0.5&a=0&on=8&t=0', 'out-of-range'], ['v=1&e=front-1&n=8&d=0.5&a=0&on=9&t=0', 'conflict'], ['v=1&e=x', 'unreadable'], ['%', 'unreadable']] as const;
+    const BAD = [['v=4', 'newer'], ['v=3&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=2&e=taper-1&n=8&d=0.5&a=0&on=8&t=0', 'unknown-experiment'], ['v=3&e=front-1&n=8&d=0.5&h=19&a=0&on=8&t=0', 'out-of-range'], ['v=2&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=1&e=squint-1&n=12&d=0.45&a=45&on=12&t=0', 'unknown-experiment'], ['v=1&e=front-1&n=99&d=0.5&a=0&on=8&t=0', 'out-of-range'], ['v=1&e=front-1&n=8&d=0.5&a=0&on=9&t=0', 'conflict'], ['v=1&e=x', 'unreadable'], ['%', 'unreadable']] as const;
     for (const [text, problem] of BAD) {
       goTo(text);
       expect([alert(), experiment(), chosen('大きく見る図'), button('⏸ Pause').textContent, written('目標の角度')]).toEqual([`${T.problems[problem]}${T.same}`, 'steer-30-1', '放射パターン', '⏸ Pause', '+30°']);

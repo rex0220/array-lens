@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { atOriginal, type Emissions, ratioOf } from '../../engine';
+import { atEven, atOriginal, type Emissions } from '../../engine';
 import { fixed, signed } from '../../text/format';
 import type { Size } from '../hooks/use-size';
 import type { Point } from '../model/plot';
@@ -32,8 +32,9 @@ interface PictureProps extends Pick<PatternFigureProps, 'emissions' | 'angle' | 
 /** 時刻だけが進む間は、描き直さない */
 const Picture = memo(function Picture({ emissions: { before, now }, angle, isSmall, size }: PictureProps) {
   const old = useMemo(() => {
-    const other = before ?? (ratioOf(now.setting) === 1 ? null : { ...now, setting: atOriginal(now.setting) });
-    return other === null ? null : patternLineOf(other);
+    const usual = atOriginal(atEven(now.setting));
+    if (before !== null) return patternLineOf(before);
+    return usual === now.setting ? null : patternLineOf({ ...now, setting: usual });
   }, [before, now]);
   const line = useMemo(() => patternLineOf(now), [now]);
   const { center, radius, letter, rings, spokes } = polarFrameOf(size.width, size.height, size.rootText / 16, isSmall);

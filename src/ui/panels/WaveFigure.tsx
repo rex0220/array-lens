@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
-import { ratioOf, type State } from '../../engine';
+import { ratioOf, type State, strengthsOf } from '../../engine';
 import type { Show } from '../../share/view';
 import type { Text } from '../../text';
 import { type PlayerHandle, useShown } from '../hooks/use-player';
@@ -143,18 +143,20 @@ function Note({ at: { x, y }, anchor, children }: { readonly at: Point; readonly
 function Dials({ state, frame, across }: { readonly state: State; readonly frame: Frame; readonly across: (x: number) => number }) {
   const { left, top, width, height, gap, dial, dialTop } = frame;
   const places = placesOf(state.setting);
+  const strengths = strengthsOf(state.setting);
   const base = top + height;
   return dialsOf(state).map((turn, n) => {
     const x = across(places[n]!);
     const center = left + width / 2 + (n - (places.length - 1) / 2) * gap;
     const angle = ((turn ?? 0) * Math.PI) / 180;
+    const hand = dial * 0.95 * strengths[n]!;
     const line = turn === null ? 'stroke-line' : 'stroke-ink';
     return (
       <g key={n} data-part="dial" data-on={turn !== null}>
         <path d={`M${x} ${base}L${center} ${dialTop - dial}`} className="stroke-line" />
         <circle cx={x} cy={base} r={2.5} className={turn === null ? 'fill-line' : 'fill-ink'} />
         <circle cx={center} cy={dialTop} r={dial} fill={turn === null ? 'none' : heightColor(Math.cos(angle))} className={line} />
-        {turn === null ? null : <path data-part="needle" d={`M${center} ${dialTop}L${center + dial * 0.95 * Math.sin(angle)} ${dialTop - dial * 0.95 * Math.cos(angle)}`} className="stroke-ink" strokeWidth={2} />}
+        {turn === null ? null : <path data-part="needle" d={`M${center} ${dialTop}L${center + hand * Math.sin(angle)} ${dialTop - hand * Math.cos(angle)}`} className="stroke-ink" strokeWidth={2} />}
       </g>
     );
   });

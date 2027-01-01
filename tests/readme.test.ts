@@ -54,7 +54,7 @@ describe('README（GEN-04）', () => {
       expect(names.length).toBeGreaterThan(10);
       expect(names.filter((name) => !screen.has(name))).toEqual([]);
       const quoted = [...text.matchAll(/「([^」]+)」|“([^”]+)”/g)].map(([, ja, en]) => (ja ?? en)!).filter((each) => !each.includes(']('));
-      expect(quoted).toEqual([TEXTS[language].experiments['steer-30-1']]);
+      expect(quoted).toEqual((['front-1', 'steer-30-1'] as const).map((id) => TEXTS[language].experiments[id]));
       expect(text).not.toMatch(/モデル|見本|初めて|唯一|\bmodels?\b|\bsamples?\b|for the first time|the only\b/i);
     }
   });
@@ -94,7 +94,7 @@ describe('README に書いた数（HLP-04）', () => {
   };
 
   it('どれも、計算と決まりから求めた値と同じで、確かめていない数が無い', () => {
-    const [front, steer, wide, cancel, turning, squint] = (['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1', 'squint-1'] as const).map(stateOf) as [State, State, State, State, State, State];
+    const [front, steer, wide, cancel, turning, squint, taper] = (['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1', 'squint-1', 'taper-1'] as const).map(stateOf) as [State, State, State, State, State, State, State];
     const width = (state: State): string => f.plainDegrees(readingIn(state).width!);
     const gap = (state: State): string => f.fixed(state.setting.spacing, 2);
     const count = (state: State): number => state.setting.elements;
@@ -118,11 +118,16 @@ describe('README に書いた数（HLP-04）', () => {
     expect(moved.ok && currentOf(moved.session).tick).toBe(TICKS_PER_PERIOD / 16);
     const { elements, spacing } = RANGES;
     const most = RANGES.frequency.max;
-    expect([FIGURES.length, EXPERIMENTS.length]).toEqual([3, 6]);
+    expect([FIGURES.length, EXPERIMENTS.length]).toEqual([3, 7]);
     // 周波数を上げると、位相差は同じまま、正面の側へずれる（7.3）
     const raised: State = { ...squint, setting: { ...squint.setting, frequency: most } };
     expect(readingIn(raised).phase).toBe(readingIn(squint).phase);
     const [from, to] = [squint, raised].map((state) => f.degrees(readingIn(state).main[0]!)) as [string, string];
+    // 両端を弱くすると、サイドローブが弱まり、ビームは太く、弱くなる（7.4）
+    expect(taper.setting).toEqual(front.setting);
+    const weak: State = { ...taper, setting: { ...taper.setting, edge: 40 } };
+    const lobes = [taper, weak].map((state) => f.decibels(decibelsOf(readingIn(state).side!.strength))) as [string, string];
+    const [full, left] = [taper, weak].map((state) => decibelsOf(arrowsAt(emissionsOf(state).now, 0).strength)) as [number, number];
     // 10 GHz の電波
     const light = 299_792_458;
     expect([1e9 / 10e9, Math.round((light / 10e9) * 100)]).toEqual([0.1, 3]);
@@ -130,15 +135,17 @@ describe('README に書いた数（HLP-04）', () => {
 
     const words: Readonly<Record<Language, readonly string[]>> = {
       ja: [
-        '8.00 周期後の画面', '新しい波が +30° へ', '（1/16 周期など）ずつ進め', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '6 つの実験', '波長を 1 とした', '同時に出す周波数は、1 つだけ', '（2022 年 1 月版）の 6.5.2 節', '正面が 0° です',
+        '8.00 周期後の画面', '新しい波が +30° へ', '（1/16 周期など）ずつ進め', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '7 つの実験', '波長を 1 とした', '同時に出す周波数は、1 つだけ', '（2022 年 1 月版）の 6.5.2 節', '正面が 0° です',
         `| ${count(front)} 素子、間隔 ${gap(front)}、ずらさない。ビームは 0° を向き、幅は ${width(front)}。いちばん強いサイドローブは ${side} |`, `| 30° に曲げる | 同じアンテナで、隣どうしを ${shift} ずつずらす。ビームは +30° を向き、幅は ${width(steer)}。`, `| ${count(wide)} 素子、間隔 ${gap(wide)}。±${f.sizeDegrees(away!)} にも`, `| ${count(cancel)} 素子、間隔 ${gap(cancel)}、ずれは 180°。正面では打ち消し合って 0 になり、±90° で`, `| ${count(turning)} 素子を、0° から 30° へ切り替える。8 周期の後、アンテナから 5 波長の所のビームは曲がっているが、16 波長の所は`,
         `| ${count(squint)} 素子、間隔 ${gap(squint)}、ビームは ${from}。位相差を変えずに周波数を ${most}% 上げると、ビームは ${to} へずれる |`,
+        `| 「正面」と同じ ${count(taper)} 素子。両端の素子の強さを 40% まで下げると、いちばん強いサイドローブは ${lobes[0]} から ${lobes[1]} に弱まる。その代わり、ビームの幅は ${width(taper)} から ${width(weak)} に広がり、${f.decibels(full - left)} 弱くなる |`,
         '「30° に曲げる」', `左に、${f.degrees(seen)} の向き`, `8 本の矢印が ${turn} ずつ回って`, '10 GHz の電波なら、1 周期は 0.1 ナノ秒、1 波長は約 3 cm', '同じ 1 つの計算', `光の速さ ${light.toLocaleString('en-US')} m/s`, '第 9 版。10 GHz の電波の、1 波長の長さ', '距離に足す 0.05 波長', 'Node.js 22.12 以上（23 と 25 を除く）', 'Node.js 24 で動かせます',
       ],
       en: [
-        'The screen 8.00 periods after', 'head toward +30°', 'such as 1/16 of a period', `choose ${elements.min} to ${elements.max} elements, ${f.fixed(spacing.min, 2)} to ${f.fixed(spacing.max, 2)} wavelengths apart`, '1 wavelength per period', 'Compare three figures', 'Six experiments', 'the six experiments', '0° is straight ahead.',
+        'The screen 8.00 periods after', 'head toward +30°', 'such as 1/16 of a period', `choose ${elements.min} to ${elements.max} elements, ${f.fixed(spacing.min, 2)} to ${f.fixed(spacing.max, 2)} wavelengths apart`, '1 wavelength per period', 'Compare three figures', 'Seven experiments', 'the seven experiments', 'the elements at both ends weaker', '0° is straight ahead.',
         `| ${count(front)} elements, spacing ${gap(front)}, no shift. The beam points to 0° and is ${width(front)} wide. The strongest side lobes are at ${side} |`, `| Steer to 30° | The same antenna with a shift of ${shift} between neighbors. The beam points to +30° and is ${width(steer)} wide.`, `| ${count(wide)} elements, spacing ${gap(wide)}. Beams of the same strength also appear at ±${f.sizeDegrees(away!)} |`, `| ${count(cancel)} elements, spacing ${gap(cancel)}, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |`, `| ${count(turning)} elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths`,
         `| ${count(squint)} elements, spacing ${gap(squint)}, beam at ${from}. Raise the frequency by ${most}% without changing the phase step, and the beam shifts to ${to} |`,
+        `| The same ${count(taper)} elements as “Straight ahead”. Lower the strength of the elements at both ends to 40%, and the strongest side lobes drop from ${lobes[0]} to ${lobes[1]}. In return, the beam widens from ${width(taper)} to ${width(weak)} and gets ${f.decibels(full - left)} weaker |`,
         '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths (at the original frequency) added', 'Only 1 frequency is sent', 'January 2022 version, section 6.5.2', 'Node.js 22.12 or later (except 23 and 25)', 'run it with Node.js 24.',
       ],
     };

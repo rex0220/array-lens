@@ -31,7 +31,7 @@ export const helpEn: HelpTexts = {
       'If your device is set to reduce motion, [⛶ Just watch] shows [Mean strength] instead of waves.',
     ],
     experiments: {
-      heading: 'What to look for in the 6 experiments',
+      heading: 'What to look for in the 7 experiments',
       rows: [
         ['[Straight ahead]', 'The 8 elements send their waves together, with no step between them.', 'Look for: straight ahead, the paths from all the elements are equally long, so crest falls on crest. Move [Target angle], and the beam turns while the antenna stays still. At the start, [Beam width] is 12.8°. There is also a weak [Side lobe] in other directions, −12.8 dB at the strongest.'],
         ['[Steer to 30°]', 'The same antenna, with a [Phase step] of 90°.', 'Look for: the beam goes where the difference in path and the phase step cancel out exactly. Add the elements from 1, and waves that spread in circles gather into a narrow beam. A beam steered to the side is wider: 14.8°.'],
@@ -39,6 +39,7 @@ export const helpEn: HelpTexts = {
         ['[Cancel the front]', '2 elements send their waves 180° apart.', 'Look for: straight ahead, crest meets trough and they cancel out. The waves are strongest directly to the sides, toward −90° and +90°. The beam goes past the edge of the figure, so [Beam width] reads [undefined]. Move [Phase step] back to 0°, and the waves are strongest straight ahead.'],
         ['[The moment it switches]', 'While the waves are being sent, a beam straight ahead is switched to a beam toward 30°.', 'Look for: after 8 periods, you see the new beam toward 30° at 5 wavelengths from the antenna, but still the old beam straight ahead at 16 wavelengths. Waves that have already left cannot be bent. Nothing has to move, so the only wait is for the waves to travel.'],
         ['[Change the frequency]', '12 elements stand 0.45 wavelengths apart, and the beam points 45° to the right.', 'Look for: raise [Frequency] to +20%. The [Phase step] stays the same, but the beam moves from 45° to 36.1°, closer to straight ahead. The wavelength gets shorter, so the same difference in path shifts the waves more. [Strength now, original direction] drops to −10.9 dB.'],
+        ['[Weaken the side lobes]', 'The same 8 elements as [Straight ahead], with the ones at both ends made weaker.', 'Look for: lower [Edge strength] to 40%, and the strongest [Side lobe] drops from −12.8 dB to −25.1 dB. In return, the beam widens from 12.8° to 15.3° and gets 3.6 dB weaker.'],
       ],
       note: 'Each experiment starts paused, and the large figure, [Look toward], the part of [Details] and [Section] all change to suit it.',
     },
@@ -48,9 +49,9 @@ export const helpEn: HelpTexts = {
       heading: 'Explanation and figures',
       rows: [
         ['[What is happening]', 'Explains what is going on now, using the calculated values. Except while switching, the last paragraph is about the arrows for [Look toward].', 'While the settings and [Look toward] are as the experiment started, what to look for is written just below the title (for the switching experiment, only at the moment of the switch). The part about the arrows is left out then. To read it, choose [Arrow sum] as the large figure.'],
-        ['[Wave figure]', 'The waves seen from above. The elements stand along the bottom, and the figure covers 27 wavelengths across and 20 wavelengths out, counted at the original frequency. Changing the frequency does not change this area or where the elements are. In [Waves], orange is a [crest], dark blue is a [trough], and a white line is the [top of a crest]. In [Mean strength], a larger amplitude is brighter.', 'The hands below show how far each element’s wave is shifted. Straight up is a crest, and the difference between neighboring hands is the [Phase step]. An element with an empty ring is not sending.'],
-        ['[Pattern]', 'The strength in each direction, far enough away. Straight ahead is up. The outer circle is 0 dB, and each circle inside it is 10 dB weaker. 0 dB is the strength with all the elements in line.', 'While switching, a dashed line shows the pattern before the switch. When you change the frequency, the dashed line shows the pattern at the original frequency.'],
-        ['[Arrow sum]', 'A thin arrow is the [wave of 1 element], and the thick arrow is the [sum of the waves]. The longer the thick arrow, the stronger the waves in that direction.', 'Below it, the difference between neighboring arrows is split into the path and the phase step. When these two cancel out, the arrows line up straight.'],
+        ['[Wave figure]', 'The waves seen from above. The elements stand along the bottom, and the figure covers 27 wavelengths across and 20 wavelengths out, counted at the original frequency. Changing the frequency does not change this area or where the elements are. In [Waves], orange is a [crest], dark blue is a [trough], and a white line is the [top of a crest]. In [Mean strength], a larger amplitude is brighter.', 'The hands below show how far each element’s wave is shifted. Straight up is a crest, and the difference between neighboring hands is the [Phase step]. The length of a hand shows the strength of its element. An element with an empty ring is not sending.'],
+        ['[Pattern]', 'The strength in each direction, far enough away. Straight ahead is up. The outer circle is 0 dB, and each circle inside it is 10 dB weaker. 0 dB is the strength with all the elements in line.', 'While switching, a dashed line shows the pattern before the switch. When you change the frequency, the dashed line shows the pattern at the original frequency. When you weaken the elements, it shows the pattern with every element at 100%. When you do both, it shows the pattern at the original frequency with every element at 100%.'],
+        ['[Arrow sum]', 'A thin arrow is the [wave of 1 element], shorter for a weaker element. The thick arrow is the [sum of the waves]. The longer the thick arrow, the stronger the waves in that direction.', 'Below it, the difference between neighboring arrows is split into the path and the phase step. When these two cancel out, the arrows line up straight.'],
       ],
       note: 'Choose one figure to see large. The other two are shown small (not on a narrow screen). All the figures show the same settings at the same time.',
     },
@@ -66,9 +67,10 @@ export const helpEn: HelpTexts = {
       rows: [
         ['[Meters]', '[Beam direction], [Phase step], [Beam width], [Side lobe], [Beams elsewhere] and [Look strength]. While switching, the first three are shown both before and after the switch.', 'They are all values at the current frequency.'],
         ['[Values]', '[Waves line up toward] (every such direction), [Strongest side lobe], [Strength edging in], [Forms a beam within the wave figure], [Array width] and [Target angle]. When the calculated phase step goes past ±180°, you also see [Phase step before wrapping].', '[Array width] is counted in wavelengths at the original frequency, and [Target angle] is the direction at the original frequency. The rest are values at the current frequency.'],
-        ['[Each element]', 'Where the arrow of each element points, for [Look toward]. [Path] plus [Phase] gives [Arrow].'],
+        ['[Elements]', 'Where the arrow of each element points, for [Look toward]. [Path] plus [Phase] gives [Arrow].'],
         ['[Switch]', 'This is where you switch the direction of the beam. The next tab, “Moving it”, tells you how.'],
         ['[Frequency]', 'This is where you change the frequency. [Original direction], [Direction now], [Moved by] and [Strength now, original direction] show how the beam shifts.'],
+        ['[Strength]', 'This is where you weaken the elements at both ends. Bars show the strength of each element. [Beam strength], [Beam width], [Side lobe] and [Below the beam] are compared between [All at 100%] and [Now].'],
       ],
     },
   ],
@@ -100,7 +102,7 @@ export const helpEn: HelpTexts = {
       heading: 'Switching, and watching the waves travel',
       rows: [
         ['[Switch to]', 'This is under [Switch] in [Details]. Choose where the beam should point next.'],
-        ['[Switch and run]', 'Keeps sending, changes the phase step of all the elements at once, and starts the motion. It starts only at the original frequency, and not toward an angle that gives the same [Phase step] as now.'],
+        ['[Switch and run]', 'Keeps sending, changes the phase step of all the elements at once, and starts the motion. It starts only at the original frequency, and not toward an angle that gives the same [Phase step] as now. It works with any [Edge strength].'],
         ['[Send from all]', 'A switch cannot start while only some of the elements are sending. This button appears then, and makes the rest send too.'],
         ['When paused', 'A dotted line shows the front of the new waves. In the band without white lines, old and new waves are mixed.'],
         ['The end', 'The switch ends when the new waves have reached every part of the figure. Changing a setting on the way also ends it.'],
@@ -114,8 +116,15 @@ export const helpEn: HelpTexts = {
       ],
     },
     {
+      heading: 'Weakening the elements at both ends',
+      rows: [
+        ['[Edge strength]', 'This is under [Strength] in [Details]. You can lower the amplitude of the elements at both ends from 100% to 20%. The other elements get smoothly stronger toward the middle. The [Phase step] and the direction of the beam stay the same.'],
+        ['[Back to 100%]', 'Makes every element equally strong again. If it is running, it keeps running.'],
+      ],
+    },
+    {
       heading: 'Just watching',
-      rows: [['[⛶ Just watch]', 'This is above the large [Wave figure]. The wave figure fills the whole page, and the beam keeps changing direction. It uses the speed you chose, and [Waves] or [Mean strength], whichever you chose. Even if you have changed the frequency, it runs at the original frequency.', 'The label and the button fade if you leave them alone, and come back when you move the mouse or touch the screen. [Back (Esc)] takes you back to where you were, paused.']],
+      rows: [['[⛶ Just watch]', 'This is above the large [Wave figure]. The wave figure fills the whole page, and the beam keeps changing direction. It uses the speed you chose, and [Waves] or [Mean strength], whichever you chose. Even if you have changed the frequency or weakened the elements, it runs at the original frequency with every element at 100%.', 'The label and the button fade if you leave them alone, and come back when you move the mouse or touch the screen. [Back (Esc)] takes you back to where you were, paused.']],
     },
     {
       heading: 'Showing it to others',

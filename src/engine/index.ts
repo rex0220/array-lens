@@ -17,6 +17,7 @@ export {
   type Reading,
   readingOf,
   topOf,
+  valleyOf,
 } from './pattern';
 export {
   changeActive,

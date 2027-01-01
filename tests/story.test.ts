@@ -250,7 +250,7 @@ describe('2 段落め。矢印の形（UI-04、PHY-09、設計書 4.9）', () =>
         const isGone = naiveStrength({ ...setting, active }, sine(seen)) < 1e-6;
         const expected = active === 1 ? ['single'] : share >= 0.999 ? ['straight'] : isGone ? ['loop', 'zigzag'] : ['bend'];
         expect(expected, `${JSON.stringify(state)} ${look}`).toContain(shape);
-        expect(shapeOf(arrowsAt({ setting, active }, seen), setting.elements)).toBe(shape);
+        expect(shapeOf(arrowsAt({ setting, active }, seen), (active / setting.elements) ** 2)).toBe(shape);
       }
     }
   });

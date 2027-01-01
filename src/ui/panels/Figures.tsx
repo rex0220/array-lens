@@ -52,7 +52,7 @@ export function FigurePanel({ handle, brush, view, onView, text }: FiguresProps)
         </div>
         {figure === 'arrows' ? <SumLines emission={now} look={look} text={text} /> : null}
         <p className="figure-note scroll-pane shrink-0 text-xs leading-4 text-muted">
-          <Notes view={view} isSwitching={before !== null} isShifted={ratioOf(now.setting) !== 1} text={text} />
+          <Notes view={view} isSwitching={before !== null} isShifted={ratioOf(now.setting) !== 1} isTapered={now.setting.edge !== undefined} text={text} />
         </p>
       </div>
     </Panel>
@@ -123,8 +123,12 @@ function SumLines({ emission, look, text }: Omit<LooksProps, 'onLook'>) {
 }
 
 /** 図の見かたと、単純にした点 */
-function Notes({ view: { figure, show }, isSwitching, isShifted, text }: { readonly view: View; readonly isSwitching: boolean; readonly isShifted: boolean; readonly text: Text }): ReactNode {
-  if (figure === 'pattern') return `${isSwitching ? text.pattern.before + text.gap : isShifted ? text.pattern.original + text.gap : ''}${text.pattern.note}`;
+function Notes({ view: { figure, show }, isSwitching, isShifted, isTapered, text }: { readonly view: View; readonly isSwitching: boolean; readonly isShifted: boolean; readonly isTapered: boolean; readonly text: Text }): ReactNode {
+  if (figure === 'pattern') {
+    const { before, both, even, original, note } = text.pattern;
+    const line = isSwitching ? before : isShifted && isTapered ? both : isShifted ? original : isTapered ? even : null;
+    return line === null ? note : line + text.gap + note;
+  }
   if (figure === 'arrows') {
     return (
       <>
@@ -144,7 +148,7 @@ function Notes({ view: { figure, show }, isSwitching, isShifted, text }: { reado
       <i className="key bg-trough outline outline-line" />
       {t.trough}
       <i className="key is-line bg-ink" />
-      {t.top}　{t.dials + text.gap + t.notes.wave}
+      {t.top}　{(isTapered ? t.hands : t.dials) + text.gap + t.notes.wave}
     </>
   );
 }

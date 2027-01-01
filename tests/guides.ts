@@ -2,9 +2,9 @@ import type { ExperimentId } from '../src/samples';
 import type { View } from '../src/share/view';
 import type { StepUnit } from '../src/engine';
 
-// 要件 7.2・7.3 と、設計書 5.4・6.8 の表の写し。製品の辞書と表を使わずに書く（UI-14・15）。
+// 要件 7.2〜7.4 と、設計書 5.4・6.8・7.8 の表の写し。製品の辞書と表を使わずに書く（UI-14・15）。
 
-/** 実験を選んだときの見え方（要件 7.2・7.3）。画面に出す順 */
+/** 実験を選んだときの見え方（要件 7.2〜7.4）。画面に出す順 */
 export const OPENINGS: readonly (readonly [ExperimentId, View, StepUnit])[] = [
   ['front-1', { figure: 'wave', show: 'wave', look: 'beam', tab: 'values' }, 'sixteenth'],
   ['steer-30-1', { figure: 'wave', show: 'wave', look: 'beam', tab: 'values' }, 'element'],
@@ -12,6 +12,7 @@ export const OPENINGS: readonly (readonly [ExperimentId, View, StepUnit])[] = [
   ['cancel-1', { figure: 'wave', show: 'wave', look: 0, tab: 'values' }, 'sixteenth'],
   ['switch-1', { figure: 'wave', show: 'wave', look: 'beam', tab: 'change' }, 'period'],
   ['squint-1', { figure: 'wave', show: 'wave', look: 45, tab: 'freq' }, 'sixteenth'],
+  ['taper-1', { figure: 'wave', show: 'mean', look: 21, tab: 'edge' }, 'sixteenth'],
 ];
 
 type Both = Readonly<Record<'ja' | 'en', string>>;
@@ -42,14 +43,23 @@ export const GUIDES: Readonly<Record<ExperimentId, Both>> = {
     ja: '見どころ: 「周波数」を +20% まで上げると、位相差はそのままなのに、ビームが 45° から 36.1° へ、正面の側に寄ります。波長が短くなり、同じ道のりの差でも、波のずれが大きくなるからです。',
     en: 'Look for: Raise “Frequency” to +20%. The phase step stays the same, but the beam moves from 45° to 36.1°, closer to straight ahead. The wavelength gets shorter, so the same difference in path shifts the waves more.',
   },
+  'taper-1': {
+    ja: '見どころ: 「端の強さ」を 40% まで下げると、いちばん大きいサイドローブが、−12.8 dB から −25.1 dB に弱まります。その代わり、ビームは 12.8° から 15.3° に太くなり、3.6 dB 弱くなります。',
+    en: 'Look for: Lower “Edge strength” to 40%, and the strongest side lobe drops from −12.8 dB to −25.1 dB. In return, the beam widens from 12.8° to 15.3° and gets 3.6 dB weaker.',
+  },
 };
 /** 値の欄が「周波数」でないときの「周波数を変える」。わけの文の代わりに、欄の場所を足す（P52） */
 const SQUINT_ELSEWHERE: Both = {
   ja: '見どころ: 「周波数」を +20% まで上げると、位相差はそのままなのに、ビームが 45° から 36.1° へ、正面の側に寄ります。',
   en: 'Look for: Raise “Frequency” to +20%. The phase step stays the same, but the beam moves from 45° to 36.1°, closer to straight ahead.',
 };
+/** 値の欄が「強さ」でないときの「サイドローブを弱める」。引き換えの文の代わりに、欄の場所を足す（要件 7.4） */
+const TAPER_ELSEWHERE: Both = {
+  ja: '見どころ: 「端の強さ」を 40% まで下げると、いちばん大きいサイドローブが、−12.8 dB から −25.1 dB に弱まります。',
+  en: 'Look for: Lower “Edge strength” to 40%, and the strongest side lobe drops from −12.8 dB to −25.1 dB.',
+};
 /** その値の欄を開いているときの、止まっている見どころ。足す文は入れない */
-export const guideOn = (id: ExperimentId, { tab }: Pick<View, 'tab'>): Both => (id === 'squint-1' && tab !== 'freq' ? SQUINT_ELSEWHERE : GUIDES[id]);
+export const guideOn = (id: ExperimentId, { tab }: Pick<View, 'tab'>): Both => (id === 'squint-1' && tab !== 'freq' ? SQUINT_ELSEWHERE : id === 'taper-1' && tab !== 'edge' ? TAPER_ELSEWHERE : GUIDES[id]);
 
 /** 動いている間の「正面」（P38） */
 export const FRONT_RUNNING: Both = {
@@ -65,6 +75,7 @@ export const LACKS = {
   waves: { ja: '「波」を選ぶと、山が見えます。', en: 'Choose “Waves” to see the crests.' },
   both: { ja: '「波の図」の「波」で見えます。', en: 'Choose “Wave figure”, then “Waves”.' },
   tab: { ja: '「切り替え」の隣の「周波数」を選ぶと、つまみが出ます。', en: 'Choose “Frequency”, next to “Switch”, to see the slider.' },
+  strength: { ja: '「周波数」の隣の「強さ」を選ぶと、つまみが出ます。', en: 'Choose “Strength”, next to “Frequency”, to see the slider.' },
   folded: { ja: '「間隔」は、「ほかの操作」の中にあります。', en: '“Spacing” is under “More controls”.' },
   below: { ja: 'つまみは、図の下にあります。', en: 'The slider is below the figure.' },
 } satisfies Readonly<Record<string, Both>>;

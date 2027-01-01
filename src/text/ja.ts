@@ -18,6 +18,7 @@ export const ja = {
     'cancel-1': '正面を消す',
     'switch-1': '向きを切り替えた瞬間',
     'squint-1': '周波数を変える',
+    'taper-1': 'サイドローブを弱める',
   } satisfies Record<ExperimentId, string>,
   none: '無し',
   unsure: '決まらない',
@@ -98,6 +99,9 @@ export const ja = {
     squint: (percent: string, before: string, now: string) => `「周波数」を ${percent} まで上げると、位相差はそのままなのに、ビームが ${before} から ${now} へ、正面の側に寄ります。`,
     /** 欄が閉じているときは、書かない */
     squintWhy: '波長が短くなり、同じ道のりの差でも、波のずれが大きくなるからです。',
+    taper: (edge: string, before: string, now: string) => `「端の強さ」を ${edge} まで下げると、いちばん大きいサイドローブが、${before} から ${now} に弱まります。`,
+    /** 欄が閉じているときは、書かない */
+    taperCost: (before: string, now: string, loss: string) => `その代わり、ビームは ${before} から ${now} に太くなり、${loss} 弱くなります。`,
     /** 見どころのとおりに押せないか、見えないときだけ足す（P29・P37） */
     lacks: {
       element: '「1 個から」は、「1 区間」を「素子を足す」にすると出ます。',
@@ -106,6 +110,7 @@ export const ja = {
       waves: '「波」を選ぶと、山が見えます。',
       both: '「波の図」の「波」で見えます。',
       tab: '「切り替え」の隣の「周波数」を選ぶと、つまみが出ます。',
+      strength: '「周波数」の隣の「強さ」を選ぶと、つまみが出ます。',
       folded: '「間隔」は、「ほかの操作」の中にあります。',
       below: 'つまみは、図の下にあります。',
     } satisfies Record<Lack, string>,
@@ -217,6 +222,34 @@ export const ja = {
       others: (place: string) => `${place}でも波がそろい、同じ強さの、別の向きのビームになっています。`,
       single: (percent: string) => `周波数を ${percent} に変えても、これは同じです。`,
     },
+    /** 端を弱めているとき（UI-22） */
+    tapered: {
+      lower: (edge: string, before: string, now: string) => `端の強さ ${edge} で、サイドローブが ${before} から ${now} に弱まりました`,
+      gone: (edge: string) => `端の強さ ${edge} で、サイドローブが無くなりました`,
+      plain: (edge: string) => `両端の素子を、${edge} の強さに下げています`,
+      why: 'サイドローブは、回った矢印が、元の所に戻りきらずに余った分です。その山の向きでは、両端に近い矢印が、余りと同じ側を向いています。そこを短くすると、余りが小さくなります。',
+      weaker: (loss: string) => `矢印の長さの合計が減るので、ビームは ${loss} 弱くなりました。`,
+      tiny: '矢印の長さの合計が減るので、ビームは、わずかに弱くなりました。',
+      wider: (before: string, now: string) => `両端の働きが減り、アレイが短くなったのに近いので、幅は ${before} から ${now} に広がりました。`,
+      unsure: '両端の働きが減り、アレイが短くなったのに近いので、ビームは広がり、端が ±90° の外に出ました。幅は決まりません。',
+      others: (place: string, main: string) => `${place}のビームも、${main}のビームと同じ強さで残ります。波がそろう向きは、強さを変えても、変わらないからです。`,
+      pair: {
+        title: '2 個では、強さを下げても、形は変わりません',
+        /** `loss` は、書くと 0.0 dB になるなら `null` */
+        body: (edge: string, loss: string | null) => `どちらも端の素子なので、2 つとも ${edge} の強さになります。矢印は 2 本とも同じだけ短くなるので、放射パターンは、同じ形のまま、${loss === null ? 'わずかに' : `${loss} `}弱くなります。`,
+      },
+      part: {
+        title: (edge: string, active: number, elements: number) => `端の強さ ${edge} で、${elements} 個のうち ${active} 個を出しています`,
+        same: '素子ごとの強さは、全部を出すときと同じです。',
+        body: (place: string, active: number, times: string, level: string, elements: number) => `${place}では、${active} 個の波がそろい、振れ幅は、100% の素子 1 個の ${times} 倍です。強さは、どの素子も 100% で、${elements} 個の全部がそろったときとくらべて ${level} です。`,
+      },
+      none: { title: (edge: string) => `端の強さを ${edge} にしても、波がそろう向きはありません`, body: '波がそろうかは、波のずれだけで決まります。強さを変えても、そろう向きはできません。' },
+      /** ほかの場面に足す文 */
+      single: (edge: string) => `この素子は端にあるので、強さは ${edge} です。くらべているのは、どの素子も 100% のときです。`,
+      switching: (edge: string) => `端の強さは、切り替えの前も後も ${edge} です。`,
+      drifted: (edge: string, loss: string) => `端の強さが ${edge} なので、どの素子も 100% のときより、ビームは ${loss} 弱くなっています。`,
+      driftedPlain: (edge: string) => `端の強さは ${edge} です。`,
+    },
     /** どの場面にも足すことがある文（PHY-05、DEF-02） */
     loose: 'ただし、波の図の範囲は近すぎて、まだビームにまとまっていません。',
     wrapped: { same: (one: string, other: string) => `波を ${one}のと、${other}のは、同じことです。`, later: (phase: string) => `${phase} ずつ遅らせる`, earlier: (phase: string) => `${phase} ずつ早める`, none: 'ずらさない' },
@@ -239,6 +272,12 @@ export const ja = {
       bend: (gap: string, share: string) => `矢印が ${gap} ずつ曲がるので、足した長さは、まっすぐ並んだときの ${share}です。`,
       percent: (count: number) => `${count}% `,
       tiny: '1% 未満',
+      /** どの素子も 100% のときとのくらべ（UI-22） */
+      against: (before: string, now: string) => `強さは ${now} です。どの素子も 100% のときは、${before} でした。`,
+      /** いまは消える向き。消えることは、矢印の文に書いてある */
+      goneFrom: (before: string) => `どの素子も 100% のときの強さは、${before} でした。`,
+      same: (now: string) => `強さは ${now} で、どの素子も 100% のときと、ほぼ同じです。`,
+      why: { skirt: '強くなったのは、ビームが太くなって、すそが、ここまで広がったからです。', moved: '強くなったのは、消える向きと、サイドローブの山の場所が変わったからです。' },
     },
   },
   figures: {
@@ -266,6 +305,8 @@ export const ja = {
     trough: '谷',
     top: '山の頂上',
     dials: '下の針は、素子ごとの波のずれ。真上が山です。',
+    /** 端を弱めている間は、上の代わりに出す */
+    hands: '下の針は、向きが波のずれ、長さが素子の強さ。真上が山です。',
     mean: '振れ幅（強さの平方根）が大きいほど、明るい色です。切り替えの間は、いま届いている波が続くとしたときの平均です。',
     /** 単純にした点（GEN-04、UI-07、PHY-06） */
     notes: {
@@ -282,6 +323,8 @@ export const ja = {
     note: '十分に遠い所での強さ（dB）。波の図の範囲は近いので、同じにはなりません。裏側にも同じ形で出ますが、描いていません。押した向きが「見る向き」になります。',
     before: '破線は、切り替えの前です。',
     original: '破線は、もとの周波数のときです。',
+    even: '破線は、どの素子も 100% のときです。',
+    both: '破線は、もとの周波数で、どの素子も 100% のときです。',
   },
   arrows: {
     name: (look: string) => `矢印の足し算。${look}`,
@@ -295,7 +338,7 @@ export const ja = {
   },
   values: {
     title: '詳しい値',
-    tabs: { values: '値', each: '素子ごと', change: '切り替え', freq: '周波数' } satisfies Record<Tab, string>,
+    tabs: { values: '値', each: '素子ごと', change: '切り替え', freq: '周波数', edge: '強さ' } satisfies Record<Tab, string>,
     /** 切り替えの間の断り */
     after: '切り替えた後の値です。',
     unwrapped: '折り返す前の位相差',
@@ -340,6 +383,21 @@ export const ja = {
     tiny: '0.1° より小さい',
     left: 'もとの向きの、いまの強さ',
     note: '位相差と素子の強さは、周波数で変わらないものとしています。実物では、少し変わります。',
+  },
+  /** 強さ（UI-20） */
+  strength: {
+    slider: '端の強さ',
+    restore: '100% に戻す',
+    even: 'どの素子も、同じ強さです。',
+    shape: (edge: string) => `両端を ${edge} にし、真ん中へ向かって、なだらかに強くしています。`,
+    pair: '素子が 2 個なので、どちらも端です。',
+    bars: '素子ごとの強さ',
+    bar: (n: number, strength: string) => `素子 ${n}: ${strength}`,
+    columns: ['どの素子も 100%', 'いま'],
+    beam: 'ビームの強さ',
+    width: 'ビームの幅',
+    side: 'サイドローブ',
+    gap: 'ビームとの差',
   },
   /** 眺める（UI-11） */
   gaze: {

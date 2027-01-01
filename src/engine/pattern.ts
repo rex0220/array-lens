@@ -113,6 +113,9 @@ export function arrowsAt(emission: Emission, angle: number): ArrowSum {
 /** 波がすべてそろった向きの強さ。どの素子も 100% で、全部を出していれば 1（PHY-13） */
 export const topOf = ({ setting, active }: Emission): number => (strengthsOf(setting).slice(0, active).reduce((sum, strength) => sum + strength, 0) / setting.elements) ** 2;
 
+/** そろう向きの頂上から、初めの谷までの、隣どうしのずれ（度）。1 個だけなら、山も谷も無いので `null` */
+export const valleyOf = ({ setting, active }: Emission): number | null => shapeOf(setting, active)?.valley ?? null;
+
 /** 放射パターンの、1° あたりの点の数 */
 const POINTS_PER_DEGREE = 4;
 

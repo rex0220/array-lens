@@ -1,8 +1,9 @@
 // 解説の場面と、書く値（UI-08、docs/architecture.md 4.11）。文字は含まない。文は src/text/story.ts が作る。
-import { arrowsAt, atOriginal, decibelsOf, type Emission, emissionsOf, phaseOf, type Reading, readingOf, type Setting, type State, TICKS_PER_PERIOD } from '../engine';
+import { arrowsAt, atEven, atOriginal, decibelsOf, type Emission, emissionsOf, phaseOf, type Reading, readingOf, type Setting, type State, TICKS_PER_PERIOD, topOf, valleyOf } from '../engine';
 import { type Drift, driftOf } from './drift';
 import { type BeamLack, type Follow, lackOf, type Look, seenOf } from './look';
-import { type Gap, gapOf, type Shape, shapeOf, unwrappedPhaseOf } from './sum';
+import { type Gap, gapOf, isAlmostZero, type Shape, shapeOf, unwrappedPhaseOf } from './sum';
+import { type Taper, taperOf, totalOf } from './taper';
 
 /** 1 段落めの場面。角度は度、間隔と道のりは波長、`decibels` は、素子の全部がそろったときとくらべた強さ */
 export type Scene =
@@ -11,6 +12,8 @@ export type Scene =
   /** `frequency` は、周波数の増減（%） */
   | { readonly kind: 'single'; readonly elements: number; readonly decibels: number; readonly frequency: number }
   | ({ readonly kind: 'drifted' } & Drifted)
+  /** 端を弱めている。`others` は、別の向きのビーム。`total` は、出している素子の強さの合計（100% の素子の、いくつ分か） */
+  | ({ readonly kind: 'tapered'; readonly edge: Edge; readonly elements: number; readonly active: number; readonly main: readonly number[]; readonly others: readonly number[]; readonly total: number; readonly phase: number; readonly most: number } & Taper)
   /** 一部だけ出している。`width` と `fewer` は、いまの幅と、1 個少ないときの幅。決まらなければ `null` */
   | { readonly kind: 'adding'; readonly active: number; readonly elements: number; readonly main: readonly number[]; readonly decibels: number; readonly width: number | null; readonly fewer: number | null }
   /** 左右に同じ数ずつ。`angles` は、そろう向きのすべて。`isOdd` は、素子の数が奇数か */
@@ -45,6 +48,14 @@ interface Change<T> {
   readonly now: T;
 }
 
+/** 端を弱めているときに書く値（UI-22、7.7） */
+export interface Edge {
+  /** 端の強さ（%） */
+  readonly strength: number;
+  /** どの素子も 100% のときより、ビームが弱くなった分（dB）。ビームが無いか、一部だけ出していれば、くらべないので `null`（P70） */
+  readonly loss: number | null;
+}
+
 /** 2 段落め。見る向きの、矢印の足し算 */
 export interface Toward {
   readonly angle: number;
@@ -58,6 +69,15 @@ export interface Toward {
   readonly share: number;
   /** 本当に 0 になる向きか。「輪」と「行って戻る」は、わずかに残る向きでも同じ形になる */
   readonly isGone: boolean;
+  /** どの素子も 100% のときとのくらべ。端を弱めた場面で、ビームから外れた向きを見ているときだけ */
+  readonly against: Against | null;
+}
+/** dB。ほぼ 0 なら `null` */
+export interface Against {
+  readonly even: number | null;
+  readonly now: number | null;
+  /** かえって強くなったわけ。ビームのすそが広がったか、山と谷の場所が変わったか。弱くなったか、言い切れなければ `null` */
+  readonly why: 'skirt' | 'moved' | null;
 }
 
 export interface Story {
@@ -66,6 +86,8 @@ export interface Story {
   readonly toward: Toward | null;
   /** 折り返す前の位相差と、折り返した後の位相差。同じなら `null`（DEF-02） */
   readonly wrapped: { readonly raw: number; readonly phase: number } | null;
+  /** どの素子も 100% なら `null` */
+  readonly edge: Edge | null;
   /** ビームがあるのに、波の図の範囲の中では、まとまらないか（PHY-05） */
   readonly isLoose: boolean;
 }
@@ -103,14 +125,22 @@ function driftedScene(emission: Emission, frequency: number, { aligned, width, p
   };
 }
 
-function settledScene(emission: Emission, reading: Reading): Scene {
+function edgeOfEnds(emission: Emission): Edge | null {
+  const { setting, active } = emission;
+  if (setting.edge === undefined) return null;
+  const { even, now } = taperOf(emission);
+  return { strength: setting.edge, loss: active < setting.elements || even.beam === null || now.beam === null ? null : even.beam - now.beam };
+}
+
+function settledScene(emission: Emission, reading: Reading, edge: Edge | null): Scene {
   const { setting, active } = emission;
   const { elements, spacing, steer, frequency = 0 } = setting;
   const { aligned, main, width, grating, spill, phase } = reading;
   const [only] = main;
-  const decibels = decibelsOf((active / elements) ** 2); // 出している波が、そろう向きで
+  const decibels = decibelsOf(topOf(emission)); // 出している波が、そろう向きで
   if (active === 1) return { kind: 'single', elements, decibels, frequency };
   if (frequency !== 0) return driftedScene(emission, frequency, reading);
+  if (edge !== null) return { kind: 'tapered', edge, elements, active, main, others: aligned.filter((angle) => !main.includes(angle)), total: totalOf(emission), phase, most: 360 * spacing, ...taperOf(emission) };
   if (only === undefined) return { kind: 'none', phase, most: 360 * spacing };
   if (active < elements) return { kind: 'adding', active, elements, main, decibels, width, fewer: readingOf({ setting, active: active - 1 }).width };
   if (main.length > 1) return { kind: 'pair', angles: aligned, isOdd: elements % 2 === 1 };
@@ -125,19 +155,34 @@ function settledScene(emission: Emission, reading: Reading): Scene {
   return { kind: 'steered', angle: only, phase: raw, path: Math.abs(raw) / 360 }; // そろう向きでは、道のりの差が、ずらした分と同じ
 }
 
-function towardOf(emission: Emission, reading: Reading, look: Look): Toward {
+const levelOf = (strength: number): number | null => (isAlmostZero(strength) ? null : decibelsOf(strength));
+
+/** どの素子も 100% のときと、見ている向きの強さをくらべる */
+function againstOf(emission: Emission, { main }: Reading, angle: number, strength: number): Against {
   const { setting, active } = emission;
+  const even = arrowsAt({ setting: atEven(setting), active }, angle).strength;
+  const gap = gapOf(arrowsAt(emission, angle))!;
+  const isInside = Math.abs(gap.same ?? gap.total) < valleyOf(emission)!; // ビームのすその中か
+  const canSay = strength > even && active === setting.elements && main.length > 0; // 一部だけ出していると、ビームは細くなることもある
+  return { even: levelOf(even), now: levelOf(strength), why: canSay ? (isInside ? 'skirt' : 'moved') : null };
+}
+
+function towardOf(emission: Emission, reading: Reading, look: Look): Toward {
+  const { setting } = emission;
   const { angle, isMissing } = seenOf(emission, look);
   const sum = arrowsAt(emission, angle);
-  const share = (Math.sqrt(sum.strength) * setting.elements) / active;
+  const share = (Math.sqrt(sum.strength) * setting.elements) / totalOf(emission);
+  const shape = shapeOf(sum, topOf(emission));
+  const isCompared = setting.edge !== undefined && setting.frequency === undefined && shape !== 'single' && shape !== 'straight';
   return {
     angle,
     lack: lackOf(emission, reading),
     missing: isMissing && (look === 'zero' || look === 'side') ? look : null,
-    shape: shapeOf(sum, setting.elements),
+    shape,
     gap: gapOf(sum),
     share,
     isGone: share < GONE,
+    against: isCompared ? againstOf(emission, reading, angle, sum.strength) : null,
   };
 }
 
@@ -146,12 +191,14 @@ export function explain({ setting, active, switching }: Omit<State, 'tick'>, loo
   const { before, now } = emissionsOf({ setting, active, tick: 0, switching });
   const reading = readingOf(now);
   const raw = unwrappedPhaseOf(now.setting);
+  const edge = edgeOfEnds(now);
   const scene: Scene =
     switching === null || before === null
-      ? settledScene(now, reading)
+      ? settledScene(now, reading, edge)
       : { kind: switching.elapsed === 0 ? 'switched' : 'spreading', periods: switching.elapsed / TICKS_PER_PERIOD, before: readingOf(before).main, now: reading.main };
   return {
     scene,
+    edge,
     toward: switching === null ? towardOf(now, reading, look) : null,
     wrapped: raw === null ? null : { raw, phase: phaseOf(now.setting.spacing, now.setting.steer) },
     isLoose: reading.gathers === false,

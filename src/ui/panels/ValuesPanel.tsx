@@ -9,6 +9,7 @@ import { anglesText, peakText, whenAll } from '../model/words';
 import { Segments } from './Button';
 import { FrequencyTab } from './FrequencyTab';
 import { Panel } from './Panel';
+import { StrengthTab } from './StrengthTab';
 import { SwitchTab } from './SwitchTab';
 
 /** 切り替える先の角度の、初めの値（4.10） */
@@ -28,7 +29,9 @@ export function ValuesPanel({ player, act, view, onView, text }: ValuesPanelProp
   /** 切り替える先の角度。欄を替えても、実験を選んでも、残す */
   const [target, setTarget] = useState(FIRST_TARGET);
   const choose = (key: View['tab']): void => {
-    if (tab === 'freq' && key !== 'freq') act((p) => p.release('frequency')); // つまみが画面から消えると、離したことが届かない（6.6）
+    // つまみが画面から消えると、離したことが届かない（6.6・7.6）
+    if (tab === 'freq' && key !== 'freq') act((p) => p.release('frequency'));
+    if (tab === 'edge' && key !== 'edge') act((p) => p.release('edge'));
     onView({ tab: key });
   };
   return (
@@ -38,6 +41,7 @@ export function ValuesPanel({ player, act, view, onView, text }: ValuesPanelProp
         {tab === 'values' ? <Values state={state} text={text} /> : null}
         {tab === 'each' ? <EachElement state={state} view={view} text={text} /> : null}
         {tab === 'freq' ? <FrequencyTab player={player} act={act} text={text} /> : null}
+        {tab === 'edge' ? <StrengthTab player={player} act={act} text={text} /> : null}
         {tab === 'change' ? <SwitchTab player={player} act={act} target={target} onTarget={setTarget} text={text} /> : null}
       </div>
     </Panel>

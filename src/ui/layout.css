@@ -97,6 +97,50 @@
   text-align: left;
 }
 
+/* 棒と、くらべる表。横に入れば並べる */
+.strength-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+.strength-values > div {
+  flex: 1 1 16.2rem;
+  min-width: 0;
+}
+.strength-values > table {
+  flex: 1 1 auto;
+  width: auto;
+}
+.strength-values :is(th, td) {
+  white-space: nowrap;
+}
+/* 素子ごとの強さの棒。高さは、下の数の分を除いた所の、強さの割合 */
+.strength-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(1.35rem, 1fr)); /* 12 個の「100」が、重ならずに並ぶ幅。入らなければ、次の段に送る */
+  row-gap: 0.25rem;
+  max-width: 26rem;
+}
+.strength-bars li {
+  min-width: 0;
+  height: 3.25rem;
+  display: grid;
+  grid-template-rows: 1fr 1rem;
+  align-items: end;
+  justify-items: center;
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.strength-bars i {
+  width: 70%;
+  max-width: 1.25rem;
+  background: var(--color-arrow);
+}
+.strength-bars [data-on='false'] i {
+  background: var(--color-line);
+}
+
 /* 矢印の図の下の 3 行。使わない行の場所も取る */
 .sum-lines {
   font-size: 0.8125rem;

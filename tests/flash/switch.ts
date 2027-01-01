@@ -15,13 +15,15 @@ interface Change {
   readonly from: Steer;
   readonly to: Steer;
   readonly tick: number;
+  /** 端の強さ（%）。書かなければ、どの素子も 100% */
+  readonly edge?: number;
 }
 /** 切り替えの始めから終わりまでの状態。前と後の 1 秒も入れる */
-export function* statesOf({ elements, spacing, from, to, tick }: Change): Generator<State> {
+export function* statesOf({ elements, spacing, from, to, tick, edge }: Change): Generator<State> {
   const end = endOfSwitch({ elements, spacing });
   for (let elapsed = -64; elapsed < end + 64; elapsed += 1) {
     const isSwitching = elapsed >= 0 && elapsed < end;
-    yield { setting: { elements, spacing, steer: elapsed < 0 ? from : to }, active: elements, tick: (tick + elapsed + 64) % 64, switching: isSwitching ? { from, elapsed } : null };
+    yield { setting: { elements, spacing, steer: elapsed < 0 ? from : to, ...(edge === undefined ? {} : { edge }) }, active: elements, tick: (tick + elapsed + 64) % 64, switching: isSwitching ? { from, elapsed } : null };
   }
 }
 

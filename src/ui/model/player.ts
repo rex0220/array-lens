@@ -10,9 +10,9 @@ export type Speed = (typeof SPEEDS)[number];
 
 export const UNITS = ['element', 'sixteenth', 'period'] as const satisfies readonly StepUnit[];
 
-/** 設定を変えるスライダー。「周波数」だけは、操作の欄でなく、値の欄にある（6.6） */
+/** 設定を変えるスライダー。「周波数」と「端の強さ」は、操作の欄でなく、値の欄にある（6.6・7.6） */
 export const SLIDERS = ['angle', 'phase', 'spacing', 'elements', 'active'] as const;
-export type SliderKey = (typeof SLIDERS)[number] | 'frequency';
+export type SliderKey = (typeof SLIDERS)[number] | 'frequency' | 'edge';
 
 export interface Player {
   readonly experiment: ExperimentId;
@@ -41,6 +41,8 @@ export interface Player {
   startAll(): void;
   /** 「0% に戻す」。周波数を、もとに戻す。動いていれば、動いたままにする */
   restoreFrequency(): void;
+  /** 「100% に戻す」。どの素子も、同じ強さに戻す。動いていれば、動いたままにする */
+  restoreEdge(): void;
   /** 「切り替えて動かす」。角度 angle への切り替えを始めて、動かす（UI-10） */
   switchTo(angle: number): void;
   /** `switchTo` ができないわけ。できるなら `null` */
@@ -152,6 +154,10 @@ export function createPlayer(first: ExperimentId): Player {
     restoreFrequency() {
       drag = null;
       put(changeSetting(session, { ...currentOf(session).setting, frequency: 0 }));
+    },
+    restoreEdge() {
+      drag = null;
+      put(changeSetting(session, { ...currentOf(session).setting, edge: 100 }));
     },
     switchTo(angle) {
       const move = switched(angle);
