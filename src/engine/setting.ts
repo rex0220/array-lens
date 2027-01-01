@@ -16,6 +16,8 @@ export interface Setting {
   readonly steer: Steer;
   /** 周波数の、もとからの増減（%）。もとの周波数なら、0 と書かずに、項目ごと書かない（DEF-05、設計書 AD-29） */
   readonly frequency?: number;
+  /** 端の強さ（%）。両端の素子の振れ幅。どの素子も 100% なら、100 と書かずに、項目ごと書かない（DEF-06、設計書 AD-35） */
+  readonly edge?: number;
 }
 
 /** もとの周波数の何倍か */
@@ -25,6 +27,31 @@ export const ratioOf = ({ frequency = 0 }: Pick<Setting, 'frequency'>): number =
 export function atOriginal(setting: Setting): Setting {
   const { frequency, ...original } = setting;
   return frequency === undefined ? setting : frozen(original);
+}
+
+/** 端の強さだけを、100% に戻した設定。100% なら、渡された設定をそのまま返す */
+export function atEven(setting: Setting): Setting {
+  const { edge, ...even } = setting;
+  return edge === undefined ? setting : frozen(even);
+}
+
+/** 素子ごとの強さの控え。番号は、素子の数と端の強さから作る */
+const STRENGTHS = new Map<number, readonly number[]>();
+
+/** 素子ごとの強さ（振れ幅。0〜1）。番号の順に、素子の数だけ。両端から真ん中へ、なだらかに強くなる（PHY-12）。出している数にはよらない */
+export function strengthsOf({ elements, edge = 100 }: Pick<Setting, 'elements' | 'edge'>): readonly number[] {
+  const key = elements * 1000 + edge;
+  const kept = STRENGTHS.get(key);
+  if (kept !== undefined) return kept;
+  const low = edge / 100;
+  const strengths = frozen(
+    Array.from({ length: elements }, (_, n) => {
+      const outward = Math.abs(2 * n - (elements - 1)) / (elements - 1); // 真ん中が 0、両端が 1。左右で、ビットまで同じになる
+      return low + (1 - low) * Math.cos((Math.PI / 2) * outward) ** 2;
+    }),
+  );
+  STRENGTHS.set(key, strengths);
+  return strengths;
 }
 
 /** 切り替えの途中（PHY-08）。後の向きは、`Setting` のほうにある */
@@ -59,6 +86,7 @@ export const RANGES = frozen({
   angle: { min: -60, max: 60, step: 1 },
   phase: { min: -180, max: 180, step: 1 },
   frequency: { min: -20, max: 20, step: 1 },
+  edge: { min: 20, max: 100, step: 1 },
 } satisfies Record<string, Range>);
 
 /** 標準の状態（DEF-01） */
@@ -112,6 +140,7 @@ const CHECKS = {
   angle: within(RANGES.angle),
   phase: within(RANGES.phase),
   frequency: within(RANGES.frequency),
+  edge: within(RANGES.edge),
   // 素子の数との比べは、`conflict` で調べる
   active: within({ min: 1, max: RANGES.elements.max, step: 1 }),
   tick: within({ min: 0, max: TICKS_PER_PERIOD - 1, step: 1 }),
@@ -129,6 +158,7 @@ const ORDER = [
   'setting.steer.angle',
   'setting.steer.phase',
   'setting.frequency',
+  'setting.edge',
   'active',
   'tick',
   'switching',
@@ -213,11 +243,12 @@ export function parseState(value: unknown): StateResult {
   read.known(value, '', ['setting', 'active', 'tick', 'switching']);
 
   const outer = read.object(value, '', 'setting');
-  if (outer !== undefined) read.known(outer, 'setting', ['elements', 'spacing', 'steer', 'frequency']);
+  if (outer !== undefined) read.known(outer, 'setting', ['elements', 'spacing', 'steer', 'frequency', 'edge']);
   const elements = outer && read.number(outer, 'setting', 'elements');
   const spacing = outer && read.number(outer, 'setting', 'spacing');
   const steer = outer && read.steer(outer, 'setting', 'steer');
   const frequency = outer && Object.hasOwn(outer, 'frequency') ? read.number(outer, 'setting', 'frequency') : 0;
+  const edge = outer && Object.hasOwn(outer, 'edge') ? read.number(outer, 'setting', 'edge') : 100;
 
   const active = read.number(value, '', 'active');
   const tick = read.number(value, '', 'tick');
@@ -239,5 +270,5 @@ export function parseState(value: unknown): StateResult {
     return frozen({ ok: false, diagnostics: inOrder.concat(read.unknown) });
   }
   // 誤りが無ければ、すべての項目がそろっている
-  return frozen({ ok: true, state: { setting: { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }) }, active, tick, switching: inner === undefined ? null : { from, elapsed } } as State });
+  return frozen({ ok: true, state: { setting: { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }), ...(edge === 100 ? {} : { edge }) }, active, tick, switching: inner === undefined ? null : { from, elapsed } } as State });
 }

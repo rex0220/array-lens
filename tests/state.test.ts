@@ -90,7 +90,23 @@ describe('設定と素子の数を変える（DEF-04、PHY-07・08）', () => {
     expect(isSameState({ ...STANDARD, setting: setting({ frequency: 0 }) }, STANDARD)).toBe(true);
   });
 
+  it('端の強さを変えると、切り替えは終わり、時刻・素子・ほかの設定は変わらない。100% を渡すと、書いていない形になる（DEF-06、PHY-08）', () => {
+    const middle = advance(SWITCHING, 100);
+    const changed = withSetting(middle, { ...middle.setting, edge: 40 });
+    expect(changed).toEqual({ setting: { ...middle.setting, edge: 40 }, active: 8, tick: 36, switching: null });
+    expect(withSetting(middle, { ...middle.setting, edge: 100 })).toBe(middle); // 100% は、いまと同じ
+    const returned = withSetting(changed, { ...changed.setting, edge: 100 });
+    expect(returned).toEqual({ setting: middle.setting, active: 8, tick: 36, switching: null });
+    expect(Object.hasOwn(returned.setting, 'edge')).toBe(false);
+    expect(withSetting(changed, { ...changed.setting })).toBe(changed);
+    expect(isSameState({ ...STANDARD, setting: setting({ edge: 100 }) }, STANDARD)).toBe(true);
+    // 切り替えの始まりと途中でも、端の強さは、そのまま残る
+    const tapered = advance(switchTo({ ...STANDARD, setting: setting({ edge: 40 }) }, angle(30)), 100);
+    expect(tapered).toEqual({ ...middle, setting: { ...middle.setting, edge: 40 } });
+  });
+
   it('範囲の外や、刻みに合わない値は、呼ぶ側の誤りなので例外（DEF-01）', () => {
+    for (const [edge, kind] of [[19, 'range'], [101, 'range'], [40.5, 'step']] as const) expect(() => withSetting(STANDARD, setting({ edge }))).toThrow(`setting.edge ${kind}`);
     for (const [frequency, kind] of [[21, 'range'], [-21, 'range'], [0.5, 'step']] as const) expect(() => withSetting(STANDARD, setting({ frequency }))).toThrow(`setting.frequency ${kind}`);
     expect(() => withSetting(STANDARD, setting({ spacing: 0.1 + 0.2 }))).toThrow('setting.spacing step');
     expect(() => withSetting(STANDARD, setting({ elements: 13 }))).toThrow('setting.elements range');
@@ -114,6 +130,7 @@ describe('状態の比べと、変わらないこと（ENG-05、STP-02）', () =
       { ...middle, setting: { ...middle.setting, spacing: 0.51 } },
       { ...middle, setting: { ...middle.setting, steer: angle(31) } },
       { ...middle, setting: { ...middle.setting, frequency: 1 } },
+      { ...middle, setting: { ...middle.setting, edge: 99 } },
       { ...middle, setting: { ...middle.setting, steer: phase(90) } }, // 位相差は同じでも、操作したものが違う
     ];
     expect(others.map((other) => [isSameState(middle, other), isSameState(other, middle)])).toEqual(others.map(() => [false, false]));

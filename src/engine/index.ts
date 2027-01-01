@@ -16,6 +16,7 @@ export {
   type Peak,
   type Reading,
   readingOf,
+  topOf,
 } from './pattern';
 export {
   changeActive,
@@ -34,6 +35,7 @@ export {
   type SwitchRefusal,
 } from './session';
 export {
+  atEven,
   atOriginal,
   type Diagnostic,
   type DiagnosticKind,
@@ -49,6 +51,7 @@ export {
   type State,
   type StateResult,
   type Steer,
+  strengthsOf,
   type Switching,
 } from './setting';
 export { TICKS_PER_PERIOD, VIEW } from './units';

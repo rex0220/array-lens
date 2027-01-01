@@ -1,7 +1,8 @@
 // 十分に遠い所での、向きごとの強さ（設計書 3.3・3.4）。角度と位相差は度、強さは 0〜1。
 import { degreesOfSine, sinDegrees } from './angle';
 import { frozen } from './frozen';
-import { phaseOf, RANGES, ratioOf, type Setting, type State } from './setting';
+import { phaseOf, ratioOf, type Setting, type State, strengthsOf } from './setting';
+import { type Shape, shapeOf } from './shape';
 import { gathersInView } from './wave';
 
 /** ある設定で、番号 0 から active 個の素子が出している波。時刻によらない */
@@ -16,7 +17,7 @@ export interface Emissions {
   readonly now: Emission;
 }
 
-/** 素子 1 つの波を表す矢印。長さはどれも 1 で、素子 0 は右を向く（PHY-09） */
+/** 素子 1 つの波を表す矢印。長さは素子の強さ（100% で 1）で、素子 0 は右を向く（PHY-09） */
 export interface Arrow {
   /** 素子 0 との、道のりの差の分。向きは path + shift */
   readonly path: number;
@@ -63,6 +64,10 @@ export interface Reading {
 /** sin と強さの比べで、丸めの誤差を同じとみなす幅（設計書 AD-05） */
 const NEAR = 1e-9;
 
+/** 端を弱めた形から取った向きを、±90° ちょうどとみなす幅（sin）。0 になる所が半端な値なので、NEAR では、境目とは違う向きが入る（設計書 AD-41） */
+const NEARER = 1e-12;
+const marginOf = ({ zeros }: Shape): number => (zeros === null ? NEAR : NEARER);
+
 /** 切り替えの前と後に分ける（PHY-08） */
 export function emissionsOf({ setting, active, switching }: State): Emissions {
   return frozen({ before: switching === null ? null : { setting: { ...setting, steer: switching.from }, active }, now: { setting, active } });
@@ -75,6 +80,7 @@ const pitchOf = (setting: Setting): number => setting.spacing * ratioOf(setting)
 function arrowsToward({ setting, active }: Emission, sine: number): Arrow[] {
   const phase = phaseOf(setting.spacing, setting.steer);
   const pitch = pitchOf(setting);
+  const strengths = strengthsOf(setting);
   const arrows: Arrow[] = [];
   let x = 0;
   let y = 0;
@@ -82,8 +88,8 @@ function arrowsToward({ setting, active }: Emission, sine: number): Arrow[] {
     const path = 0 - 360 * pitch * n * sine; // 0 から引いて、-0 にしない
     const shift = n * phase + 0;
     const direction = ((path + shift) * Math.PI) / 180;
-    x += Math.cos(direction);
-    y += Math.sin(direction);
+    x += (strengths[n] as number) * Math.cos(direction);
+    y += (strengths[n] as number) * Math.sin(direction);
     arrows.push({ path, shift, x, y });
   }
   return arrows;
@@ -104,47 +110,15 @@ export function arrowsAt(emission: Emission, angle: number): ArrowSum {
   return frozen({ arrows, strength: strengthOf(arrows, emission.setting.elements) });
 }
 
+/** 波がすべてそろった向きの強さ。どの素子も 100% で、全部を出していれば 1（PHY-13） */
+export const topOf = ({ setting, active }: Emission): number => (strengthsOf(setting).slice(0, active).reduce((sum, strength) => sum + strength, 0) / setting.elements) ** 2;
+
 /** 放射パターンの、1° あたりの点の数 */
 const POINTS_PER_DEGREE = 4;
 
 /** 放射パターン。−90〜90° を 0.25° ごとの、721 個の強さ（PHY-03） */
 export const patternOf = (emission: Emission): Float64Array =>
   Float64Array.from({ length: 180 * POINTS_PER_DEGREE + 1 }, (_, index) => strengthToward(emission, sinDegrees(index / POINTS_PER_DEGREE - 90)));
-
-/** low で真、high で偽になる条件の、変わり目 */
-function turningPoint(low: number, high: number, holds: (value: number) => boolean): number {
-  let [inside, outside] = [low, high];
-  for (let count = 0; count < 60; count += 1) {
-    const middle = (inside + outside) / 2;
-    if (holds(middle)) inside = middle;
-    else outside = middle;
-  }
-  return (inside + outside) / 2;
-}
-
-/** 隣どうしのずれ ψ（度）だけで決まる、強さの山の形。active 個がそろったときを 1 とする（設計書 AD-04） */
-interface Shape {
-  /** 強さが半分になる、いちばん小さいずれ */
-  readonly half: number;
-  /** サイドローブの山になるずれと、その強さ。0〜360° の間 */
-  readonly peaks: readonly { readonly turn: number; readonly strength: number }[];
-}
-
-function shapeOf(active: number): Shape {
-  /** 矢印の和の長さの 2 乗を展開したもの。k 個離れた素子の組は active − k 組ある */
-  const sumOver = (term: (k: number) => number): number => Array.from({ length: active - 1 }, (_, index) => (active - index - 1) * term(index + 1)).reduce((sum, value) => sum + value, 0);
-  const radians = (turn: number): number => (turn * Math.PI) / 180;
-  const strength = (turn: number): number => (active + 2 * sumOver((k) => Math.cos(k * radians(turn)))) / (active * active);
-  const isRising = (turn: number): boolean => sumOver((k) => k * Math.sin(k * radians(turn))) < 0;
-
-  // 強さが 0 になるずれは 360°k / active。隣り合う 0 の間に、山が 1 つずつある
-  const zero = (k: number): number => (360 * k) / active;
-  const peaks = Array.from({ length: Math.max(0, active - 2) }, (_, index) => turningPoint(zero(index + 1), zero(index + 2), isRising));
-  return { half: turningPoint(0, zero(1), (turn) => strength(turn) > 0.5), peaks: peaks.map((turn) => ({ turn, strength: strength(turn) })) };
-}
-
-/** 番号は、出している素子の数。0 番は使わない。1 個では、どの向きにも同じ強さなので、形が無い */
-const SHAPES: readonly (Shape | null)[] = Array.from({ length: RANGES.elements.max + 1 }, (_, active) => (active < 2 ? null : shapeOf(active)));
 
 /** sine と同じずれになる向きの sin。間隔（いまの波長で数えたもの）で決まる刻みで並ぶ。±1 の外の 1 つずつまで返す */
 function repeatsOf(sine: number, pitch: number): number[] {
@@ -153,36 +127,45 @@ function repeatsOf(sine: number, pitch: number): number[] {
   return Array.from({ length: last - first + 1 }, (_, index) => (first + index === 0 ? sine : sine + (first + index) / pitch));
 }
 
-function widthOf(center: number, half: number): number | null {
+/** ビームの両側の、半分になる所の間。どちらかが ±90° の外なら、決まらない */
+function widthOf(center: number, shape: Shape, pitch: number): number | null {
+  const half = shape.half / (360 * pitch);
   const [low, high] = [center - half, center + half];
-  return low < -1 - NEAR || high > 1 + NEAR ? null : degreesOfSine(high) - degreesOfSine(low);
+  const margin = marginOf(shape);
+  return low < -1 - margin || high > 1 + margin ? null : degreesOfSine(high) - degreesOfSine(low);
 }
 
-/** 強さが 0 になる向き。小さい順（設計書 4.3）。1 個だけなら、どの向きにも同じ強さなので、無い */
+/** 強さが 0 になる向き。小さい順（設計書 4.3・7.4）。1 個だけなら、どの向きにも同じ強さなので、無い */
 export function nullsOf({ setting, active }: Emission): readonly number[] {
+  const shape = shapeOf(setting, active);
+  if (shape === null) return frozen([]);
+  const { zeros } = shape;
   const turn = phaseOf(setting.spacing, setting.steer) / 360;
   const pitch = pitchOf(setting);
-  const [first, last] = [-1, 1].map((edge) => (edge * pitch - turn) * active) as [number, number];
-  const sines: number[] = [];
-  for (let k = Math.floor(first); k <= Math.ceil(last); k += 1) {
-    const sine = (turn + k / active) / pitch;
-    if (k % active !== 0 && Math.abs(sine) <= 1 + NEAR) sines.push(Math.abs(sine) >= 1 - NEAR ? Math.sign(sine) : sine); // 割り切れるときは、そろう向き
-  }
-  return frozen(sines.map((sine) => degreesOfSine(sine) + 0)); // -0 を 0 にそろえる
+  const [low, high] = [-pitch - turn, pitch - turn];
+  const between = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+  /** 0 になる所の、ずらした分から先の回り（360° を 1 とする）。見える範囲より、少し広く並べる */
+  const places =
+    zeros === null
+      ? between(Math.floor(low * active), Math.ceil(high * active)).filter((k) => k % active !== 0).map((k) => k / active) // 割り切れるときは、そろう向き
+      : between(Math.floor(low) - 1, Math.ceil(high)).flatMap((lap) => zeros.map((zero) => lap + zero / 360));
+  const margin = marginOf(shape);
+  const sines = places.map((place) => (turn + place) / pitch).filter((sine) => Math.abs(sine) <= 1 + margin);
+  return frozen(sines.map((sine) => degreesOfSine(Math.abs(sine) >= 1 - margin ? Math.sign(sine) : sine) + 0)); // -0 を 0 にそろえる
 }
 
 /** 山のうち、いちばん強いもの。±90° の端は、山に数えない（PHY-03） */
-function sideOf({ setting, active }: Emission, shape: Shape, center: number): Peak | null {
-  const pitch = pitchOf(setting);
+function sideOf(emission: Emission, shape: Shape, center: number): Peak | null {
+  const pitch = pitchOf(emission.setting);
   const all = shape.peaks.flatMap(({ turn, strength }) =>
     repeatsOf(center - turn / (360 * pitch), pitch)
-      .filter((sine) => Math.abs(sine) < 1 - NEAR)
+      .filter((sine) => Math.abs(sine) < 1 - marginOf(shape))
       .map((sine) => ({ sine, strength })),
   );
   if (all.length === 0) return null;
   const top = Math.max(...all.map(({ strength }) => strength));
   const strongest = all.filter(({ strength }) => strength > top - NEAR).map(({ sine }) => degreesOfSine(sine));
-  return { angles: strongest.sort((a, b) => a - b), strength: top * (active / setting.elements) ** 2 };
+  return { angles: strongest.sort((a, b) => a - b), strength: top * topOf(emission) };
 }
 
 /**
@@ -190,9 +173,11 @@ function sideOf({ setting, active }: Emission, shape: Shape, center: number): Pe
  * 端の強さだけで選ぶと、メインローブ自身のすそを拾うことがあるので、山のある側を見る。
  */
 function spillOf(setting: Setting, repeats: readonly number[]): Peak | null {
-  const reach = 1 / (setting.elements * pitchOf(setting)); // 頂上から、初めて 0 になる所までの広さ
+  const shape = shapeOf(setting, setting.elements);
+  if (shape === null) return null;
+  const reach = shape.valley / (360 * pitchOf(setting)); // 頂上から、初めの谷までの広さ（PHY-04・13）
   const edges = repeats
-    .filter((sine) => Math.abs(sine) > 1 + NEAR && Math.abs(sine) - 1 < reach - NEAR)
+    .filter((sine) => Math.abs(sine) > 1 + NEAR && Math.abs(sine) - 1 < reach - marginOf(shape))
     .map(Math.sign)
     .map((side) => ({ angle: side * 90, strength: strengthToward({ setting, active: setting.elements }, side) }));
   if (edges.length === 0) return null;
@@ -213,7 +198,7 @@ export function readingOf(emission: Emission): Reading {
   const nearest = Math.min(...aligned.map(Math.abs));
   const candidates = steer.by === 'angle' ? aligned.filter((sine) => sine === center) : aligned.filter((sine) => Math.abs(sine) - nearest < NEAR);
 
-  const shape = SHAPES[active] ?? null;
+  const shape = shapeOf(setting, active);
   const main = shape === null ? [] : candidates;
   const [only] = main;
 
@@ -227,7 +212,7 @@ export function readingOf(emission: Emission): Reading {
     phase,
     aligned: aligned.map(angleOf),
     main: main.map(angleOf),
-    width: shape === null || only === undefined || main.length > 1 ? null : widthOf(only, shape.half / (360 * pitch)),
+    width: shape === null || only === undefined || main.length > 1 ? null : widthOf(only, shape, pitch),
     side: shape === null ? null : sideOf(emission, shape, center),
     grating: hasOthers ? 'appears' : spill === null ? 'none' : 'spilling',
     spill,

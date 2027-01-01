@@ -187,6 +187,53 @@ describe('ドラッグを 1 件にまとめる（STP-02）', () => {
   });
 });
 
+describe('端の強さを変える（DEF-06、STP-01・02・04、PHY-08、TST-06）', () => {
+  const taper = (session: Session, edge: number, gesture: number | null = null): Session => changeSetting(session, { ...currentOf(session).setting, edge }, gesture);
+  const edges = ({ states }: Session): (number | undefined)[] => states.map((each) => each.setting.edge);
+
+  it('1 回の変更も、ドラッグも、1 件の記録になり、Step Back で戻る。100% まで戻したドラッグは、記録を増やさない', () => {
+    const once = taper(FRONT, 40);
+    expect(once.states).toEqual([STANDARD, state({ setting: setting({ edge: 40 }) })]);
+    expect(currentOf(back(once))).toEqual(STANDARD);
+    const dragged = [41, 60, 20].reduce((each, value) => taper(each, value, 1), once);
+    expect(edges(dragged)).toEqual([undefined, 40, 20]);
+    expect(currentOf(back(dragged))).toEqual(currentOf(once));
+    const start = changeSetting(FRONT, setting({ spacing: 0.6 }));
+    const returned = [99, 30, 100].reduce((each, value) => taper(each, value, 1), start);
+    expect([returned.states, returned.position]).toEqual([start.states, start.position]);
+  });
+
+  it('Step は、端の強さを変えずに進む。Reset で 100% に戻り、それも Step Back で取り消せる', () => {
+    const one = taper(changeActive(FRONT, 1), 40);
+    const moved = done(step(done(step(one, 'element')), 'sixteenth'));
+    expect(currentOf(moved)).toEqual(state({ active: 2, tick: 4, setting: setting({ edge: 40 }) }));
+    const again = reset(moved);
+    expect([currentOf(again), currentOf(back(again))]).toEqual([STANDARD, currentOf(moved)]);
+    expect(currentOf(play(one, 9, 1)).setting.edge).toBe(40);
+  });
+
+  it('端を弱めたままでも、切り替えを始めて、終えられる。前・途中・後のどこでも、端の強さは同じ（P61）', () => {
+    const begun = done(startSwitch(taper(FRONT, 40), angle(30)));
+    const middle = done(step(begun, 'period'));
+    const ended = play(middle, 1700, 3);
+    expect([begun, middle, ended].map((each) => currentOf(each).switching?.elapsed ?? null)).toEqual([0, 64, null]);
+    expect([begun, middle, ended].map((each) => currentOf(each).setting)).toEqual(Array.from({ length: 3 }, () => setting({ steer: angle(30), edge: 40 })));
+    const { before, now } = emissionsOf(currentOf(middle));
+    expect([before?.setting, now.setting]).toEqual([setting({ edge: 40 }), setting({ steer: angle(30), edge: 40 })]);
+  });
+
+  it('切り替えの途中で変えると、切り替えが終わる。Step Back で、途中に戻る', () => {
+    const middle = done(step(SWITCHING, 'period'));
+    const changed = taper(middle, 70);
+    expect([elapsed(changed), edges(changed).at(-1)]).toEqual([[null, 0, 64, null], 70]);
+    expect(currentOf(back(changed))).toEqual(currentOf(middle));
+  });
+
+  it('使えない端の強さは、呼ぶ側の誤りなので例外（DEF-01）', () => {
+    for (const edge of [19, 101, 0.5]) expect(() => taper(FRONT, edge)).toThrow(RangeError);
+  });
+});
+
 describe('周波数を変える（DEF-05、STP-01・02・04、PHY-08、TST-05）', () => {
   const tune = (session: Session, frequency: number, gesture: number | null = null): Session => changeSetting(session, { ...currentOf(session).setting, frequency }, gesture);
   const frequencies = ({ states }: Session): (number | undefined)[] => states.map((each) => each.setting.frequency);
@@ -416,6 +463,7 @@ describe('どんな順の操作でも（ENG-05、STP-02・03）', () => {
     reset,
     (session) => changeSetting(session, { ...currentOf(session).setting, frequency: 5 }, 1),
     (session) => changeSetting(session, { ...currentOf(session).setting, frequency: 0 }, 1),
+    (session) => changeSetting(session, { ...currentOf(session).setting, edge: 40 }, 1),
   ];
   /** 記録を足さない操作 */
   const MOVES = new Set([6, 7]);

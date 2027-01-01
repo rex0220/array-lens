@@ -20,6 +20,7 @@ const RANGE_TABLE: [where: string, min: number, max: number, perUnit: number, bu
   ['setting.steer.angle', -60, 60, 1, (value) => state({ setting: setting({ steer: angle(value) }) })],
   ['setting.steer.phase', -180, 180, 1, (value) => state({ setting: setting({ steer: phase(value) }) })],
   ['setting.frequency', -20, 20, 1, (value) => state({ setting: setting({ frequency: value }) })],
+  ['setting.edge', 20, 100, 1, (value) => state({ setting: setting({ edge: value }) })],
   ['active', 1, 12, 1, (value) => state({ setting: setting({ elements: 12 }), active: value })],
   ['tick', 0, 63, 1, (value) => state({ tick: value })],
   ['switching.from.angle', -60, 60, 1, (value) => state({ setting: setting({ steer: phase(179) }), switching: { from: angle(value), elapsed: 0 } })],
@@ -56,6 +57,7 @@ describe('読める状態（DEF-01）', () => {
       angle: { min: -60, max: 60, step: 1 },
       phase: { min: -180, max: 180, step: 1 },
       frequency: { min: -20, max: 20, step: 1 },
+      edge: { min: 20, max: 100, step: 1 },
     });
   });
 
@@ -70,6 +72,17 @@ describe('読める状態（DEF-01）', () => {
     expect(faults(switching({ elapsed: 5 }))).toEqual([]);
     const middle = switching({ elapsed: 5 });
     expect(parseState({ ...middle, setting: { ...(middle.setting as Json), frequency: 0 } })).toEqual({ ok: true, state: middle }); // 切り替えの間でも、0% なら読める
+  });
+
+  it('端の強さの 100% は、書いても、書かなくても、同じ状態になる。100% でなければ、書いたとおりに残る。切り替えの間でも読める（DEF-06、PHY-08、設計書 AD-35）', () => {
+    const result = parseState(state({ setting: setting({ edge: 100 }) }));
+    expect(result).toEqual({ ok: true, state: state() });
+    expect(result.ok && Object.hasOwn(result.state.setting, 'edge')).toBe(false);
+    for (const edge of [20, 40, 99]) {
+      for (const input of [state({ setting: setting({ steer: phase(77), frequency: -7, edge }), active: 3, tick: 9 }), { ...switching({ elapsed: 5 }), setting: setting({ steer: angle(30), edge }) }]) {
+        expect(parseState(input)).toEqual({ ok: true, state: input });
+      }
+    }
   });
 
   it('-0 は 0 にそろえる', () => {
@@ -132,6 +145,10 @@ describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
     ['from が無い', switching({ from: undefined }), ['type switching.from']],
     ['出している素子が、素子の数より多い', state({ active: 9 }), ['conflict active']],
     ['切り替えの間なのに、一部しか出していない（PHY-08）', { ...switching(), active: 7 }, ['conflict active']],
+    ['端の強さが、数でない（DEF-06）', state({ setting: setting({ edge: '40' }) }), ['type setting.edge']],
+    ['端の強さが、書いてあるのに undefined', state({ setting: setting({ edge: undefined }) }), ['type setting.edge']],
+    ['端の強さが null', state({ setting: setting({ edge: null }) }), ['type setting.edge']],
+    ['端の強さが、範囲の外', { ...switching(), setting: setting({ steer: angle(30), edge: 19 }) }, ['range setting.edge']],
     ['切り替えの間なのに、周波数がもとと違う（PHY-08）', { ...switching(), setting: setting({ steer: angle(30), frequency: 1 }) }, ['conflict switching']],
     ['周波数に誤りがあれば、切り替えとの組み合わせは調べない', { ...switching(), setting: setting({ steer: angle(30), frequency: 21 }) }, ['range setting.frequency']],
     ['前と後が同じ角度', switching({ from: angle(30) }), ['conflict switching.from']],
@@ -157,8 +174,8 @@ describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
     };
     expect(faults(inheriting(state()))).toEqual(['missing setting', 'missing active', 'missing tick', 'missing switching']);
     expect(faults(state({ setting: inheriting(setting({ frequency: 5 })), active: 8 }))).toEqual(['missing setting.elements', 'missing setting.spacing', 'missing setting.steer']);
-    const { setting: inherited, ...rest } = state({ setting: Object.assign(Object.create({ frequency: 99 }) as Json, setting()) });
-    expect(parseState({ setting: inherited, ...rest })).toEqual({ ok: true, state: state() }); // 受け継いだ周波数は、書いていないのと同じ
+    const { setting: inherited, ...rest } = state({ setting: Object.assign(Object.create({ frequency: 99, edge: 1 }) as Json, setting()) });
+    expect(parseState({ setting: inherited, ...rest })).toEqual({ ok: true, state: state() }); // 受け継いだ周波数と端の強さは、書いていないのと同じ
     expect(faults(state({ setting: setting({ steer: inheriting(angle(0)) }) }))).toEqual(['missing setting.steer.by']);
   });
 
@@ -185,12 +202,13 @@ describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
     ]);
   });
 
-  it('周波数の誤りは、向きの後に知らせる', () => {
-    expect(faults(state({ setting: { frequency: 0.5, steer: { by: 'phase', phase: 0.5 }, spacing: 0.1, elements: 1 }, active: 1, tick: -1 }))).toEqual([
+  it('周波数の誤りは、向きの後に、端の強さの誤りは、その後に知らせる', () => {
+    expect(faults(state({ setting: { edge: 101, frequency: 0.5, steer: { by: 'phase', phase: 0.5 }, spacing: 0.1, elements: 1 }, active: 1, tick: -1 }))).toEqual([
       'range setting.elements',
       'range setting.spacing',
       'step setting.steer.phase',
       'step setting.frequency',
+      'range setting.edge',
       'range tick',
     ]);
   });
@@ -208,6 +226,7 @@ describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
     expect(faults(shifting({ ...moving, switching: 42 }, 'switching', null))).toEqual(['type switching']);
     const shifted = parseState(state({ setting: shifting(setting({ frequency: 7 }), 'frequency', 99) }));
     expect(shifted).toEqual({ ok: true, state: state({ setting: setting({ frequency: 7 }) }) });
+    expect(parseState(state({ setting: shifting(setting({ edge: 40 }), 'edge', 1) }))).toEqual({ ok: true, state: state({ setting: setting({ edge: 40 }) }) });
   });
 
   it('知らない項目が 15 万個あっても、例外にせず、全部を知らせる', () => {

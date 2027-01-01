@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrowsAt, type Emission, nullsOf, type Steer } from '../src/engine';
+import { naiveStrength } from './naive';
 
 // 強さが 0 になる向き（PHY-09、設計書 4.3）
 
@@ -103,7 +104,67 @@ describe('強さが 0 になる向き（PHY-09、設計書 4.3）', () => {
     expect(edges).toBeGreaterThan(100);
   });
 
+  it('端を弱めても、その向きの矢印は閉じる。走査で見つけた、0 まで下がる谷を、見落とさない（PHY-13、TST-06）', () => {
+    const wrong: string[] = [];
+    let [count, worst] = [0, 0];
+    for (const elements of [2, 3, 4, 5, 8, 12]) {
+      for (const edge of [20, 31, 32, 50, 77]) {
+        for (const active of new Set([2, elements - 1, elements].filter((each) => each >= 2))) {
+          for (const [spacing, steer, frequency] of [[0.5, angle(0), 0], [0.3, phase(133), 20], [0.8, angle(-60), -20], [1.5, phase(-77), 7]] as const) {
+            const array = { elements, spacing, steer, active, edge, ...(frequency === 0 ? {} : { frequency }) };
+            const target = { setting: { elements, spacing, steer, edge, ...(frequency === 0 ? {} : { frequency }) }, active };
+            const nulls = nullsOf(target);
+            count += nulls.length;
+            for (const each of nulls) worst = Math.max(worst, arrowsAt(target, each).strength);
+            // sin を 0.001 ごとに見て、谷を 3 等分ずつ狭める
+            const at = (sine: number): number => naiveStrength(array, sine);
+            for (let index = -999; index < 1000; index += 1) {
+              let [low, high] = [(index - 1) / 1000, (index + 1) / 1000];
+              if (at(index / 1000) > at(low) || at(index / 1000) > at(high) || at(index / 1000) > 1e-3) continue;
+              for (let step = 0; step < 70; step += 1) {
+                const third = (high - low) / 3;
+                if (at(low + third) < at(high - third)) high -= third;
+                else low += third;
+              }
+              const sine = (low + high) / 2;
+              if (at(sine) < 1e-16 && !nulls.some((each) => Math.abs(Math.sin((each * Math.PI) / 180) - sine) < 1e-6)) wrong.push(`${JSON.stringify(array)} ${sine}`);
+            }
+          }
+        }
+      }
+    }
+    expect([wrong, count > 1000, worst < 1e-26]).toEqual([[], true, true]);
+  });
+
+  it('端を弱くすると、0 の向きが 2 つずつ組になって無くなる（PHY-13）', () => {
+    const zeros = (elements: number, edge: number): number[] => rounded(nullsOf({ setting: { elements, spacing: 0.5, steer: angle(0), edge }, active: elements }).map((each) => Math.round(each * 10) / 10));
+    expect(zeros(8, 32)).toEqual([-90, -47.8, -25.5, -24.4, 24.4, 25.5, 47.8, 90]);
+    expect(zeros(8, 31)).toEqual([-90, -47.8, 47.8, 90]);
+    expect([51, 50, 49].map((edge) => zeros(3, edge))).toEqual([[-69.5, 69.5], [-90, 90], []]); // 50% では、ちょうど ±90° で閉じる
+  });
+
+  // 周波数と端の強さを変えた、選べる設定の全部から見つけたもの（付録 G.10）。範囲のすぐ外か、すぐ内側に、0 の向きがある
+  it.each<[elements: number, spacing: number, degrees: number, frequency: number, edge: number, side: number, inside: boolean]>([
+    [11, 0.41, -40, -9, 72, 1, true],
+    [9, 0.73, -53, 18, 93, 1, true],
+    [10, 0.79, -33, 5, 48, -1, false],
+    [12, 1.02, -41, 6, 77, 1, false],
+    [11, 1.03, -19, -9, 94, 1, false],
+    [6, 1.05, -15, -3, 34, 1, true],
+    [12, 1.31, -38, -13, 82, -1, false],
+  ])('±90° に 10⁻⁹ まで近い 0 の向きを、±90° と取り違えない。左右を逆にしても同じ（AD-41、3A-01）: %d 素子・間隔 %d・%d°・周波数 %d・端の強さ %d', (elements, spacing, degrees, frequency, edge, side, inside) => {
+    for (const mirror of [1, -1]) {
+      const target: Emission = { setting: { elements, spacing, steer: angle(degrees * mirror), frequency, edge }, active: elements };
+      const near = nullsOf(target).filter((each) => each * side * mirror > 89.9);
+      expect(near.map((each) => Math.round(Math.abs(each) * 100) / 100)).toEqual(inside ? [90] : []);
+      for (const each of near) expect([Math.abs(each) < 90, arrowsAt(target, each).strength < 1e-26]).toEqual([true, true]);
+      expect(arrowsAt(target, 90 * side * mirror).strength).toBeGreaterThan(1e-22); // ちょうど ±90° では、わずかに残る
+    }
+  });
+
   it('返す値は凍結してある（ENG-05）', () => {
+    expect(Object.isFrozen(nullsOf({ setting: { elements: 8, spacing: 0.5, steer: angle(0), edge: 40 }, active: 8 }))).toBe(true);
+    expect(Object.isFrozen(nullsOf(emission(8, 0.5, angle(0), 1)))).toBe(true);
     expect(Object.isFrozen(nullsOf(emission(8, 0.5, angle(0))))).toBe(true);
   });
 });

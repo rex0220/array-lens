@@ -55,6 +55,26 @@ var engine = (function(exports) {
 		const { frequency, ...original } = setting;
 		return frequency === void 0 ? setting : frozen(original);
 	}
+	/** 端の強さだけを、100% に戻した設定。100% なら、渡された設定をそのまま返す */
+	function atEven(setting) {
+		const { edge, ...even } = setting;
+		return edge === void 0 ? setting : frozen(even);
+	}
+	/** 素子ごとの強さの控え。番号は、素子の数と端の強さから作る */
+	const STRENGTHS = /* @__PURE__ */ new Map();
+	/** 素子ごとの強さ（振れ幅。0〜1）。番号の順に、素子の数だけ。両端から真ん中へ、なだらかに強くなる（PHY-12）。出している数にはよらない */
+	function strengthsOf({ elements, edge = 100 }) {
+		const key = elements * 1e3 + edge;
+		const kept = STRENGTHS.get(key);
+		if (kept !== void 0) return kept;
+		const low = edge / 100;
+		const strengths = frozen(Array.from({ length: elements }, (_, n) => {
+			const outward = Math.abs(2 * n - (elements - 1)) / (elements - 1);
+			return low + (1 - low) * Math.cos(Math.PI / 2 * outward) ** 2;
+		}));
+		STRENGTHS.set(key, strengths);
+		return strengths;
+	}
 	/** 操作できる値の範囲（DEF-01） */
 	const RANGES = frozen({
 		elements: {
@@ -80,6 +100,11 @@ var engine = (function(exports) {
 		frequency: {
 			min: -20,
 			max: 20,
+			step: 1
+		},
+		edge: {
+			min: 20,
+			max: 100,
 			step: 1
 		}
 	});
@@ -118,6 +143,7 @@ var engine = (function(exports) {
 		angle: within(RANGES.angle),
 		phase: within(RANGES.phase),
 		frequency: within(RANGES.frequency),
+		edge: within(RANGES.edge),
 		active: within({
 			min: 1,
 			max: RANGES.elements.max,
@@ -144,6 +170,7 @@ var engine = (function(exports) {
 		"setting.steer.angle",
 		"setting.steer.phase",
 		"setting.frequency",
+		"setting.edge",
 		"active",
 		"tick",
 		"switching",
@@ -244,12 +271,14 @@ var engine = (function(exports) {
 			"elements",
 			"spacing",
 			"steer",
-			"frequency"
+			"frequency",
+			"edge"
 		]);
 		const elements = outer && read.number(outer, "setting", "elements");
 		const spacing = outer && read.number(outer, "setting", "spacing");
 		const steer = outer && read.steer(outer, "setting", "steer");
 		const frequency = outer && Object.hasOwn(outer, "frequency") ? read.number(outer, "setting", "frequency") : 0;
+		const edge = outer && Object.hasOwn(outer, "edge") ? read.number(outer, "setting", "edge") : 100;
 		const active = read.number(value, "", "active");
 		const tick = read.number(value, "", "tick");
 		const inner = read.objectOrNull(value, "", "switching") ?? void 0;
@@ -274,7 +303,8 @@ var engine = (function(exports) {
 					elements,
 					spacing,
 					steer,
-					...frequency === 0 ? {} : { frequency }
+					...frequency === 0 ? {} : { frequency },
+					...edge === 100 ? {} : { edge }
 				},
 				active,
 				tick,
@@ -299,6 +329,7 @@ var engine = (function(exports) {
 	const hasArrived = (distance, elapsed) => ticksOver(distance) < elapsed;
 	function sumAt(setting, active, x, y, phaseAt) {
 		const ratio = ratioOf(setting);
+		const strengths = strengthsOf(setting);
 		let [cos, sin, aligned] = [
 			0,
 			0,
@@ -306,7 +337,7 @@ var engine = (function(exports) {
 		];
 		for (let n = 0; n < active; n += 1) {
 			const distance = distanceTo(x - positionOf(n, setting), y);
-			const amplitude = amplitudeAt(distance);
+			const amplitude = strengths[n] * amplitudeAt(distance);
 			const angle = 2 * Math.PI * ratio * distance + n * phaseAt(distance) * Math.PI / 180;
 			cos += amplitude * Math.cos(angle);
 			sin += amplitude * Math.sin(angle);
@@ -369,10 +400,10 @@ var engine = (function(exports) {
 			table[2 * step + 1] = amplitude * Math.sin(angle);
 		}
 	}
-	/** 位相を phase 度だけ、番号ごとに積み重ねてずらす重み */
-	function turnOf(n, phase) {
+	/** 位相を phase 度だけ、番号ごとに積み重ねてずらし、素子の強さを掛ける重み */
+	function turnOf(n, phase, strength) {
 		const angle = n * phase * Math.PI / 180;
-		return [Math.cos(angle), Math.sin(angle)];
+		return [strength * Math.cos(angle), strength * Math.sin(angle)];
 	}
 	function createFieldGrid(columns, rows) {
 		if (![columns, rows].every((count) => Number.isSafeInteger(count) && count > 0)) throw new RangeError(`格子の数は 1 以上の整数: ${columns} × ${rows}`);
@@ -416,8 +447,8 @@ var engine = (function(exports) {
 			}
 		}
 		/** 落ち着いた波を足す */
-		function addSteady(wave, n, phase) {
-			const [turnCos, turnSin] = turnOf(n, phase);
+		function addSteady(wave, n, strength, phase) {
+			const [turnCos, turnSin] = turnOf(n, phase, strength);
 			for (let index = 0; index < size; index += 1) {
 				const a = wave.cos[index];
 				const b = wave.sin[index];
@@ -426,9 +457,9 @@ var engine = (function(exports) {
 			}
 		}
 		/** 切り替えの途中の波を足す。届いた所だけが、新しい位相差になる（PHY-08） */
-		function addSwitching(wave, n, before, now, elapsed) {
-			const [oldCos, oldSin] = turnOf(n, before);
-			const [newCos, newSin] = turnOf(n, now);
+		function addSwitching(wave, n, strength, before, now, elapsed) {
+			const [oldCos, oldSin] = turnOf(n, before, strength);
+			const [newCos, newSin] = turnOf(n, now, strength);
 			for (let index = 0; index < size; index += 1) {
 				const isNew = wave.delay[index] < elapsed;
 				const a = wave.cos[index];
@@ -470,6 +501,7 @@ var engine = (function(exports) {
 				const nextSumKey = [
 					waveKey,
 					active,
+					setting.edge,
 					now,
 					before,
 					switching?.elapsed
@@ -477,17 +509,107 @@ var engine = (function(exports) {
 				if (nextSumKey === sumKey) return;
 				cos.fill(0);
 				sin.fill(0);
+				const strengths = strengthsOf(setting);
 				waves.slice(0, active).forEach((wave, n) => {
-					if (switching === null || before === null) addSteady(wave, n, now);
-					else addSwitching(wave, n, before, now, switching.elapsed);
+					const strength = strengths[n];
+					if (switching === null || before === null) addSteady(wave, n, strength, now);
+					else addSwitching(wave, n, strength, before, now, switching.elapsed);
 				});
 				sumKey = nextSumKey;
 			}
 		};
 	}
+	// src/engine/shape.ts
+	const radiansOf = (turn) => turn * Math.PI / 180;
+	/** low で真、high で偽になる条件の、変わり目 */
+	function turningPoint(low, high, holds) {
+		let [inside, outside] = [low, high];
+		for (let count = 0; count < 60; count += 1) {
+			const middle = (inside + outside) / 2;
+			if (holds(middle)) inside = middle;
+			else outside = middle;
+		}
+		return (inside + outside) / 2;
+	}
+	/** どの素子も 100% の形。0 になる所が式で決まる。v1.2.0 までと、ビットまで同じ値にする（AD-36） */
+	function evenShapeOf(active) {
+		/** 矢印の和の長さの 2 乗を展開したもの。k 個離れた素子の組は active − k 組ある */
+		const sumOver = (term) => Array.from({ length: active - 1 }, (_, index) => (active - index - 1) * term(index + 1)).reduce((sum, value) => sum + value, 0);
+		const strength = (turn) => (active + 2 * sumOver((k) => Math.cos(k * radiansOf(turn)))) / (active * active);
+		const isRising = (turn) => sumOver((k) => k * Math.sin(k * radiansOf(turn))) < 0;
+		const zero = (k) => 360 * k / active;
+		const peaks = Array.from({ length: Math.max(0, active - 2) }, (_, index) => turningPoint(zero(index + 1), zero(index + 2), isRising));
+		return {
+			half: turningPoint(0, zero(1), (turn) => strength(turn) > .5),
+			valley: zero(1),
+			peaks: peaks.map((turn) => ({
+				turn,
+				strength: strength(turn)
+			})),
+			zeros: null
+		};
+	}
+	/** 傾きの向きを調べる刻み（度）。起こりうる形の全部で、隣り合う山と谷は 0.17° 以上離れている（付録 G.3） */
+	const SCAN = .1;
+	/** 谷に残る長さ（頂上との比）が、これより短ければ 0 とみなす（AD-37） */
+	const ZERO = 1e-9;
+	/** 端を弱めた形。0 になる所が式で決まらないので、傾きの向きが変わる所を、頂上から順に探す */
+	function taperedShapeOf(strengths) {
+		const total = strengths.reduce((sum, value) => sum + value, 0);
+		/** k 個離れた素子の組の、強さの積の合計。番号は k − 1 */
+		const pairs = Array.from({ length: strengths.length - 1 }, (_, index) => strengths.slice(index + 1).reduce((sum, value, n) => sum + value * strengths[n], 0));
+		const isRising = (turn) => pairs.reduce((sum, pair, index) => sum + (index + 1) * pair * Math.sin((index + 1) * radiansOf(turn)), 0) < 0;
+		/** 矢印の和の長さ（頂上との比）。展開した式では、0 の所に 10⁻⁸ ほど残るので、矢印を 1 本ずつ足す */
+		const lengthAt = (turn) => {
+			let [x, y] = [0, 0];
+			for (const [n, strength] of strengths.entries()) {
+				x += strength * Math.cos(n * radiansOf(turn));
+				y += strength * Math.sin(n * radiansOf(turn));
+			}
+			return Math.hypot(x, y) / total;
+		};
+		const [tops, valleys] = [[], []];
+		let wasRising = false;
+		for (let index = 1; (index + 1) * SCAN < 180; index += 1) {
+			const [from, to] = [index * SCAN, (index + 1) * SCAN];
+			if (isRising(to) === wasRising) continue;
+			const before = wasRising;
+			(before ? tops : valleys).push(turningPoint(from, to, (turn) => isRising(turn) === before));
+			wasRising = !before;
+		}
+		(wasRising ? tops : valleys).push(180);
+		/** 180° から先は、手前を写す */
+		const mirrored = (turns) => [...turns, ...turns.filter((turn) => turn < 180).map((turn) => 360 - turn).reverse()];
+		const valley = valleys[0];
+		return {
+			half: turningPoint(0, valley, (turn) => lengthAt(turn) ** 2 > .5),
+			valley,
+			peaks: mirrored(tops).map((turn) => ({
+				turn,
+				strength: lengthAt(turn) ** 2
+			})),
+			zeros: mirrored(valleys.filter((turn) => lengthAt(turn) < ZERO))
+		};
+	}
+	/** どの素子も 100% の形。番号は、出している素子の数。1 個では、どの向きにも同じ強さなので、形が無い */
+	const EVEN = Array.from({ length: RANGES.elements.max + 1 }, (_, active) => active < 2 ? null : evenShapeOf(active));
+	/** 端を弱めた形の控え。使ったものだけを持つ。起こりうるものは、全部で 5,280 個 */
+	const TAPERED = /* @__PURE__ */ new Map();
+	/** 番号 0 から active 個の素子が出す波の、山の形。1 個だけなら `null` */
+	function shapeOf(setting, active) {
+		const { elements, edge = 100 } = setting;
+		if (edge === 100 || active < 2) return EVEN[active] ?? null;
+		const key = `${elements} ${active} ${edge}`;
+		const shape = TAPERED.get(key) ?? taperedShapeOf(strengthsOf(setting).slice(0, active));
+		TAPERED.set(key, shape);
+		return shape;
+	}
 	// src/engine/pattern.ts
 	/** sin と強さの比べで、丸めの誤差を同じとみなす幅（設計書 AD-05） */
 	const NEAR = 1e-9;
+	/** 端を弱めた形から取った向きを、±90° ちょうどとみなす幅（sin）。0 になる所が半端な値なので、NEAR では、境目とは違う向きが入る（設計書 AD-41） */
+	const NEARER = 1e-12;
+	const marginOf = ({ zeros }) => zeros === null ? NEAR : NEARER;
 	/** 切り替えの前と後に分ける（PHY-08） */
 	function emissionsOf({ setting, active, switching }) {
 		return frozen({
@@ -510,6 +632,7 @@ var engine = (function(exports) {
 	function arrowsToward({ setting, active }, sine) {
 		const phase = phaseOf(setting.spacing, setting.steer);
 		const pitch = pitchOf(setting);
+		const strengths = strengthsOf(setting);
 		const arrows = [];
 		let x = 0;
 		let y = 0;
@@ -517,8 +640,8 @@ var engine = (function(exports) {
 			const path = 0 - 360 * pitch * n * sine;
 			const shift = n * phase + 0;
 			const direction = (path + shift) * Math.PI / 180;
-			x += Math.cos(direction);
-			y += Math.sin(direction);
+			x += strengths[n] * Math.cos(direction);
+			y += strengths[n] * Math.sin(direction);
 			arrows.push({
 				path,
 				shift,
@@ -546,64 +669,43 @@ var engine = (function(exports) {
 			strength: strengthOf(arrows, emission.setting.elements)
 		});
 	}
+	/** 波がすべてそろった向きの強さ。どの素子も 100% で、全部を出していれば 1（PHY-13） */
+	const topOf = ({ setting, active }) => (strengthsOf(setting).slice(0, active).reduce((sum, strength) => sum + strength, 0) / setting.elements) ** 2;
 	/** 放射パターンの、1° あたりの点の数 */
 	const POINTS_PER_DEGREE = 4;
 	/** 放射パターン。−90〜90° を 0.25° ごとの、721 個の強さ（PHY-03） */
 	const patternOf = (emission) => Float64Array.from({ length: 721 }, (_, index) => strengthToward(emission, sinDegrees(index / POINTS_PER_DEGREE - 90)));
-	/** low で真、high で偽になる条件の、変わり目 */
-	function turningPoint(low, high, holds) {
-		let [inside, outside] = [low, high];
-		for (let count = 0; count < 60; count += 1) {
-			const middle = (inside + outside) / 2;
-			if (holds(middle)) inside = middle;
-			else outside = middle;
-		}
-		return (inside + outside) / 2;
-	}
-	function shapeOf(active) {
-		/** 矢印の和の長さの 2 乗を展開したもの。k 個離れた素子の組は active − k 組ある */
-		const sumOver = (term) => Array.from({ length: active - 1 }, (_, index) => (active - index - 1) * term(index + 1)).reduce((sum, value) => sum + value, 0);
-		const radians = (turn) => turn * Math.PI / 180;
-		const strength = (turn) => (active + 2 * sumOver((k) => Math.cos(k * radians(turn)))) / (active * active);
-		const isRising = (turn) => sumOver((k) => k * Math.sin(k * radians(turn))) < 0;
-		const zero = (k) => 360 * k / active;
-		const peaks = Array.from({ length: Math.max(0, active - 2) }, (_, index) => turningPoint(zero(index + 1), zero(index + 2), isRising));
-		return {
-			half: turningPoint(0, zero(1), (turn) => strength(turn) > .5),
-			peaks: peaks.map((turn) => ({
-				turn,
-				strength: strength(turn)
-			}))
-		};
-	}
-	/** 番号は、出している素子の数。0 番は使わない。1 個では、どの向きにも同じ強さなので、形が無い */
-	const SHAPES = Array.from({ length: RANGES.elements.max + 1 }, (_, active) => active < 2 ? null : shapeOf(active));
 	/** sine と同じずれになる向きの sin。間隔（いまの波長で数えたもの）で決まる刻みで並ぶ。±1 の外の 1 つずつまで返す */
 	function repeatsOf(sine, pitch) {
 		const first = Math.floor((-1 - sine) * pitch);
 		const last = Math.ceil((1 - sine) * pitch);
 		return Array.from({ length: last - first + 1 }, (_, index) => first + index === 0 ? sine : sine + (first + index) / pitch);
 	}
-	function widthOf(center, half) {
+	/** ビームの両側の、半分になる所の間。どちらかが ±90° の外なら、決まらない */
+	function widthOf(center, shape, pitch) {
+		const half = shape.half / (360 * pitch);
 		const [low, high] = [center - half, center + half];
-		return low < -1.000000001 || high > 1.000000001 ? null : degreesOfSine(high) - degreesOfSine(low);
+		const margin = marginOf(shape);
+		return low < -1 - margin || high > 1 + margin ? null : degreesOfSine(high) - degreesOfSine(low);
 	}
-	/** 強さが 0 になる向き。小さい順（設計書 4.3）。1 個だけなら、どの向きにも同じ強さなので、無い */
+	/** 強さが 0 になる向き。小さい順（設計書 4.3・7.4）。1 個だけなら、どの向きにも同じ強さなので、無い */
 	function nullsOf({ setting, active }) {
+		const shape = shapeOf(setting, active);
+		if (shape === null) return frozen([]);
+		const { zeros } = shape;
 		const turn = phaseOf(setting.spacing, setting.steer) / 360;
 		const pitch = pitchOf(setting);
-		const [first, last] = [-1, 1].map((edge) => (edge * pitch - turn) * active);
-		const sines = [];
-		for (let k = Math.floor(first); k <= Math.ceil(last); k += 1) {
-			const sine = (turn + k / active) / pitch;
-			if (k % active !== 0 && Math.abs(sine) <= 1.000000001) sines.push(Math.abs(sine) >= .999999999 ? Math.sign(sine) : sine);
-		}
-		return frozen(sines.map((sine) => degreesOfSine(sine) + 0));
+		const [low, high] = [-pitch - turn, pitch - turn];
+		const between = (from, to) => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+		/** 0 になる所の、ずらした分から先の回り（360° を 1 とする）。見える範囲より、少し広く並べる */
+		const places = zeros === null ? between(Math.floor(low * active), Math.ceil(high * active)).filter((k) => k % active !== 0).map((k) => k / active) : between(Math.floor(low) - 1, Math.ceil(high)).flatMap((lap) => zeros.map((zero) => lap + zero / 360));
+		const margin = marginOf(shape);
+		return frozen(places.map((place) => (turn + place) / pitch).filter((sine) => Math.abs(sine) <= 1 + margin).map((sine) => degreesOfSine(Math.abs(sine) >= 1 - margin ? Math.sign(sine) : sine) + 0));
 	}
 	/** 山のうち、いちばん強いもの。±90° の端は、山に数えない（PHY-03） */
-	function sideOf({ setting, active }, shape, center) {
-		const pitch = pitchOf(setting);
-		const all = shape.peaks.flatMap(({ turn, strength }) => repeatsOf(center - turn / (360 * pitch), pitch).filter((sine) => Math.abs(sine) < .999999999).map((sine) => ({
+	function sideOf(emission, shape, center) {
+		const pitch = pitchOf(emission.setting);
+		const all = shape.peaks.flatMap(({ turn, strength }) => repeatsOf(center - turn / (360 * pitch), pitch).filter((sine) => Math.abs(sine) < 1 - marginOf(shape)).map((sine) => ({
 			sine,
 			strength
 		})));
@@ -611,7 +713,7 @@ var engine = (function(exports) {
 		const top = Math.max(...all.map(({ strength }) => strength));
 		return {
 			angles: all.filter(({ strength }) => strength > top - NEAR).map(({ sine }) => degreesOfSine(sine)).sort((a, b) => a - b),
-			strength: top * (active / setting.elements) ** 2
+			strength: top * topOf(emission)
 		};
 	}
 	/**
@@ -619,8 +721,10 @@ var engine = (function(exports) {
 	* 端の強さだけで選ぶと、メインローブ自身のすそを拾うことがあるので、山のある側を見る。
 	*/
 	function spillOf(setting, repeats) {
-		const reach = 1 / (setting.elements * pitchOf(setting));
-		const edges = repeats.filter((sine) => Math.abs(sine) > 1.000000001 && Math.abs(sine) - 1 < reach - NEAR).map(Math.sign).map((side) => ({
+		const shape = shapeOf(setting, setting.elements);
+		if (shape === null) return null;
+		const reach = shape.valley / (360 * pitchOf(setting));
+		const edges = repeats.filter((sine) => Math.abs(sine) > 1.000000001 && Math.abs(sine) - 1 < reach - marginOf(shape)).map(Math.sign).map((side) => ({
 			angle: side * 90,
 			strength: strengthToward({
 				setting,
@@ -645,7 +749,7 @@ var engine = (function(exports) {
 		const aligned = repeats.filter((sine) => Math.abs(sine) <= 1.000000001);
 		const nearest = Math.min(...aligned.map(Math.abs));
 		const candidates = steer.by === "angle" ? aligned.filter((sine) => sine === center) : aligned.filter((sine) => Math.abs(sine) - nearest < NEAR);
-		const shape = SHAPES[active] ?? null;
+		const shape = shapeOf(setting, active);
 		const main = shape === null ? [] : candidates;
 		const [only] = main;
 		/** もとのビームとは別の向きに出るか。もとのビームが無くなっても、別の向きは残ることがある。出している数によらないように、main でなく candidates で見る（PHY-04） */
@@ -657,7 +761,7 @@ var engine = (function(exports) {
 			phase,
 			aligned: aligned.map(angleOf),
 			main: main.map(angleOf),
-			width: shape === null || only === void 0 || main.length > 1 ? null : widthOf(only, shape.half / (360 * pitch)),
+			width: shape === null || only === void 0 || main.length > 1 ? null : widthOf(only, shape, pitch),
 			side: shape === null ? null : sideOf(emission, shape, center),
 			grating: hasOthers ? "appears" : spill === null ? "none" : "spilling",
 			spill,
@@ -687,7 +791,7 @@ var engine = (function(exports) {
 		});
 	}
 	const isSameSteer = (a, b) => a.by === "angle" ? b.by === "angle" && a.angle === b.angle : b.by === "phase" && a.phase === b.phase;
-	const isSameSetting = (a, b) => a.elements === b.elements && a.spacing === b.spacing && ratioOf(a) === ratioOf(b) && isSameSteer(a.steer, b.steer);
+	const isSameSetting = (a, b) => a.elements === b.elements && a.spacing === b.spacing && ratioOf(a) === ratioOf(b) && (a.edge ?? 100) === (b.edge ?? 100) && isSameSteer(a.steer, b.steer);
 	function isSameState(a, b) {
 		return (a.switching === null || b.switching === null ? a.switching === b.switching : a.switching.elapsed === b.switching.elapsed && isSameSteer(a.switching.from, b.switching.from)) && a.active === b.active && a.tick === b.tick && isSameSetting(a.setting, b.setting);
 	}
@@ -955,6 +1059,7 @@ var engine = (function(exports) {
 	exports.TICKS_PER_PERIOD = TICKS_PER_PERIOD;
 	exports.VIEW = VIEW;
 	exports.arrowsAt = arrowsAt;
+	exports.atEven = atEven;
 	exports.atOriginal = atOriginal;
 	exports.changeActive = changeActive;
 	exports.changeSetting = changeSetting;
@@ -978,6 +1083,8 @@ var engine = (function(exports) {
 	exports.startSwitch = startSwitch;
 	exports.step = step;
 	exports.stepBack = stepBack;
+	exports.strengthsOf = strengthsOf;
+	exports.topOf = topOf;
 	exports.waveWeights = waveWeights;
 	return exports;
 })({});

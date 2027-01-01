@@ -11,7 +11,17 @@ export interface NaiveArray {
   readonly active: number;
   /** 周波数の増減（%） */
   readonly frequency?: number;
+  /** 両端の素子の強さ（%） */
+  readonly edge?: number;
 }
+
+/** 素子 n の強さ。教科書の式 6.18（m = 2）: h + (1 − h) cos²(π x / L)（要件 PHY-12） */
+export const naiveWeight = ({ elements, edge }: Pick<NaiveArray, 'elements' | 'edge'>, n: number): number => {
+  const low = (edge ?? 100) / 100;
+  return low + (1 - low) * Math.cos((Math.PI * (n - (elements - 1) / 2)) / (elements - 1)) ** 2;
+};
+/** 出している素子が全部そろったときの強さ */
+export const naiveTop = (array: NaiveArray): number => (Array.from({ length: array.active }, (_, n) => naiveWeight(array, n)).reduce((sum, weight) => sum + weight, 0) / array.elements) ** 2;
 
 /** もとの波長の長さを、いまの波長で数え直す倍率 */
 const wavesPer = ({ frequency }: NaiveArray): number => 1 + (frequency ?? 0) / 100;
@@ -21,11 +31,21 @@ export function naiveStrength(array: NaiveArray, sine: number): number {
   const { elements, spacing, steer, active } = array;
   // 部品がずらす量は、もとの周波数で決めたまま。道のりの差だけが、周波数で変わる
   const offset = steer.by === 'angle' ? 2 * Math.PI * spacing * Math.sin((steer.angle * Math.PI) / 180) : (steer.phase * Math.PI) / 180;
-  const raw = (offset - 2 * Math.PI * spacing * wavesPer(array) * sine) / 2;
-  const half = raw - Math.PI * Math.round(raw / Math.PI); // そろう向きの近くで、割り算の誤差を広げない
-  const bottom = Math.sin(half);
-  if (Math.abs(bottom) < 1e-9) return (active / elements) ** 2; // 全部がそろう向き
-  return (Math.sin(active * half) / bottom / elements) ** 2;
+  const turn = offset - 2 * Math.PI * spacing * wavesPer(array) * sine;
+  /** 長さ 1 の矢印を、active 本、angle ずつ回してつないだ和。等比数列の閉じた式 */
+  const chain = (angle: number): readonly [x: number, y: number] => {
+    const raw = angle / 2;
+    const half = raw - Math.PI * Math.round(raw / Math.PI); // そろう向きの近くで、割り算の誤差を広げない
+    const bottom = Math.sin(half);
+    const length = Math.abs(bottom) < 1e-9 ? active : Math.sin(active * half) / bottom; // 割れないのは、全部がそろう向き
+    return [length * Math.cos((active - 1) * half), length * Math.sin((active - 1) * half)];
+  };
+  // コサインの 2 乗を開くと、強さは a − b cos(nγ)、γ = 2π / (N − 1)。だから、和は、3 つの閉じた式でできる
+  const low = (array.edge ?? 100) / 100;
+  const lap = (2 * Math.PI) / (elements - 1);
+  const [flat, ahead, behind] = [chain(turn), chain(turn + lap), chain(turn - lap)];
+  const [x, y] = [0, 1].map((axis) => ((1 + low) / 2) * (flat[axis] as number) - ((1 - low) / 4) * ((ahead[axis] as number) + (behind[axis] as number))) as [number, number];
+  return (x * x + y * y) / elements ** 2;
 }
 
 export interface NaiveReading {
@@ -45,7 +65,7 @@ const COUNT = 2000;
 export function naiveReading(array: NaiveArray): NaiveReading {
   const at = (sine: number): number => naiveStrength(array, sine);
   const whole = { ...array, active: array.elements };
-  const full = (array.active / array.elements) ** 2;
+  const [full, peak] = [naiveTop(array), naiveTop(whole)];
   /** 角度で等分する。sin で等分すると、±90° のすぐ内側の山を見落とす */
   const sineAt = (index: number): number => Math.sin((index / COUNT - 0.5) * Math.PI);
 
@@ -79,11 +99,12 @@ export function naiveReading(array: NaiveArray): NaiveReading {
   const isSpilling = (edge: number): boolean => {
     let previous = naiveStrength(whole, edge);
     if (previous < 1e-12 || isTop(edge)) return false; // ちょうど 0 なら、すそはここで終わっている。ちょうど頂上なら「出る」
+    if (naiveStrength(whole, edge * (1 - 1e-6)) > previous) return false; // 端へ向かって下がっているなら、端がちょうど谷。すそは、ここで終わっている
     // 初めは細かく進む。端のすぐ外に、強さが 0 になる所があっても、飛び越えない
     for (let [sine, step] = [edge * (1 + 1e-6), 1e-6]; Math.abs(sine) < 1 + 1 / (array.spacing * wavesPer(array)); step = Math.min(step * 1.5, 1 / COUNT / 4), sine += edge * step) {
       const next = naiveStrength(whole, sine);
       if (next < previous) return false;
-      if (next > 1 - 1e-4) return true;
+      if (next > peak * (1 - 1e-4)) return true;
       previous = next;
     }
     return false;
@@ -129,7 +150,7 @@ export function naiveField(array: NaiveArray, x: number, y: number, periods: num
   for (let n = 0; n < array.active; n += 1) {
     const distance = Math.hypot(x - (n - (array.elements - 1) / 2) * array.spacing, y);
     const steer = before !== undefined && distance >= before.elapsed ? before.steer : array.steer;
-    const size = 1 / Math.sqrt(distance + 0.05);
+    const size = naiveWeight(array, n) / Math.sqrt(distance + 0.05);
     value += size * Math.cos(2 * Math.PI * wavesPer(array) * distance - 2 * Math.PI * periods + n * radiansOf(steer));
     aligned += size;
   }

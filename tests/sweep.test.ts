@@ -89,6 +89,26 @@ describe('放射パターンの読み出しが、別に書いた走査と合う�
     expect(problemsOf(arrays)).toEqual([]);
   });
 
+  it.each([20, 31, 50, 75, 99])('端を弱めても合う（PHY-12・13、TST-06）。端の強さ %d', (edge) => {
+    const arrays = [2, 3, 4, 7, 8, 12].flatMap(casesOf).map((array, index) => ({ ...array, edge, ...(index % 3 === 0 ? { frequency: [-20, -7, 13, 20][index % 4] as number } : {}) }));
+    expect(problemsOf(arrays)).toEqual([]);
+  });
+
+  it('出かかり始める間隔の、前と後でも合う（PHY-04・13、TST-06）', () => {
+    // 頂上から初めの谷までの広さは、端を弱めるほど広い。別のビームが ±90° の外から近づき、すそが入る前と後
+    const near = [3, 8, 11].flatMap((elements) =>
+      [20, 40, 70].flatMap((edge) =>
+        [0, 30, -45].flatMap((degrees) => {
+          const steer = { by: 'angle', angle: degrees } as const;
+          const kinds = Array.from({ length: 126 }, (_, index) => readingOf({ setting: { elements, spacing: (25 + index) / 100, steer, edge }, active: elements }).grating);
+          return ['spilling', 'appears'].flatMap((kind) => [kinds.indexOf(kind as never) - 1, kinds.indexOf(kind as never)]).filter((index) => index >= 0).map((index) => ({ elements, spacing: (25 + index) / 100, steer, active: elements, edge }));
+        }),
+      ),
+    );
+    expect(near.length).toBeGreaterThan(80);
+    expect(problemsOf(near)).toEqual([]);
+  });
+
   it('周波数で、もとのビームが真横を越える境目の、前と後でも合う（PHY-11、TST-05）', () => {
     // 目標の角度ごとに、|sin θ0| が r を越える前と後の、2 つの周波数
     const near = [4, 8, 11].flatMap((elements) =>
@@ -108,7 +128,7 @@ describe('放射パターンの読み出しが、別に書いた走査と合う�
 
   it('放射パターンの 721 点が、閉じた式と合う', () => {
     let worst = 0;
-    for (const array of [2, 5, 8, 12].flatMap(casesOf).flatMap((each) => [each, { ...each, frequency: -20 }, { ...each, frequency: 7 }])) {
+    for (const array of [2, 5, 8, 12].flatMap(casesOf).flatMap((each) => [each, { ...each, frequency: -20 }, { ...each, frequency: 7 }, { ...each, edge: 20 }, { ...each, edge: 63, frequency: 20 }])) {
       const { active, ...setting } = array;
       patternOf({ setting, active }).forEach((strength, index) => {
         worst = Math.max(worst, Math.abs(strength - naiveStrength(array, sineOf(index / 4 - 90))));

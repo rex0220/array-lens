@@ -1,7 +1,7 @@
 // 波の図の 1 点の波（設計書 3.3・3.6）。長さは、もとの周波数の波長との比（DEF-03）。素子は y = 0 に並び、中心が原点、番号の増える側が +x。
 import { sinDegrees } from './angle';
 import { frozen } from './frozen';
-import { phaseOf, ratioOf, type Setting, type State } from './setting';
+import { phaseOf, ratioOf, type Setting, type State, strengthsOf } from './setting';
 import { TICKS_PER_PERIOD, ticksOver, VIEW } from './units';
 
 /** 素子の真上で、振れ幅を有限にする値（波長）。図の見た目のための仮の値（設計書 AD-14） */
@@ -25,16 +25,17 @@ export const hasArrived = (distance: number, elapsed: number): boolean => ticksO
 interface WaveSum {
   readonly cos: number;
   readonly sin: number;
-  /** 波の山がすべてそろったときの振れ幅 */
+  /** 波の山がすべてそろったときの振れ幅。端を弱めた分だけ、小さくなる */
   readonly aligned: number;
 }
 
 function sumAt(setting: Setting, active: number, x: number, y: number, phaseAt: (distance: number) => number): WaveSum {
   const ratio = ratioOf(setting);
+  const strengths = strengthsOf(setting);
   let [cos, sin, aligned] = [0, 0, 0];
   for (let n = 0; n < active; n += 1) {
     const distance = distanceTo(x - positionOf(n, setting), y);
-    const amplitude = amplitudeAt(distance);
+    const amplitude = (strengths[n] as number) * amplitudeAt(distance);
     const angle = 2 * Math.PI * ratio * distance + (n * phaseAt(distance) * Math.PI) / 180;
     cos += amplitude * Math.cos(angle);
     sin += amplitude * Math.sin(angle);

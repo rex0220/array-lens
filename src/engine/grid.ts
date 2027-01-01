@@ -1,5 +1,5 @@
 // 波の図の全部の点を、速く計算する（設計書 3.7、ENG-03）。1 点ずつの `fieldAt` との差は、波がすべてそろった振れ幅の 10⁻⁴ 倍まで。
-import { phaseOf, RANGES, ratioOf, type State } from './setting';
+import { phaseOf, RANGES, ratioOf, type State, strengthsOf } from './setting';
 import { ticksOver, VIEW } from './units';
 import { amplitudeAt, distanceTo, positionOf } from './wave';
 
@@ -50,10 +50,10 @@ interface ElementWave {
   readonly delay: Uint16Array;
 }
 
-/** 位相を phase 度だけ、番号ごとに積み重ねてずらす重み */
-function turnOf(n: number, phase: number): readonly [cos: number, sin: number] {
+/** 位相を phase 度だけ、番号ごとに積み重ねてずらし、素子の強さを掛ける重み */
+function turnOf(n: number, phase: number, strength: number): readonly [cos: number, sin: number] {
   const angle = (n * phase * Math.PI) / 180;
-  return [Math.cos(angle), Math.sin(angle)];
+  return [strength * Math.cos(angle), strength * Math.sin(angle)];
 }
 
 export function createFieldGrid(columns: number, rows: number): FieldGrid {
@@ -103,8 +103,8 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
   }
 
   /** 落ち着いた波を足す */
-  function addSteady(wave: ElementWave, n: number, phase: number): void {
-    const [turnCos, turnSin] = turnOf(n, phase);
+  function addSteady(wave: ElementWave, n: number, strength: number, phase: number): void {
+    const [turnCos, turnSin] = turnOf(n, phase, strength);
     for (let index = 0; index < size; index += 1) {
       const a = wave.cos[index] as number;
       const b = wave.sin[index] as number;
@@ -114,9 +114,9 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
   }
 
   /** 切り替えの途中の波を足す。届いた所だけが、新しい位相差になる（PHY-08） */
-  function addSwitching(wave: ElementWave, n: number, before: number, now: number, elapsed: number): void {
-    const [oldCos, oldSin] = turnOf(n, before);
-    const [newCos, newSin] = turnOf(n, now);
+  function addSwitching(wave: ElementWave, n: number, strength: number, before: number, now: number, elapsed: number): void {
+    const [oldCos, oldSin] = turnOf(n, before, strength);
+    const [newCos, newSin] = turnOf(n, now, strength);
     for (let index = 0; index < size; index += 1) {
       const isNew = (wave.delay[index] as number) < elapsed;
       const a = wave.cos[index] as number;
@@ -153,13 +153,15 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
 
       const now = phaseOf(spacing, steer);
       const before = switching === null ? null : phaseOf(spacing, switching.from);
-      const nextSumKey = [waveKey, active, now, before, switching?.elapsed].join(' ');
+      const nextSumKey = [waveKey, active, setting.edge, now, before, switching?.elapsed].join(' ');
       if (nextSumKey === sumKey) return; // 時刻だけが変わった
       cos.fill(0);
       sin.fill(0);
+      const strengths = strengthsOf(setting);
       waves.slice(0, active).forEach((wave, n) => {
-        if (switching === null || before === null) addSteady(wave, n, now);
-        else addSwitching(wave, n, before, now, switching.elapsed);
+        const strength = strengths[n] as number;
+        if (switching === null || before === null) addSteady(wave, n, strength, now);
+        else addSwitching(wave, n, strength, before, now, switching.elapsed);
       });
       sumKey = nextSumKey;
     },

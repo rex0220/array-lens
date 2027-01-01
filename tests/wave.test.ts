@@ -14,7 +14,9 @@ const ORIGINALS: State[] = [2, 3, 8, 12].flatMap((elements) =>
 );
 /** 周波数だけを変えた状態（PHY-10） */
 const tuned = (state: State, frequency: number): State => ({ ...state, setting: { ...state.setting, frequency } });
-const STATES: State[] = [...ORIGINALS, ...[-20, 7, 20].flatMap((frequency) => ORIGINALS.map((state) => tuned(state, frequency)))];
+/** 端の強さだけを変えた状態（PHY-12） */
+const tapered = (state: State, edge: number): State => ({ ...state, setting: { ...state.setting, edge } });
+const STATES: State[] = [...ORIGINALS, ...[-20, 7, 20].flatMap((frequency) => ORIGINALS.map((state) => tuned(state, frequency))), ...ORIGINALS.map((state) => tapered(state, 20)), ...ORIGINALS.map((state) => tapered(tuned(state, 20), 63))];
 const POINTS: [x: number, y: number][] = [[0, 20], [-13.5, 0], [13.5, 20], [3.21, 0.4], [-7.77, 11.1]];
 
 describe('1 点の波（PHY-01）', () => {
@@ -141,6 +143,17 @@ describe('図の中で、ビームにまとまるか（PHY-05、設計書 3.6）
   it('一部だけ出したときは、出している素子の中心から見る', () => {
     expect([gathers(8, 1.2, angle(0)), gathers(8, 1.2, angle(0), 4)]).toEqual([false, true]);
     expect([2, 3, 4, 5, 6, 7, 8].map((active) => gathers(8, 0.5, angle(30), active))).toEqual(Array.from({ length: 7 }, () => true));
+  });
+
+  it('端を弱めると、まとまりやすくなる。8 素子・間隔 1.2・正面は、27% でまとまり、28% ではまとまらない（PHY-13、3A-02）', () => {
+    /** 図の奥（0, 20）での強さの、波がすべてそろったときとの比 */
+    const ratioAt = (edge: number): number => {
+      const at = (periods: number) => naiveField({ elements: 8, spacing: 1.2, steer: angle(0), active: 8, edge }, 0, 20, periods);
+      return (at(0).value ** 2 + at(0.25).value ** 2) / at(0).aligned ** 2;
+    };
+    const gathersAt = (edge: number): boolean | null => readingOf({ setting: { elements: 8, spacing: 1.2, steer: angle(0), edge }, active: 8 }).gathers;
+    expect([27, 28].map((edge) => [ratioAt(edge).toFixed(4), gathersAt(edge)])).toEqual([['0.5069', true], ['0.4999', false]]);
+    for (let edge = 20; edge <= 100; edge += 1) expect(gathersAt(edge)).toBe(ratioAt(edge) >= 0.5);
   });
 
   it('図の端まで少しずつ進んで求める、別の計算と同じ', () => {

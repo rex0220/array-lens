@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createFieldGrid, fieldAt, STANDARD, type State, type Steer } from '../src/engine';
 import { advance, switchTo } from '../src/engine/state';
 import { EXPERIMENTS } from '../src/samples';
@@ -8,6 +8,8 @@ const angle = (value: number): Steer => ({ by: 'angle', angle: value });
 const make = (elements: number, spacing: number, steer: Steer, active = elements): State => ({ setting: { elements, spacing, steer }, active, tick: 0, switching: null });
 /** 周波数だけを変えた状態 */
 const tuned = (state: State, frequency: number): State => ({ ...state, setting: { ...state.setting, frequency } });
+/** 端の強さだけを変えた状態 */
+const tapered = (state: State, edge: number): State => ({ ...state, setting: { ...state.setting, edge } });
 const switched = (elements: number, spacing: number, ticks: number): State => advance(switchTo(make(elements, spacing, angle(-60)), { by: 'phase', phase: 100 }), ticks);
 
 const STATES: State[] = [
@@ -17,6 +19,7 @@ const STATES: State[] = [
   ...[1, 8 * 64, 1200].map((ticks) => switched(8, 0.5, ticks)),
   switched(12, 1.5, 1891),
   ...[-20, -1, 1, 20].flatMap((frequency) => [make(8, 0.5, angle(0)), make(12, 0.45, angle(45)), make(12, 1.5, angle(-60), 7)].map((state) => tuned(state, frequency))),
+  ...[20, 40, 99].flatMap((edge) => [make(8, 0.5, angle(0)), tuned(make(12, 0.45, angle(45)), 20), make(12, 1.5, angle(-60), 7), switched(8, 0.5, 500)].map((state) => tapered(state, edge))),
 ];
 
 const COLUMNS = 81;
@@ -73,6 +76,20 @@ describe('製品の大きさの格子（540×400）での、素子の近くと�
     for (const state of [make(2, 0.55, angle(0), 1), make(12, 0.45, angle(45)), make(12, 1.45, angle(-60))].map((each) => tuned(each, frequency))) {
       grid.update(state);
       // 手前の 12 行は全部、その奥は 37 画素ごと。37 は 540 と割り切れないので、列がずれていく
+      for (let index = 0; index < columns * rows; index += index < columns * (rows - 12) ? 37 : 1) {
+        const [x, y] = centerOf(index % columns, Math.floor(index / columns));
+        const { aligned } = naiveField({ ...state.setting, active: state.active }, x, y, 0);
+        const [first, quarter] = [fieldAt(state, x, y).value, fieldAt({ ...state, tick: 16 }, x, y).value];
+        worst = Math.max(worst, Math.hypot((grid.cos[index] ?? Number.NaN) - first, (grid.sin[index] ?? Number.NaN) - quarter) / aligned);
+      }
+    }
+    expect(worst).toBeLessThan(1e-4);
+  });
+
+  it.each([20, 40, 70, 99])('素子のすぐ上でも、図の全部でも、差は 10⁻⁴ 倍まで。端の強さ %d（TST-06）', (edge) => {
+    let worst = 0;
+    for (const state of [make(2, 0.55, angle(0), 1), tuned(make(12, 0.45, angle(45)), 20), make(12, 1.45, angle(-60))].map((each) => tapered(each, edge))) {
+      grid.update(state);
       for (let index = 0; index < columns * rows; index += index < columns * (rows - 12) ? 37 : 1) {
         const [x, y] = centerOf(index % columns, Math.floor(index / columns));
         const { aligned } = naiveField({ ...state.setting, active: state.active }, x, y, 0);
@@ -217,11 +234,34 @@ describe('控えは、結果を変えない（ENG-03）', () => {
       tuned(STANDARD, -20),
       { ...tuned(STANDARD, -20), active: 5 },
       { ...STANDARD, active: 5 }, // 0% に戻す
+      tapered(STANDARD, 40),
+      tapered(STANDARD, 41),
+      tapered(tuned(STANDARD, 7), 41),
+      { ...middle, setting: { ...middle.setting, edge: 41 } },
+      { ...middle, setting: { ...middle.setting, edge: 20 } },
+      middle, // 100% に戻す
     ];
     for (const state of steps) {
       grid.update(state);
       expect(copyOf(grid)).toEqual(freshOf(state));
     }
+  });
+
+  it('端の強さだけが変わったときは、足し直すだけで、素子ごとの波は作り直さない（設計書 AD-38、PRF-03）', () => {
+    const grid = createFieldGrid(COLUMNS, ROWS);
+    grid.update(STANDARD);
+    /** 素子からの距離を測り直した回数。素子ごとの波を作るときだけ、点の数だけ測る */
+    const measured = (state: State): number => {
+      const spy = vi.spyOn(Math, 'sqrt');
+      try {
+        grid.update(state);
+        return spy.mock.calls.length;
+      } finally {
+        spy.mockRestore();
+      }
+    };
+    expect([tapered(STANDARD, 40), tapered(STANDARD, 20), STANDARD].map(measured)).toEqual([0, 0, 0]);
+    expect(measured({ ...STANDARD, setting: { ...STANDARD.setting, spacing: 0.6 } })).toBeGreaterThan(COLUMNS * ROWS);
   });
 
   it('時刻だけが変わったときは、何も計算し直さない', () => {

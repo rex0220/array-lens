@@ -25,7 +25,7 @@ export function advance(state: State, ticks: number): State {
 
 const isSameSteer = (a: Steer, b: Steer): boolean => (a.by === 'angle' ? b.by === 'angle' && a.angle === b.angle : b.by === 'phase' && a.phase === b.phase);
 
-const isSameSetting = (a: Setting, b: Setting): boolean => a.elements === b.elements && a.spacing === b.spacing && ratioOf(a) === ratioOf(b) && isSameSteer(a.steer, b.steer);
+const isSameSetting = (a: Setting, b: Setting): boolean => a.elements === b.elements && a.spacing === b.spacing && ratioOf(a) === ratioOf(b) && (a.edge ?? 100) === (b.edge ?? 100) && isSameSteer(a.steer, b.steer);
 
 export function isSameState(a: State, b: State): boolean {
   const isSameSwitching =
