@@ -17,23 +17,28 @@ function Marked({ text }: { readonly text: string }) {
   });
 }
 
-/** 見出しと、名前と説明の並び。狭い窓では、名前の下に説明を置く */
-const Section = ({ heading, rows, note }: HelpSection) => (
+/** 見出しと、断りと、名前と説明の並び。狭い窓では、名前の下に説明を置く */
+const Section = ({ heading, lead, rows, note }: HelpSection) => (
   <section className="mt-4 first:mt-0">
     <h3 className="mb-1.5 font-semibold text-muted">{heading}</h3>
+    {lead === undefined ? null : (
+      <p className="mb-2">
+        <Marked text={lead} />
+      </p>
+    )}
     <dl>
-      {rows.map(([name, text, look]) => (
+      {rows.map(([name, text, ...more]) => (
         <div key={name} className="grid gap-x-4 border-t border-raised py-1.5 sm:grid-cols-[12rem_minmax(0,1fr)]">
           <dt className="font-semibold">
             <Marked text={name} />
           </dt>
           <dd>
             <Marked text={text} />
-            {look === undefined ? null : (
-              <p className="mt-0.5 text-muted">
-                <Marked text={look} />
+            {more.map((each) => (
+              <p key={each} className="mt-0.5 text-muted">
+                <Marked text={each} />
               </p>
-            )}
+            ))}
           </dd>
         </div>
       ))}

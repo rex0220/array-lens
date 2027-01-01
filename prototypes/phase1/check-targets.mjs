@@ -24,7 +24,7 @@ const probe = `(async () => {
   for (const n of wide.keys()) { all('button[aria-haspopup=dialog]')[n].click(); await rest(); look('窓 ' + n); scenes.push('窓'); await each(() => all('dialog[open] [role=tab]'), (i) => { look('案内 ' + i); scenes.push('案内'); }); document.querySelector('dialog[open]')?.close(); await rest(); }
   return { count, small, scenes };
 })()`;
-const [part, parts] = [process.argv[2] ?? 0, process.argv[3] ?? 1].map(Number), WANT = { 知らせ: 1, 図: 3, 図の中: 8, 値: 5, 手でコピー: 1, 窓: 2, 案内: 5 };
+const [part, parts] = [process.argv[2] ?? 0, process.argv[3] ?? 1].map(Number), WANT = { 知らせ: 1, 図: 3, 図の中: 8, 値: 5, 手でコピー: 1, 窓: 2, 案内: 6 };
 try { for (const [w, h] of PHONES.filter((_, i) => i % parts === part)) for (const language of ['ja', 'en']) {
   await page.size(w, h); await page.open(SITE); await page.run(`localStorage.setItem('array-lens-language', '${language}')`);
   await page.open('about:blank'); await page.open(`${SITE}#v=9`);

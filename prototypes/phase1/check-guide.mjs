@@ -1,11 +1,12 @@
 // 使い方の案内を、本物の Chrome で、キーと、マウスと、指で使う（HLP-01〜04、REL-04、設計書 4.14・5.4・5.5、付録 B.11・B.16）。並びは check-help.mjs。
-// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。3. 7 つの実験の見どころを、画面から読み、書いてあるとおりに、キーだけで操作する。
+// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。3. 7 つの実験の見どころを、画面から読み、書いてあるとおりに、キーだけで操作する。4. 「使われる所」の、9 つの「試す実験」も、同じように操作する。
 // 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/check-guide.mjs [ja / en] [幅] [高さ]。つまみが畳まれる狭い窓（390 844）でも動かす
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { launch } from './chrome.mjs';
 registerHooks({ resolve: (name, context, next) => next(name.startsWith('.') && existsSync(new URL(`${name}.ts`, context.parentURL)) ? `${name}.ts` : name, context) }); // src/ は、拡張子を省いて書いてある
 const { TEXTS } = await import('../../src/text/index.ts');
+const { HELP_TEXTS } = await import('../../src/text/help.ts');
 const { GUIDES, FRONT_RUNNING, LACKS } = await import('../../tests/guides.ts'); // 設計書の文の写し
 const [only, width = 1366, height = 768] = process.argv.slice(2), url = process.env.URL_OF_PAGE ?? 'http://127.0.0.1:4527/', q = JSON.stringify;
 const page = await launch(); let bad = 0, good = 0;
@@ -34,8 +35,8 @@ async function reach(name, inside = 'body') {
   throw new Error(`Tab で行けない: ${name}`);
 }
 const press = async (name) => { await reach(name); if (await see(`return document.activeElement.getAttribute('aria-disabled') === 'true' || document.activeElement.disabled === true`)) throw new Error(`押せない: ${name}`); await key('Enter', { ms: 60 }); };
-/** 実験を選ぶ。欄の上で、名前の初めの字を打つ */
-const choose = async (label, name) => { await reach(label, 'header'); await key(name[0], { ms: 120 }); const now = await see(`return document.activeElement.selectedOptions?.[0].textContent`); if (now !== name) throw new Error(`選べない: ${name}（いま ${now}）`); };
+/** 実験を選ぶ。欄の上で、名前の初めの字を打つ。同じ字で始まる実験がほかにもあるときは、着くまで、tries 回まで打つ */
+const choose = async (label, name, tries = 1) => { await reach(label, 'header'); let now; for (let i = 0; i < tries && now !== name; i += 1) { await key(name[0], { ms: 120 }); now = await see(`return document.activeElement.selectedOptions?.[0].textContent`); } if (now !== name) throw new Error(`選べない: ${name}（いま ${now}）`); };
 const isOpen = () => see(`return dialog !== null && dialog.open`), reading = () => see(`return dialog === null ? null : [dialog.querySelector('[aria-selected=true]').textContent, Math.round(panel.scrollTop)]`), focused = () => see(`return document.activeElement === mark ? '?' : name(document.activeElement)`);
 const clock = () => see(`return document.querySelector('.controls > p').textContent`);
 /** 案内のほかの画面の文字と、つまみ */
@@ -58,15 +59,15 @@ async function useGuide(language) {
   }
   await reach(tabs[0], 'dialog');
   const visited = []; for (const each of ['ArrowRight', 'ArrowRight', 'End', 'ArrowRight', 'ArrowLeft']) { await key(each); visited.push(await focused()); }
-  same('← → End で、タブが替わる', visited, [1, 2, 4, 0, 4].map((i) => tabs[i]));
+  same('← → End で、タブが替わる', visited, [1, 2, 5, 0, 5].map((i) => tabs[i]));
   await key('Tab'); await key('PageDown', { ms: 400 });
   const at = await reading();
-  same('中身を、キーで送れる', at[0] === tabs[4] && at[1] > 100, true);
+  same('中身を、キーで送れる', at[0] === tabs[5] && at[1] > 100, true);
   same('案内を使っても、後ろは変わらない', await behind(), first);
   await key('Escape', { ms: 60 });
   same('Esc で閉じ、? に戻る', [await isOpen(), await focused()], [false, '?']);
   await key(' ', { ms: 80 });
-  same('Space で開くと、続きから', [await isOpen(), await reading(), await focused()], [true, at, tabs[4]]);
+  same('Space で開くと、続きから', [await isOpen(), await reading(), await focused()], [true, at, tabs[5]]);
   await reach(await see(`return name([...dialog.querySelectorAll('button')].at(-1))`), 'dialog'); await key('Enter', { ms: 60 });
   same('「閉じる」で閉じ、? に戻る', [await isOpen(), await focused()], [false, '?']);
 
@@ -193,8 +194,47 @@ async function followGuides(language) {
   console.log(`${language}: 7 つの見どころのとおりに操作した${isFolded ? '（つまみが畳まれる窓）' : ''}`);
 }
 
+/** 「使われる所」の「試す実験」（8.4）。動かすものと値を、画面の文から読み、キーだけで操作して、結果を見る */
+async function followUses(language) {
+  await start(language); await reach(await see(`return name(mark)`)); await key('Enter', { ms: 80 });
+  const before = await behind(), tabs = await see(`return [...dialog.querySelectorAll('[role=tab]')].map(name)`);
+  for (let i = 0; i < 4; i += 1) await key('ArrowRight');
+  same(`${language} → を 4 回で、使われる所`, [await focused(), tabs.length], [HELP_TEXTS[language].tabs.uses, 6]);
+  const attempts = await see(`return [...dialog.querySelectorAll('dd')].map((e) => e.querySelector('p:last-child')).filter(Boolean).map((e) => ({ text: e.textContent, names: [...e.querySelectorAll('strong')].map((s) => s.textContent) }))`);
+  await key('Tab'); for (let i = 0; i < 12; i += 1) await key('PageDown', { ms: 60 }); await rest(300);
+  same(`${language} 使われる所: キーだけで、終わりまで読める。後ろは変わらない`, [await see(`const e = dialog.querySelector('[role=tabpanel]'); return e.scrollTop + e.clientHeight >= e.scrollHeight - 2`), await behind()], [true, before]);
+  await key('Escape', { ms: 60 });
+  const T = TEXTS[language], { controls: C, sliders: S, meters: M, experiments: N } = T;
+  const pick = async (name) => { await rest(1100); await choose(T.experiment, name, 7); }; // 続けて打つと、前に打った字とつなげて探される
+  const meter = (label) => see(`return [...document.querySelectorAll('.meters dt')].find((e) => e.textContent === ${q(label)}).nextElementSibling.textContent.replaceAll('\\u00a0', ' ')`);
+  const value = () => see(`return document.activeElement.closest('label').lastElementChild.textContent`);
+  const at = (i) => `${language} 試す実験 ${i + 1}`, angles = (i) => attempts[i].text.match(/[+−]?\d[\d.]*°/g) ?? [];
+  const names = (i, wanted) => same(`${at(i)}: 書いてある名前と順`, attempts[i].names, wanted);
+  /** つまみを、文に書いた値まで、キーで動かす */
+  const slideTo = async (wanted) => { await reach(S.angle); const sign = (text) => Number(text.replace('−', '-').replace(/[+°]/g, '')); for (let i = 0; i < 130 && (await value()) !== wanted; i += 1) await key(sign(await value()) < sign(wanted) ? 'ArrowRight' : 'ArrowLeft', { ms: 3 }); await rest(80); return value(); };
+  same(`${language} 試す実験の数`, attempts.length, 9);
+
+  names(0, [N['switch-1'], C.run]); await pick(N['switch-1']); const turning = await meter(M.beam);
+  await press(C.run); for (let i = 0; i < 60 && (await meter(M.beam)) !== '+30°'; i += 1) await rest(1000);
+  same(`${at(0)}: 切り替えが終わり、向きが替わる`, [turning, await meter(M.beam)], ['0° → +30°', '+30°']); await press(C.pause);
+
+  names(1, [N['steer-30-1'], S.angle, M.width]); await pick(N['steer-30-1']);
+  { const [, to, narrow, wide] = angles(1), from = await meter(M.width), level = await meter(M.look); same(`${at(1)}: 文の値まで動かすと、文の幅になり、強さは同じで、別の向きには出ない`, [from, await slideTo(to), await meter(M.width), await meter(M.beam), await meter(M.look), await meter(M.grating)], [narrow, to, wide, to, level, T.none]); }
+
+  for (const i of [2, 3]) {
+    names(i, [N['front-1'], S.angle]); await pick(N['switch-1']); await pick(N['front-1']);
+    for (const to of angles(i)) same(`${at(i)}: ${to} へ付いてくる`, [await slideTo(to), await meter(M.beam), await meter(M.grating)], [to, to, T.none]);
+  }
+  const told = () => see(`return document.querySelector('.story [data-part=guide]')?.innerText.replaceAll('\\u00a0', ' ').replaceAll('\\u2060', '') ?? null`);
+  for (const [i, id] of [[4, 'wide-1'], [5, 'taper-1'], [7, 'squint-1'], [8, 'cancel-1']]) { names(i, [N[id]]); await pick(N[id]); same(`${at(i)}: 選ぶと、見どころが続きを言う`, (await told())?.startsWith(GUIDES[id][language]), true); }
+  names(6, [N['steer-30-1'], C.one, C.step]); await pick(N['steer-30-1']); await press(C.one);
+  const widths = [await meter(M.width)]; for (let i = 0; i < 7; i += 1) { await press(C.step); widths.push(parseFloat(await meter(M.width))); }
+  same(`${at(6)}: 足すたびに、細くなる`, [widths[0], widths.slice(1).every((each, i, all) => i === 0 || each < all[i - 1])], [T.unsure, true]);
+  console.log(`${language}: 「使われる所」の、9 つの試す実験のとおりに操作した`);
+}
+
 try {
-  for (const language of only ? [only] : ['ja', 'en']) { await start(language); await useGuide(language); await followSteps(language); await followGuides(language); }
+  for (const language of only ? [only] : ['ja', 'en']) { await start(language); await useGuide(language); await followSteps(language); await followGuides(language); await followUses(language); }
   for (const [file, words] of [['license.txt', ['MIT License']], ['third-party-licenses.md', ['react', 'react-dom', 'scheduler', 'MIT']], ['tailwindcss-license.txt', ['MIT License', 'Tailwind Labs']]]) {
     const text = await page.run(`fetch(new URL(${q(file)}, document.baseURI)).then(async (r) => r.ok ? r.text() : 'HTTP ' + r.status)`);
     same(`${file} が配られる`, words.filter((each) => !text.includes(each)), []);

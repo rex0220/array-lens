@@ -6,6 +6,7 @@ import { LANGUAGES, type Language, TEXTS } from '../../src/text';
 import type * as help from '../../src/text/help';
 import { HELP_TABS, HELP_TEXTS, helpParts, type HelpSection, type HelpTab, README_URLS } from '../../src/text/help';
 import { HelpDialog } from '../../src/ui/panels/HelpDialog';
+import { GUIDES, spaced } from '../guides';
 import { background, button, choose, clock, dialog, dialogOrNull, figure, goTo, hold, isOff, isPressed, meters, openHelp, parts, pass, press, pressEscape, region, release, show, slide, slider, written } from './page';
 import { deliverClose, frame, isBooked, pictures } from './setup';
 
@@ -67,13 +68,18 @@ describe('`?` のボタンと中身（HLP-01・02）', () => {
     const steps = content().querySelector('ol')!;
     expect([steps.getAttribute('role'), [...steps.querySelectorAll('li > span')].map((each) => each.getAttribute('aria-hidden'))]).toEqual(['list', texts.start.steps.map(() => 'true')]);
 
-    const told = (sections: readonly HelpSection[]): readonly string[] => sections.flatMap(({ heading, rows, note = '' }) => [heading, ...rows.flatMap(([name, text, look = '']) => [name, text, look]), note]);
+    const told = (sections: readonly HelpSection[]): readonly string[] => sections.flatMap(({ heading, lead = '', rows, note = '' }) => [heading, lead, ...rows.flat(), note]);
     const { start } = texts;
     for (const id of HELP_TABS) {
       fireEvent.click(tab(id, language));
       const text = id === 'start' ? [start.intro, start.before, ...start.steps.flatMap(([action, result], i) => [`${i + 1}`, action, result]), ...start.notes, ...told([start.experiments])] : told(texts[id]);
       expect(content().textContent).toBe(text.map(plain).join(''));
     }
+    // 続きの段落は、1 つずつ分かれる（8.3）
+    fireEvent.click(tab('uses', language));
+    expect([...content().querySelectorAll('dd p')].map(({ textContent }) => textContent)).toEqual(texts.uses.flatMap(({ rows }) => rows.flatMap(([, , ...more]) => more.map(plain))));
+    // 断りは、並びの前
+    expect([...content().querySelectorAll('section')].map((each) => each.querySelector('dl')!.previousElementSibling?.textContent)).toEqual(texts.uses.map(({ heading, lead }) => lead ?? heading));
     // 印の付いた名前だけが、目立つ
     fireEvent.click(tab('screen', language));
     const names = JSON.stringify(texts.screen).match(/\[[^[\]"{}]+\]/g)!.map(plain);
@@ -231,7 +237,7 @@ describe('タブと、読んでいた位置（HLP-03）', () => {
     show();
     openHelp();
     const names = HELP_TABS.map((id) => J[id]);
-    for (const [key, index] of [['ArrowLeft', 4], ['ArrowRight', 0], ['ArrowRight', 1], ['End', 4], ['ArrowLeft', 3], ['Home', 0]] as const) {
+    for (const [key, index] of [['ArrowLeft', 5], ['ArrowRight', 0], ['ArrowRight', 1], ['End', 5], ['ArrowLeft', 4], ['ArrowLeft', 3], ['Home', 0]] as const) {
       expect([key, fireEvent.keyDown(document.activeElement!, { key })]).toEqual([key, false]);
       expect([key, chosen(), document.activeElement?.textContent]).toEqual([key, names[index], names[index]]);
       expect(within(dialog()).getAllByRole('tab').map(({ tabIndex }) => tabIndex)).toEqual(names.map((_, i) => (i === index ? 0 : -1)));
@@ -555,5 +561,71 @@ describe('手順（HLP-04）', () => {
     expect([dialogOrNull(), background() === left, figure(titles.wave) !== null, slider(sliders.angle).value]).toEqual([null, true, true, '30']);
     tells(10, [T.gaze.open]);
     says(10, T.gaze.back);
+  });
+});
+
+describe('「使われる所」の、試す実験（HLP-04・07、TST-07、設計書 8.4）', () => {
+  it.each(BOTH)('%s: 書いてあるものだけを、書いてある順に動かすと、書いたとおりになる', (language) => {
+    const T = TEXTS[language];
+    const { controls: c, experiments, meters: M, sliders } = T;
+    const [real, problems] = HELP_TEXTS[language].uses as readonly [HelpSection, HelpSection];
+    const attempts = [...real.rows, ...problems.rows].map((row) => row.at(-1)!);
+    expect(attempts).toHaveLength(9);
+    show();
+    speak(language);
+    const meter = (name: string): string => meters(M.title)[name]!.replaceAll('\u00a0', ' ');
+    /** n 番めの文の名前が、動かすものと、その結果を読む所だけで、順も同じ。文に、画面に出た値がある */
+    const tells = (n: number, used: readonly string[], ...words: readonly string[]): void => {
+      expect(namesIn(attempts[n]!), `試す実験 ${n + 1}`).toEqual(used);
+      for (const word of words) expect(attempts[n], `試す実験 ${n + 1}`).toContain(word);
+    };
+    const actives = (): string => written(sliders.active);
+
+    // 基地局。動かし続けると、切り替えが終わる。素子の数と間隔は、そのまま
+    choose('switch-1');
+    const still = [written(sliders.elements), written(sliders.spacing), actives()];
+    expect(meter(M.beam)).toBe('0° → +30°');
+    press(c.run);
+    for (let i = 0; i < 2000 && meter(M.beam) !== '+30°'; i += 1) pass(1, 100);
+    expect([meter(M.beam), written(sliders.elements), written(sliders.spacing), actives()]).toEqual(['+30°', ...still]);
+    tells(0, [experiments['switch-1'], c.run]);
+    press(c.pause);
+
+    // 衛星。幅が広がり、強さは変わらず、別の向きのビームは出ない
+    choose('steer-30-1');
+    const [narrow, level] = [meter(M.width), meter(M.look)];
+    slide(sliders.angle, 45);
+    expect([written(sliders.angle), meter(M.beam), meter(M.look), meter(M.grating)]).toEqual(['+45°', '+45°', level, T.none]);
+    tells(1, [experiments['steer-30-1'], sliders.angle, M.width], '+45°', narrow, meter(M.width));
+
+    // 気象レーダーと、超音波診断。向きが付いてくる
+    for (const [n, from, to] of [[2, 0, 45], [3, -45, 45]] as const) {
+      choose('wide-1');
+      choose('front-1');
+      const ends = [from, to].map((angle) => {
+        slide(sliders.angle, angle);
+        expect([meter(M.beam), meter(M.grating)]).toEqual([written(sliders.angle), T.none]);
+        return written(sliders.angle);
+      });
+      tells(n, [experiments['front-1'], sliders.angle], ...ends);
+    }
+
+    // 困ること。実験を選ぶだけのものは、その先を、画面の見どころが言う
+    for (const [n, id] of [[4, 'wide-1'], [5, 'taper-1'], [7, 'squint-1'], [8, 'cancel-1']] as const) {
+      choose(id);
+      expect(spaced(region(T.story.title).querySelector('[data-part="guide"]')!.textContent).replaceAll('\u2060', '')).toContain(GUIDES[id][language]);
+      tells(n, [experiments[id]]);
+    }
+    choose('steer-30-1');
+    press(c.one);
+    expect([actives(), meter(M.width)]).toEqual(['1/8', T.unsure]);
+    const widths: number[] = [];
+    for (let count = 2; count <= 8; count += 1) {
+      press(c.step);
+      expect(actives()).toBe(`${count}/8`);
+      widths.push(parseFloat(meter(M.width)));
+    }
+    expect([isOff(c.step), widths]).toEqual([true, [...new Set(widths)].sort((a, b) => b - a)]);
+    tells(6, [experiments['steer-30-1'], c.one, c.step]);
   });
 });

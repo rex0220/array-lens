@@ -5,13 +5,15 @@ import { helpJa } from './help-ja';
 // 使い方の案内の、文によらない決まり（docs/architecture.md 4.14）。文は help-ja.ts・help-en.ts。
 
 /** タブの順 */
-export const HELP_TABS = ['start', 'screen', 'moving', 'words', 'about'] as const;
+export const HELP_TABS = ['start', 'screen', 'moving', 'words', 'uses', 'about'] as const;
 export type HelpTab = (typeof HELP_TABS)[number];
 
-/** 名前と説明。3 つ目は、見どころ */
-export type HelpRow = readonly [name: string, text: string, look?: string];
+/** 名前と説明。3 つ目からは、続きの段落（見どころ、同じ所、違う所、試す実験） */
+export type HelpRow = readonly [name: string, text: string, ...more: string[]];
 export interface HelpSection {
   readonly heading: string;
+  /** 並びの前に置く断り */
+  readonly lead?: string;
   readonly rows: readonly HelpRow[];
   readonly note?: string;
 }

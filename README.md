@@ -20,7 +20,7 @@ Array Lens is a browser teaching tool about antennas. You step the waves from a 
 - **Compare three figures.** `Wave figure`, `Pattern` and `Arrow sum` always show the same settings at the same time.
 - **Just watch.** Press `⛶ Just watch`, and the wave figure fills the whole page while the beam keeps changing direction.
 - **Share it.** A link made with `Copy URL` opens the same settings at the same time, with the same view.
-- **Read the guide.** The `?` at the top right opens a guide with first steps, the parts of the screen, the terms, and what is calculated. Nothing stops while it is open.
+- **Read the guide.** The `?` at the top right opens a guide with first steps, the parts of the screen, the terms, where it is used, and what is calculated. Nothing stops while it is open.
 
 You can switch the screen between English and Japanese.
 
@@ -39,6 +39,21 @@ When you choose an experiment, the figure that shows it best opens, and the expl
 | Weaken the side lobes | The same 8 elements as “Straight ahead”. Lower the strength of the elements at both ends to 40%, and **the strongest side lobes drop from −12.8 dB to −25.1 dB**. In return, the beam widens from 12.8° to 15.3° and gets 3.6 dB weaker |
 
 ![The screen of “Steer to 30°”, looking in a direction where the waves cancel out. On the left is the arrow sum toward +14.5°: 8 arrows each turn by 45° and make a loop back to where they started. On the right are an explanation that the waves cancel out in this direction, the wave figure, the pattern and the values](docs/images/arrows-en.png)
+
+## Where it is used
+
+Steering a beam by shifting waves is used in real equipment, too. What is the same is that shifting the waves, not moving the antenna, turns the beam. Real equipment is far more complex than this tool.
+
+| Where it is used | What it does | How it differs from this tool | Source |
+|---|---|---|---|
+| Mobile phone base stations (high 5G frequencies) | Send narrow beams toward set directions in turn, to find which direction gets through well | The elements are placed in rows and columns. Reflections from buildings and so on are not calculated here | M. Giordani et al., “[A Tutorial on Beam Management for 3GPP NR at mmWave Frequencies](https://arxiv.org/abs/1804.01908v2)” (2019) |
+| Ground antennas for satellites | Keep a beam on a satellite as it moves across the sky | With a real flat antenna, the farther the beam is steered, the weaker it gets. Here, it only gets wider, not weaker. Some antennas are moved mechanically instead, and some use the two methods together | G. Amendola et al., “[Low-Earth Orbit User Segment in the Ku and Ka-Band](https://doi.org/10.1109/MMM.2022.3217961)”, IEEE Microwave Magazine (2023) |
+| Weather radar | Scans rain clouds from bottom to top in a short time | To face left or right, the radar in the source is turned mechanically. From the waves it receives, many narrow beams are worked out by calculation | H. Hanado et al., “[Development of Multi-Parameter Phased Array Weather Radar (MP-PAWR)](https://www.nict.go.jp/publication/shuppan/kihou-journal/houkoku65-1_HTML/2019R-02-01%2803%29.pdf)”, NICT (2019, in Japanese) |
+| Ultrasound of the heart | Looks at a wide, fan-shaped area through the narrow gap between the ribs | It uses sound, not radio waves. The waves are delayed by a set time, not shifted by a set angle. They can also be focused at a nearby point. The picture is made from the sound that comes back | “[Sector scan](https://studmed.uio.no/elaring/fag/ultralyd/en/teknologi/org/sektorskan.html)”, a teaching page of the University of Oslo, and J. A. Kisslo et al., “[Dynamic cardiac imaging using a focused, phased-array ultrasound system](https://pubmed.ncbi.nlm.nih.gov/879196/)”, The American Journal of Medicine (1977) |
+
+Receiving is not calculated here. For the antenna itself, the directions where it sends strongly are also the directions where it is sensitive when receiving. This, and placing elements in rows and columns, are from A. B. Smolders et al., “[Modern Antennas and Microwave Circuits](https://arxiv.org/abs/1911.08484v5)” (January 2022 version).
+
+The guide behind the `?` at the top right also says which experiment to try for each of these, and lists experiments by the problems that real antennas have.
 
 ## How this differs from a real antenna
 
