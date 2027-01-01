@@ -43,7 +43,7 @@ Array Lens は、並べた素子の波を少しずつ進めて・戻して、動
 | `docs/array-lens-plan.md` | 企画書。出発点の文書で、書き換えない |
 | `CLAUDE.md` | 作業の決まり |
 | `src/`・`tests/` | 製品のコードとテスト。計算は `src/engine/`、実験は `src/samples/`、見る向きと解説の中身は `src/explain/`、見え方の値は `src/share/`、言葉は `src/text/`、画面は `src/ui/`（`model/` は React も DOM も使わない部分） |
-| `prototypes/phase0/`・`prototypes/phase1/`・`prototypes/phase2/` | 使い捨ての試作と、測る道具。`phase1/layout.html`・`layout.js` は、画面の見本 |
+| `prototypes/phase0/`・`prototypes/phase1/`・`prototypes/phase2/`・`prototypes/phase3/` | 使い捨ての試作と、測る道具。`phase1/layout.html`・`layout.js` は、画面の見本 |
 | `../acoustic-lens/docs/architecture.md` | 姉妹作の設計書。4 章が「Acoustic Lens の 5.x と同じ」と書いた所と、Phase 1b の先例の 6 章だけを読む。`../acoustic-lens/scripts/check-dist.mjs` は、5.6 で写すもと |
 
 食い違いは、要件 → 設計書 → 企画書の順に優先する。
@@ -61,13 +61,13 @@ Phase 0 の設計と実装は、0A・0B・0C で、Phase 1 の設計は 1A・1B�
 
 - 要件の付録 A の Q1〜Q8・K1〜K6・P1〜P75 と、設計書の付録 C.1〜C.13 の裁定は、オーナーが合意したか、決めた点。別の案の提案は要らない。ただし、理由に書いた事実や計算が誤っていれば指摘する。
 - 要件 2.2 の対象外（素子どうしの影響、偏波、反射、受信など）と、単純にした点（PHY-01 の平面の波、PHY-05 の図の範囲、PHY-06 の裏側、PHY-07 の一瞬の切り替わり、PHY-08 の位相の一瞬の変化）は、承知のうえで省いている。省いたせいで、因果の説明が逆になる・誤解を招くものがあれば指摘する。
-- v1.0.0 は公開済みで、共有 URL の約束（SHR-01）は始まっている。v1.2.0 までの計算（どの素子も同じ強さ）、共有 URL の版 1・版 2 の書き方と読み方、公開した 6 つの実験の定義、`tests/urls/v1.0.0.txt`・`v1.2.0.txt` は、もう変えない。v1.3.0 では、端の強さと URL の版 3 を足す。いままでのものを変えないと成り立たない設計があれば、指摘する。付録 B.20・B.21 に「設計から足した点」と書いたことは、オーナーが見て認めた。設計書の付録 A.7 と B.6〜B.23 に「確かめていないこと」と書いたことは、指摘しない。
+- v1.0.0 は公開済みで、共有 URL の約束（SHR-01）は始まっている。v1.2.0 までの計算（どの素子も同じ強さ）、共有 URL の版 1・版 2 の書き方と読み方、公開した 6 つの実験の定義、`tests/urls/v1.0.0.txt`・`v1.2.0.txt` は、もう変えない。v1.3.0 では、端の強さと URL の版 3 を足した。いままでのものが変わってしまう所があれば、指摘する。付録 B.20・B.21・B.24〜B.26 に「設計から足した点」「作りながら決めた小さな点」と書いたことは、オーナーが見て認めた。設計書の付録 A.7 と B.6〜B.26 に「確かめていないこと」と書いたことは、指摘しない。
 - 1 コマの時間（PRF-01）は、画面を出さない Chrome と Firefox で測った。前に出した窓と Safari は、まだ測っていない（付録 B.12）。測っていないことは指摘しない。Firefox は、間隔のドラッグが目標を越えた。オーナーが、負荷のせいと判断し、この後の Firefox での確かめは要らないと決めた。
 - `prototypes/` の書き方の指摘は要らない。試作の誤りで、設計の判断や、付録 A・B・D の数値が変わるものを指摘する。画面の見本と設計書が違う所は、設計書が正しい。
 
 ### 製品のコードの動かし方
 
-読み出し専用でも、次のコマンドは動く。テストは全部で 45 秒ほど。いくつかのレビューを同時に動かすときは、要るファイルだけを名指しする。
+読み出し専用でも、次のコマンドは動く。テストは全部で 50 秒ほど。いくつかのレビューを同時に動かすときは、要るファイルだけを名指しする。
 
 ```sh
 npx tsc --noEmit && npx tsc --noEmit -p src/ui && npx tsc --noEmit -p tests && npx oxlint
@@ -97,7 +97,7 @@ node --import ./prototypes/phase1/hooks.mjs --input-type=module -e '
 const { createPlayer } = await import("./src/ui/model/player.ts");
 const { explain, seenOf } = await import("./src/explain/index.ts");
 const { TEXTS, tellStory } = await import("./src/text/index.ts");
-const player = createPlayer("front-1");      // 6 つの実験: front-1, steer-30-1, wide-1, cancel-1, switch-1, squint-1
+const player = createPlayer("front-1");      // 7 つの実験: front-1, steer-30-1, wide-1, cancel-1, switch-1, squint-1, taper-1
 player.run(); player.advance(1000 / 64); player.pause(); player.hold("angle"); player.slide("angle", -20); player.release("angle");
 console.log(player.state, player.session.position, tellStory(explain(player.state, "zero"), TEXTS.ja));'
 node --import ./prototypes/phase1/hooks.mjs --input-type=module -e '
@@ -130,6 +130,58 @@ node prototypes/phase1/check-flash.mjs 8 166   # 点滅（4.6、付録 D.4）。
 | Critical | 誤った計算・状態の破壊・要件の違反になる |
 | Major | 設計の穴、文書どうしの矛盾、前提の誤り、テストできない要件、誤りを見逃すテスト |
 | Minor | あいまいな書き方、用語の揺れ、小さな抜け |
+
+## Phase 3 の実装レビュー B（3B。計算と共有 URL）
+
+対象は `git diff 62de74c..3b59106` のうち、`src/engine/`・`src/share/url.ts`・`src/samples/`・`src/explain/taper.ts`・`src/explain/sum.ts`・`src/ui/model/player.ts` と、そのテスト、`prototypes/phase3/`（設計書 0.52 の 7.1〜7.4・7.9・7.11、AD-35〜41、付録 B.24・B.25、要件 0.22 の DEF-01・04・06、PHY-03・04・05・12・13、STP-01・02、ENG-03・05、SHR-01・05、TST-06）。指摘の ID は `3B-01` から。同じ時に、画面・解説・案内のレビュー（3C）が別に動いているので、そちらの中身は見なくてよい。公開する前の、最後のレビューです。
+
+新しいテストだけを動かすなら（重い `sweep`・`flash` は、要るときだけ）:
+
+```sh
+npx vitest run --configLoader native --project node tests/taper.test.ts tests/grid.test.ts tests/nulls.test.ts tests/setting.test.ts tests/state.test.ts tests/session.test.ts tests/url.test.ts tests/urls.test.ts tests/player.test.ts
+node prototypes/phase3/check-formula.mjs 4000  # 別に書いた式と走査でくらべる
+```
+
+`prototypes/phase3/check-same.mjs`（端の強さ 100% が v1.2.0 と同じか）は、一時ファイルを作るので、読み出し専用では動かない。読んで、測り方を見る。前のコードは `git show v1.2.0:src/engine/…` で読める。
+
+次の 9 点を見てください。
+
+1. **式**（PHY-12・13、7.4）。自分で導き直した式と、`setting.ts`・`pattern.ts`・`wave.ts`・`grid.ts` を、多くの設定でくらべる。素子ごとの強さが、素子の数の全部で決まり、出している数で変わらないか。波の図・放射パターン・矢印・読み出しが、端の強さを変えても互いに合うか。強さを掛け忘れた所、2 度掛けた所、0 dB の基準（N²）と `topOf` を取り違えた所が無いか。素子が 2 個のとき。
+2. **山の形**（`shape.ts`、AD-36・37）。0.1° の刻みと二分法で、山と谷を見落とさないか。0 の谷と浅い谷の分け方（10⁻⁹）。180° の扱いと写し。控えの鍵が、結果を決めるものをすべて含むか。控えが混ざらないか。
+3. **端と境目**（AD-41、PHY-04）。幅・サイドローブ・消える向き・出かかりの広さ・「出る」の区分・「まとまる」が、±90° のすぐ外とすぐ内、初めの谷が 0 でない形、山が無い形、周波数も変えたとき、折り返す位相差、左右に 2 つのときに、互いに食い違わないか。`NaN`・無限大・`-0`。
+4. **100% が v1.2.0 と同じこと**（TST-06、SHR-01）。`git show v1.2.0:src/engine/…` とくらべ、`edge` を書かないときに、値・返す形・凍結・断る順・理由の並びが変わった所が無いか。`edge: 100`・`edge: undefined` と書いた状態の扱い。
+5. **状態と記録**（7.3、STP-02）。ドラッグして 100% に戻したとき、`Step Back`・`Reset`・「0% に戻す」・「100% に戻す」、端の強さだけの違い、動いている間と切り替えの間に変えたとき。端を弱めたままの切り替えの、前・途中・後。設定を作り直す所で、`edge` や `frequency` が落ちたり残ったりしないか。
+6. **速い計算**（ENG-03、AD-38、`grid.ts`）。端の強さ・周波数・位相差・出す素子・切り替えを、いろいろな順で変えたとき、前の結果が残らないか。初めから作った格子と、まったく同じになるか。
+7. **共有 URL**（7.9、AD-39、SHR-05）。版 1〜3 の読み書きが、どれも 1 通りか。すべての状態で往復するか。足したものを使わない状態が、v1.2.0 と同じ文字になるか。v1.2.0 の `decodeShare`（`git show v1.2.0:src/share/url.ts`）が版 3 をどう断るか。断る理由の順。長さ（125 文字）。他人が作った、おかしな文字で、例外や、検査を通らない状態ができないか。
+8. **テストの強さ**（TST-06、7.11）。確かめると書いたことを、本当に確かめているか。どんな誤りを入れると見逃すか（`node` で、誤った式を書いて、同じ確かめを通るかを見る）。直したいままでのテスト（`git diff 62de74c..3b59106 -- tests`）で、確かめる中身が減っていないか。`check-same.mjs`・`check-formula.mjs` が、名前のとおりのことを確かめているか。
+9. **文書**。7.2〜7.4・7.9・付録 B.24・B.25 の数と、コードの食い違い。要件 7.4 の表の値。
+
+終わりに、計算と共有 URL を、**v1.3.0 として公開してよいか**を書いてください。
+
+## Phase 3 の実装レビュー C（3C。画面・解説・案内）
+
+対象は `git diff 62de74c..3b59106` のうち、`src/explain/`・`src/share/experiments.ts`・`src/share/view.ts`・`src/text/`・`src/ui/`・README 2 つ・`docs/images/`・`public/card.png` と、そのテスト、`prototypes/phase1/` の道具（設計書 0.52 の 7.5〜7.8・7.10・7.11、AD-40、付録 B.25・B.26、要件 0.22 の UI-14・15・20〜22、7.4、HLP-04・06、REL-06、PRF-03、GEN-04）。指摘の ID は `3C-01` から。同じ時に、計算と共有 URL のレビュー（3B）が別に動いているので、エンジンの式そのものと URL は見なくてよい。公開する前の、最後のレビューです。
+
+画面の部品を happy-dom の上で動かすには、「製品のコードの動かし方」の `stage.mjs` を使う。欄の鍵は `see()` に出る。新しいテストだけを動かすなら:
+
+```sh
+npx vitest run --configLoader native --project node tests/taper-story.test.ts tests/guide.test.ts tests/text.test.ts tests/help.test.ts tests/readme.test.ts
+npx vitest run --configLoader native --project dom tests/ui/strength.test.tsx tests/ui/guide.test.tsx tests/ui/help.test.tsx
+```
+
+次の 9 点を見てください。
+
+1. **解説の場面と文**（UI-22、7.7、AD-40、P70・P74・P75、`explain/story.ts`・`explain/taper.ts`・`text/story.ts`）。多くの設定で解説を日本語と英語で書き出して読み、うそ・食い違い・読めない文を探す: 弱まった・無くなった・2 素子・一部だけ・そろう向きが無い・別の向きもある・左右に 2 つ・折り返す・まとまらない・周波数も変えた・切り替えの間・素子 1 個。丸めた数どうしが、互いにも、計測と「強さ」の欄とも合うか。わけの文（余った矢印、両端を短くする、アレイが短くなったのに近い）が、その設定で正しいか。
+2. **見ている向きのくらべ**（7.7 の 2 段落めの表、P69、`againstOf`・`against`）。5 つの行の選び方。「すそが広がったから」と「山と谷の場所が変わったから」が、図と合うか。見る向きが「ビーム」「消える向き」「サイドローブ」で、端の強さと一緒に動くとき、「100% のときは」が誤解を招かないか。
+3. **「強さ」の欄**（UI-20、7.6、`StrengthTab.tsx`）。棒・1 文・くらべる表の 4 行。一部だけ・2 素子・ビーム無し・幅が決まらない・切り替えの間・周波数も変えたとき。計測・解説と並べたときに、誤解を招かないか。キーボードと読み上げ。
+4. **操作**（UI-03、STP-02）。端の強さのドラッグが、離した・欄を替えた・実験を選んだ・共有 URL を開いた・「眺める」に入った・`Reset`・`Step Back`・「100% に戻す」のときに、正しく終わるか。
+5. **図**（UI-21、7.5）。針と矢印の長さ。破線の 4 つの行と、書いてある意味。「眺める」が、いつも 100% で動くこと（P68）。端の強さを変えると正しくなくなる、図の下の文や、いままでの解説の文が残っていないか。
+6. **7 つめの実験と見どころ**（UI-14・15、7.4、7.8、P65）。文のとおりに操作した結果。出すとき・出さないとき。足りないものの文の条件と順。狭い窓だけの文。ほかの 6 つで、端の強さを変えて戻したとき。
+7. **案内と README**（HLP-04・06、7.10、P75）。v1.2.0 の動きのまま残っている文が、案内・README・画面の文のどこかに無いか。「強さ」の 2 つの意味（素子の振れ幅と、dB の強さ）が混ざる所。実物の話（送る力の 49% と約 0.5 dB、強さと位相のばらつき、サイドローブの強さが目安になること、別の向きのビーム）が正しいか。出典（arXiv:1911.08484v5 の 2.4・6.1.5・6.1.6・6.5.3 節）の書き方。日本語と英語で、意味が違う所、不自然な英語。写真の説明が、写真と合うか。
+8. **テストと道具**（7.11、TST-01・06）。確かめると書いたことを、本当に確かめているか。どんな誤りを入れると見逃すか。直したいままでのテストで、確かめる中身が減っていないか。点滅のテスト（`tests/flash/taper*.test.ts`）の数え方と、窓の長さ。`check-screen.mjs`・`check-guide.mjs`・`check-targets.mjs`・`check-urls.mjs`・`time-frames.mjs`・`count-flashes.mjs` に足した所。
+9. **文書**。要件・設計書・CLAUDE.md・コードの食い違い。付録 B.25・B.26 の記録。
+
+終わりに、画面・解説・案内を、**v1.3.0 として公開してよいか**を書いてください。
 
 ## Phase 3 の設計レビュー（済み。3A）
 
