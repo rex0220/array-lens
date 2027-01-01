@@ -14,6 +14,7 @@ Array Lens is a browser teaching tool about antennas. You step the waves from a 
 - **Add the elements one at a time.** `Start at 1` begins with waves that spread in circles. With each element you add, the waves gather and the beam gets narrower.
 - **Steer the beam.** Move the `Target angle` or `Phase step` slider, and all the figures change together. You can choose 2 to 12 elements, 0.25 to 1.50 wavelengths apart.
 - **Watch the waves travel.** Press `Switch and run`, and the waves that have already left keep going the old way. The new beam grows outward from the antenna, 1 wavelength per period.
+- **Change the frequency.** Move the `Frequency` slider, and the beam shifts although the phase step stays the same. A dashed line on the pattern shows its shape at the original frequency.
 - **Read why it points that way.** The calculated values are turned into sentences that say why the crests line up, or why the waves cancel. The wave of each element is also shown as an arrow. Joined together, the arrows form a straight line where the waves are strong, and close into a loop where they cancel.
 - **Compare three figures.** `Wave figure`, `Pattern` and `Arrow sum` always show the same settings at the same time.
 - **Just watch.** Press `⛶ Just watch`, and the wave figure fills the whole page while the beam keeps changing direction.
@@ -24,7 +25,7 @@ You can switch the screen between English and Japanese.
 
 ## Six experiments
 
-When you choose an experiment, the figure that shows it best opens, and the explanation tells you what to look for. Spacing is measured in wavelengths. 0° is straight ahead.
+When you choose an experiment, the figure that shows it best opens, and the explanation tells you what to look for. Spacing is measured in wavelengths at the original frequency. 0° is straight ahead.
 
 | Experiment | What to look for |
 |---|---|
@@ -45,6 +46,8 @@ When you choose an experiment, the figure that shows it best opens, and the expl
 - A beam of the same shape also goes out behind. The figures show only the front.
 - The phase changes in an instant. In a real antenna, the parts that shift the phase also take a little time.
 - Apart from switching direction, a change of settings changes the whole figure at once.
+- The phase step and the strength of the elements stay the same when the frequency changes. In a real antenna, they change a little.
+- Only 1 frequency is sent at a time. A signal for communication covers a range of frequencies, so in a real antenna, the shift of the beam matters more when it is steered far to the side or when the antenna is large. If each wave is delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency. That method is not calculated.
 - The screen is slowed down enormously. For radio waves at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm.
 
 It does not reproduce a real product, and it is not a tool for designing antennas. Everything that moves on the screen and every value comes from one and the same calculation.
@@ -56,7 +59,8 @@ Everything runs in your browser, and your settings are not sent to a server. Onl
 | Value | Source |
 |---|---|
 | Speed of light, 299,792,458 m/s | [The International System of Units (SI)](https://www.bipm.org/en/publications/si-brochure), 9th edition, BIPM. Used to work out the length of 1 wavelength at 10 GHz |
-| 0.05 wavelengths added to the distance on top of an element | A **placeholder value**, chosen for the look of the figure and not measured on a real antenna |
+| That the phase step does not depend on the frequency, and how the beam shifts when the frequency changes | A. B. Smolders, H. J. Visser and U. Johannsen, [Modern Antennas and Microwave Circuits](https://arxiv.org/abs/1911.08484v5), January 2022 version, section 6.5.2. The same formula is used here |
+| 0.05 wavelengths (at the original frequency) added to the distance on top of an element | A **placeholder value**, chosen for the look of the figure and not measured on a real antenna |
 
 ## Development
 

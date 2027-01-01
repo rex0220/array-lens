@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowsAt, currentOf, decibelsOf, emissionsOf, endOfSwitch, fieldAt, openSession, play, phaseOf, RANGES, readingOf, type Setting, type State, step as stepIn, TICKS_PER_PERIOD, VIEW } from '../src/engine';
+import { arrowsAt, currentOf, decibelsOf, emissionsOf, endOfSwitch, fieldAt, openSession, play, phaseOf, RANGES, type Reading, readingOf, type Setting, type State, step as stepIn, TICKS_PER_PERIOD, VIEW } from '../src/engine';
 import { explain, gapOf, isAlmostZero, seenOf } from '../src/explain';
 import { type ExperimentId, EXPERIMENTS } from '../src/samples';
 import { openingOf } from '../src/share/experiments';
@@ -155,20 +155,52 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
   it('実物の設計に使えないことを、前文に書く。対象外（要件 2.2）を、漏れなく書く', () => {
     expect([HELP_TEXTS.ja.start.intro, HELP_TEXTS.en.start.intro]).toEqual([expect.stringContaining('実物のアンテナの設計には使えません'), expect.stringContaining('cannot be used to design a real antenna')]);
     const all = (language: Language): string => allOf(HELP_TEXTS[language].about[1]);
-    for (const word of ['実在のアンテナや衛星', '設計する道具', '素子どうしの影響', '偏波', '地面や建物', '受信', 'どの向きにも同じ強さ', '周波数', '縦にも並べたアレイ']) expect(all('ja')).toContain(word);
-    for (const word of ['real antenna or satellite', 'tool for designing', 'Elements affecting each other', 'Polarization', 'ground or buildings', 'Receiving', 'equally in all directions', 'frequency', 'several rows']) expect(all('en')).toContain(word);
+    for (const word of ['実在のアンテナや衛星', '設計する道具', '素子どうしの影響', '偏波', '地面や建物', '受信', 'どの向きにも同じ強さ', '強さは変えられません', '同時に出すのは、1 つの周波数だけ', '縦にも並べたアレイ']) expect(all('ja')).toContain(word);
+    for (const word of ['real antenna or satellite', 'tool for designing', 'Elements affecting each other', 'Polarization', 'ground or buildings', 'Receiving', 'equally in all directions', 'same strength. It cannot be changed', 'only 1 frequency is sent at a time', 'several rows']) expect(all('en')).toContain(word);
   });
 
-  it('実物との違い（設計書 4.14 の表）を、1 行ずつ、すべて書く（PHY-01・05〜08、UI-07）', () => {
+  it('実物との違い（設計書 4.14 の表）を、1 行ずつ、すべて書く（PHY-01・05〜08・10、UI-07、HLP-05）', () => {
     const rows = (language: Language) => HELP_TEXTS[language].about[2]!.rows.map(([, text]) => text);
     const words: Readonly<Record<Language, readonly string[]>> = {
-      ja: ['距離の平方根に反比例して小さくなります。立体に広がる実物の電波では、距離に反比例', '弱まる分を戻して', '色で止めています', '同じにはなりません', '裏側にも、同じ形', 'すぐに変わります。実物では、変化は、波の速さで', '位相を変える部品にも、少し時間', 'そのまま続くとしたときの平均'],
-      en: ['falls with the square root of the distance. Real radio waves spread in all directions of space, and fall with the distance', 'the loss with distance is made up for', 'the color stops', 'they are not the same', 'also goes out behind', 'at once to the settled waves. In a real antenna, the change spreads at the speed of the waves', 'the parts that shift the phase also take a little time', 'if the waves now arriving went on'],
+      ja: ['距離の平方根に反比例して小さくなります。立体に広がる実物の電波では、距離に反比例', '弱まる分を戻して', '色で止めています', '同じにはなりません', '裏側にも、同じ形', 'すぐに変わります。実物では、変化は、波の速さで', '位相を変える部品にも、少し時間', 'そのまま続くとしたときの平均', '周波数を変えても同じとしています。実物では、どちらも、少し変わります', '周波数の幅があり、ビームの向きが、周波数ごとに少しずつ違います。大きく曲げたときや、アンテナが大きくてビームが細いときほど、このずれが問題になります'],
+      en: ['falls with the square root of the distance. Real radio waves spread in all directions of space, and fall with the distance', 'the loss with distance is made up for', 'the color stops', 'they are not the same', 'also goes out behind', 'at once to the settled waves. In a real antenna, the change spreads at the speed of the waves', 'the parts that shift the phase also take a little time', 'if the waves now arriving went on', 'stay the same when the frequency changes. In a real antenna, they change a little', 'covers a range of frequencies, and the beam points in a slightly different direction at each of them. This matters more when the beam is steered far to the side, or when the antenna is large and its beam is narrow'],
     };
     for (const language of BOTH) {
       expect(rows(language)).toHaveLength(words[language].length);
       words[language].forEach((word, i) => expect(rows(language)[i]).toContain(word));
     }
+  });
+
+  it('周波数を変えられることと、食い違う文が無い。時間でずらす方式は、計算していないと書く（HLP-05）', () => {
+    for (const text of [allOf(HELP_TEXTS.ja), allOf(HELP_TEXTS.en)]) expect(text).not.toMatch(/同じ周波数の波を出します|どちらも変えられません|周波数が違っても|どの設定からでも|Neither can be changed|at any frequency|from any setting/);
+    const signal = (language: Language): string => HELP_TEXTS[language].about[2]!.rows[9]!.join('');
+    for (const word of ['決まった角度でなく、決まった時間だけ遅らせる方式なら、向きは周波数によりません', 'この方式は、計算していません']) expect(signal('ja')).toContain(word);
+    for (const word of ['delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency', 'not calculated here']) expect(signal('en')).toContain(word);
+  });
+
+  // いまの波長で読むと、誤りになる（2A-08）
+  it('もとの周波数で数えるものと、いまの周波数で数えるものに、そう書く（HLP-05、設計書 6.10）', () => {
+    const ORIGINAL: readonly (readonly [pick: (texts: HelpTexts) => string, ja: string, en: string])[] = [
+      [rowOf('screen', 0, 1), 'もとの周波数の波長で、横は', 'wavelengths out, counted at the original frequency'],
+      [rowOf('screen', 0, 2), '周波数がもとと違うときの破線は、もとの周波数のときの強さ', 'the dashed line shows the pattern at the original frequency'],
+      [rowOf('moving', 3, 0), 'もとの周波数とくらべて', 'of the original frequency'],
+      [rowOf('moving', 3, 1), 'もとの周波数に戻します', 'Goes back to the original frequency'],
+      [rowOf('screen', 2, 1), '[アレイの幅] は、もとの周波数の波長で数えます。[目標の角度] は、もとの周波数での向き', '[Array width] is counted in wavelengths at the original frequency, and [Target angle] is the direction at the original frequency'],
+      [rowOf('moving', 0, 1), 'もとの周波数の周期で数える', 'periods at the original frequency'],
+      [rowOf('moving', 1, 0), 'もとの周波数で、ビームを向けたい向き', 'want the beam to point at the original frequency'],
+      [rowOf('moving', 1, 1), '[目標の角度] には、もとの周波数での向きが出ます', '[Target angle] then shows the direction at the original frequency'],
+      [rowOf('moving', 1, 2), 'もとの周波数の、波長の何倍か', 'in wavelengths at the original frequency'],
+      [rowOf('moving', 2, 1), '始められるのは、もとの周波数のときだけ', 'only at the original frequency'],
+      [rowOf('moving', 4, 0), '眺めている間は、もとの周波数です', 'it runs at the original frequency'],
+      [rowOf('about', 0, 2), 'もとの周波数の波長で数えて、間隔 × sin（目標の角度）', 'spacing × sin(target angle), in wavelengths at the original frequency'],
+      [rowOf('about', 4, 1), '（もとの周波数の波長）', '(wavelengths at the original frequency)'],
+      [noteOf('about', 3), 'もとの周波数が何 Hz でも、図は同じ', 'the same whatever the original frequency is'],
+      // いまの周波数で数えるもの
+      [rowOf('screen', 2, 0), 'いまの周波数での値', 'values at the current frequency'],
+      [rowOf('screen', 2, 1), 'ほかは、いまの周波数での値', 'The rest are values at the current frequency'],
+      [rowOf('moving', 0, 1), '時刻は、いまの周波数の周期で', 'The time shown is counted in periods at the current frequency'],
+    ];
+    for (const [pick, ja, en] of ORIGINAL) expect([pick(HELP_TEXTS.ja), pick(HELP_TEXTS.en)]).toEqual([expect.stringContaining(ja), expect.stringContaining(en)]);
   });
 
   it('出典のある値と、仮の値を、見分けられるように書く', () => {
@@ -362,6 +394,12 @@ const CHECKS: Readonly<Record<string, () => void>> = {
   動かし方: () => {
     expectWords(rowOf('moving', 0, 0), [], ['The two take turns']);
     expectWords(rowOf('moving', 0, 1), ['1 秒に動かす周期'], ['in a second']);
+    // 1 秒に進む時刻は、いまの周期で r 倍。図の上を山が進む速さは、もとの波長で数えて同じ（UI-18）
+    const faster = createPlayer('front-1');
+    faster.slide('frequency', 20);
+    faster.run();
+    pass(faster, 0.5 * TICKS_PER_PERIOD);
+    expect(faster.state.tick / TICKS_PER_PERIOD).toBeCloseTo(0.5 * 1.2, 1);
     // 落ち着いた波は、1 周期で元に戻る
     const { state } = createPlayer('steer-30-1');
     expect(currentOf(play(openSession(state), PERIOD, 1))).toEqual(state);
@@ -430,14 +468,19 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     for (const ticks of [16, PERIOD - 1]) expect(swing(7.1 + ticks / PERIOD, ticks)).toBeCloseTo(swing(7.1, 0), 9);
     expect(Math.abs(swing(7.1, 16) - swing(7.1, 0))).toBeGreaterThan(0.1);
     expectWords(rowOf('words', 0, 0), ['波が 1 回揺れる時間', '1 周期の間に、波は 1 波長だけ'], ['the time of one swing', 'to the next one', 'In 1 period, a wave goes just 1 wavelength']);
-    expectWords(rowOf('words', 0, 1), ['0 より高い'], ['above 0', 'below 0']);
-    expectWords(rowOf('words', 0, 2), ['360° が、ちょうど 1 周期'], ['360° is a shift of exactly 1 period']);
+    // 周波数を上げると、山と山の間が 1/r 倍になる
+    const high = withSetting(single, { frequency: 20 });
+    const wave = (distance: number): number => fieldAt(high, -1.75, distance).value * Math.sqrt(distance + 0.05);
+    expect(wave(7.1 + 1 / 1.2)).toBeCloseTo(wave(7.1), 9);
+    expectWords(rowOf('words', 0, 1), ['波が 1 秒に揺れる回数'], ['swings in a second']);
+    expectWords(rowOf('words', 0, 2), ['0 より高い'], ['above 0', 'below 0']);
+    expectWords(rowOf('words', 0, 3), ['360° が、ちょうど 1 周期'], ['360° is a shift of exactly 1 period']);
     // 2 個がそろうと、振れ幅は 2 倍、強さは 4 倍
     const strengthOf = (active: number): number => arrowsAt(emissionsOf({ ...stateOf('front-1'), active }).now, 0).strength;
     expect(strengthOf(2) / strengthOf(1)).toBeCloseTo(4, 9);
-    expectWords(rowOf('words', 0, 3), ['振れ幅の 2 乗', '振れ幅が 2 倍なら、強さは 4 倍'], ['2 times the amplitude is 4 times the strength']);
+    expectWords(rowOf('words', 0, 4), ['振れ幅の 2 乗', '振れ幅が 2 倍なら、強さは 4 倍'], ['2 times the amplitude is 4 times the strength']);
     expect([decibelsOf(1 / 2), decibelsOf(1 / 10), decibelsOf(1 / 100)]).toEqual([expect.closeTo(-3, 1), expect.closeTo(-10, 9), expect.closeTo(-20, 9)]);
-    expectWords(rowOf('words', 0, 4), ['−3 dB で約半分、−10 dB で 10 分の 1、−20 dB で 100 分の 1'], ['−3 dB is about a half, −10 dB is 1/10, and −20 dB is 1/100']);
+    expectWords(rowOf('words', 0, 5), ['−3 dB で約半分、−10 dB で 10 分の 1、−20 dB で 100 分の 1'], ['−3 dB is about a half, −10 dB is 1/10, and −20 dB is 1/100']);
     expectWords(rowOf('words', 1, 0), ['アンテナの 1 つ'], ['One of the small antennas']);
     expectWords(rowOf('words', 1, 1), [], ['at one end']);
     // 幅の端は、ビームの真ん中の半分の強さ
@@ -453,8 +496,19 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expectWords(rowOf('about', 0, 1), ['1 つの計算から'], ['One calculation']);
     for (const [spacing, angle] of [[0.5, 30], [0.7, -20]] as const) expect(phaseOf(spacing, { by: 'angle', angle })).toBeCloseTo(360 * spacing * Math.sin((angle * Math.PI) / 180), 9);
     expectWords(rowOf('about', 0, 2), ['1 波長を 360° として'], ['1 wavelength as 360°']);
-    expectWords(rowOf('about', 0, 3), ['1 周期に 1 波長ずつ'], ['1 wavelength per period']);
+    // 位相差は同じまま、斜めのビームだけが動く。大きく曲げるほど、大きく動く。素子が多いほど、幅とくらべて大きく動く。時間でずらすと（位相差も r 倍）、動かない
+    const at = (angle: number, elements = 8, frequency = 5): { readonly moved: number; readonly share: number } => {
+      const [before, after] = [0, frequency].map((each) => readingIn({ ...stateOf('front-1'), active: elements, setting: { elements, spacing: 0.5, steer: { by: 'angle', angle }, ...(each === 0 ? {} : { frequency: each }) } })) as [Reading, Reading];
+      expect(after.phase).toBe(before.phase);
+      return { moved: before.main[0]! - after.main[0]!, share: (before.main[0]! - after.main[0]!) / before.width! };
+    };
+    expect(at(0).moved).toBe(0);
+    expect([at(15), at(30), at(45)].map(({ moved }) => moved)).toEqual([expect.closeTo(0.73, 2), expect.closeTo(1.56, 2), expect.closeTo(2.67, 2)]);
+    expect(at(45, 12).share).toBeGreaterThan(at(45, 8).share * 1.4);
+    expect(readingIn(withSetting(stateOf('front-1'), { steer: { by: 'phase', phase: 90 * 1.2 }, frequency: 20 })).main).toEqual([expect.closeTo(30, 9)]);
+    expectWords(rowOf('about', 0, 4), ['1 周期に 1 波長ずつ'], ['1 wavelength per period']);
     expectWords(noteOf('about', 3), ['10 GHz は、目安'], ['10 GHz is only an example']);
+    expectWords(rowOf('about', 1, 7), ['1 つの周波数だけ'], ['only 1 frequency']);
     // 時間の目安。光の速さは、国際単位系（SI）の定義の値
     const [light, hertz, giga] = [299_792_458, 10e9, 1e-9];
     const slow = 10_000_000_000;

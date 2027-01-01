@@ -59,12 +59,20 @@ describe('README（GEN-04）', () => {
     }
   });
 
-  it('実物との違いと、仮の値があることを書く（GEN-04、PHY-01・05〜08）', () => {
-    for (const word of ['距離の平方根に反比例', '弱まる分を戻して', '色で止めています', '素子どうしの影響、偏波、反射、受信は計算しません', '裏側にも', '位相を変える部品にも、少し時間', '図の全体がすぐに変わります', 'とても遅くしています', 'アンテナを設計する道具でもありません', '同じ 1 つの計算', 'サーバーに送りません']) expect(sectionOf('ja', 3)).toContain(word);
-    for (const word of ['falls with the square root of the distance', 'the loss with distance is made up for', 'the color stops', 'The effect of elements on each other, polarization, reflection and receiving are left out', 'also goes out behind', 'the parts that shift the phase also take a little time', 'changes the whole figure at once', 'slowed down enormously', 'not a tool for designing antennas', 'one and the same calculation', 'not sent to a server']) expect(sectionOf('en', 3)).toContain(word);
+  it('実物との違いと、仮の値があることを書く（GEN-04、PHY-01・05〜08・10、HLP-05）', () => {
+    expect([sectionOf('ja', 1), sectionOf('en', 1)]).toEqual([expect.stringContaining('もとの周波数のときの形を、破線で'), expect.stringContaining('its shape at the original frequency')]);
+    // もとの周波数の波長で数えるもの（2A-08）
+    expect([sectionOf('ja', 2), sectionOf('en', 2)]).toEqual([expect.stringContaining('間隔は、もとの周波数の波長を 1 とした長さ'), expect.stringContaining('wavelengths at the original frequency')]);
+    expect([sectionOf('ja', 4), sectionOf('en', 4)]).toEqual([expect.stringContaining('0.05 波長（もとの周波数の波長）'), expect.stringContaining('0.05 wavelengths (at the original frequency)')]);
+    for (const word of ['距離の平方根に反比例', '弱まる分を戻して', '色で止めています', '素子どうしの影響、偏波、反射、受信は計算しません', '裏側にも', '位相を変える部品にも、少し時間', '図の全体がすぐに変わります', '位相差と素子の強さは、周波数を変えても同じとします。実物では、少し変わります', '通信の信号には周波数の幅がある', '決まった時間だけ遅らせる方式なら、向きは周波数によりません。この方式は計算していません', 'とても遅くしています', 'アンテナを設計する道具でもありません', '同じ 1 つの計算', 'サーバーに送りません']) expect(sectionOf('ja', 3)).toContain(word);
+    for (const word of ['falls with the square root of the distance', 'the loss with distance is made up for', 'the color stops', 'The effect of elements on each other, polarization, reflection and receiving are left out', 'also goes out behind', 'the parts that shift the phase also take a little time', 'changes the whole figure at once', 'stay the same when the frequency changes. In a real antenna, they change a little', 'covers a range of frequencies', 'delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency. That method is not calculated', 'slowed down enormously', 'not a tool for designing antennas', 'one and the same calculation', 'not sent to a server']) expect(sectionOf('en', 3)).toContain(word);
     for (const [language, mark] of [['ja', '**仮の値**'], ['en', '**placeholder value**']] as const) {
       expect(sectionOf(language, 4)).toContain(mark);
-      expect(links(sectionOf(language, 4))).toEqual(['https://www.bipm.org/en/publications/si-brochure']);
+      expect(links(sectionOf(language, 4))).toEqual(['https://www.bipm.org/en/publications/si-brochure', 'https://arxiv.org/abs/1911.08484v5']);
+      // 要件の PHY-10・11 の出典と、同じ版の、同じ節
+      const requirements = readFileSync(place('docs/requirements.md'), 'utf8');
+      for (const word of ['Modern Antennas and Microwave Circuits', '6.5.2']) for (const text of [sectionOf(language, 4), requirements]) expect(text).toContain(word);
+      expect(requirements).toContain('arXiv:1911.08484v5');
       // 案内の出典と、同じ文書
       const title = { ja: '国際単位系（SI）', en: 'The International System of Units (SI)' }[language];
       for (const text of [sectionOf(language, 4), stringsOf(HELP_TEXTS[language].about[4]).join()]) expect(text).toContain(title);
@@ -122,7 +130,7 @@ describe('README に書いた数（HLP-04）', () => {
 
     const words: Readonly<Record<Language, readonly string[]>> = {
       ja: [
-        '8.00 周期後の画面', '新しい波が +30° へ', '（1/16 周期など）ずつ進め', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '6 つの実験', '波長を 1 とした', '正面が 0° です',
+        '8.00 周期後の画面', '新しい波が +30° へ', '（1/16 周期など）ずつ進め', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '6 つの実験', '波長を 1 とした', '同時に出す周波数は、1 つだけ', '（2022 年 1 月版）の 6.5.2 節', '正面が 0° です',
         `| ${count(front)} 素子、間隔 ${gap(front)}、ずらさない。ビームは 0° を向き、幅は ${width(front)}。いちばん強いサイドローブは ${side} |`, `| 30° に曲げる | 同じアンテナで、隣どうしを ${shift} ずつずらす。ビームは +30° を向き、幅は ${width(steer)}。`, `| ${count(wide)} 素子、間隔 ${gap(wide)}。±${f.sizeDegrees(away!)} にも`, `| ${count(cancel)} 素子、間隔 ${gap(cancel)}、ずれは 180°。正面では打ち消し合って 0 になり、±90° で`, `| ${count(turning)} 素子を、0° から 30° へ切り替える。8 周期の後、アンテナから 5 波長の所のビームは曲がっているが、16 波長の所は`,
         `| ${count(squint)} 素子、間隔 ${gap(squint)}、ビームは ${from}。位相差を変えずに周波数を ${most}% 上げると、ビームは ${to} へずれる |`,
         '「30° に曲げる」', `左に、${f.degrees(seen)} の向き`, `8 本の矢印が ${turn} ずつ回って`, '10 GHz の電波なら、1 周期は 0.1 ナノ秒、1 波長は約 3 cm', '同じ 1 つの計算', `光の速さ ${light.toLocaleString('en-US')} m/s`, '第 9 版。10 GHz の電波の、1 波長の長さ', '距離に足す 0.05 波長', 'Node.js 22.12 以上（23 と 25 を除く）', 'Node.js 24 で動かせます',
@@ -131,7 +139,7 @@ describe('README に書いた数（HLP-04）', () => {
         'The screen 8.00 periods after', 'head toward +30°', 'such as 1/16 of a period', `choose ${elements.min} to ${elements.max} elements, ${f.fixed(spacing.min, 2)} to ${f.fixed(spacing.max, 2)} wavelengths apart`, '1 wavelength per period', 'Compare three figures', 'Six experiments', 'the six experiments', '0° is straight ahead.',
         `| ${count(front)} elements, spacing ${gap(front)}, no shift. The beam points to 0° and is ${width(front)} wide. The strongest side lobes are at ${side} |`, `| Steer to 30° | The same antenna with a shift of ${shift} between neighbors. The beam points to +30° and is ${width(steer)} wide.`, `| ${count(wide)} elements, spacing ${gap(wide)}. Beams of the same strength also appear at ±${f.sizeDegrees(away!)} |`, `| ${count(cancel)} elements, spacing ${gap(cancel)}, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |`, `| ${count(turning)} elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths`,
         `| ${count(squint)} elements, spacing ${gap(squint)}, beam at ${from}. Raise the frequency by ${most}% without changing the phase step, and the beam shifts to ${to} |`,
-        '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths added', 'Node.js 22.12 or later (except 23 and 25)', 'run it with Node.js 24.',
+        '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths (at the original frequency) added', 'Only 1 frequency is sent', 'January 2022 version, section 6.5.2', 'Node.js 22.12 or later (except 23 and 25)', 'run it with Node.js 24.',
       ],
     };
     for (const language of BOTH) {

@@ -48,7 +48,7 @@ export const helpEn: HelpTexts = {
       heading: 'Explanation and figures',
       rows: [
         ['[What is happening]', 'Explains what is going on now, using the calculated values. Except while switching, the last paragraph is about the arrows for [Look toward].', 'While the settings and [Look toward] are as the experiment started, what to look for is written just below the title (for the switching experiment, only at the moment of the switch). The part about the arrows is left out then. To read it, choose [Arrow sum] as the large figure.'],
-        ['[Wave figure]', 'The waves seen from above. The elements stand along the bottom, and the figure covers 27 wavelengths across and 20 wavelengths out. In [Waves], orange is a [crest], dark blue is a [trough], and a white line is the [top of a crest]. In [Mean strength], a larger amplitude is brighter.', 'The hands below show how far each element’s wave is shifted. Straight up is a crest, and the difference between neighboring hands is the [Phase step]. An element with an empty ring is not sending.'],
+        ['[Wave figure]', 'The waves seen from above. The elements stand along the bottom, and the figure covers 27 wavelengths across and 20 wavelengths out, counted at the original frequency. Changing the frequency does not change this area or where the elements are. In [Waves], orange is a [crest], dark blue is a [trough], and a white line is the [top of a crest]. In [Mean strength], a larger amplitude is brighter.', 'The hands below show how far each element’s wave is shifted. Straight up is a crest, and the difference between neighboring hands is the [Phase step]. An element with an empty ring is not sending.'],
         ['[Pattern]', 'The strength in each direction, far enough away. Straight ahead is up. The outer circle is 0 dB, and each circle inside it is 10 dB weaker. 0 dB is the strength with all the elements in line.', 'While switching, a dashed line shows the pattern before the switch. When you change the frequency, the dashed line shows the pattern at the original frequency.'],
         ['[Arrow sum]', 'A thin arrow is the [wave of 1 element], and the thick arrow is the [sum of the waves]. The longer the thick arrow, the stronger the waves in that direction.', 'Below it, the difference between neighboring arrows is split into the path and the phase step. When these two cancel out, the arrows line up straight.'],
       ],
@@ -64,8 +64,8 @@ export const helpEn: HelpTexts = {
     {
       heading: 'Values',
       rows: [
-        ['[Meters]', '[Beam direction], [Phase step], [Beam width], [Side lobe], [Beams elsewhere] and [Look strength]. While switching, the first three are shown both before and after the switch.'],
-        ['[Values]', '[Waves line up toward] (every such direction), [Strongest side lobe], [Strength edging in], [Forms a beam within the wave figure], [Array width] and [Target angle]. When the calculated phase step goes past ±180°, you also see [Phase step before wrapping].'],
+        ['[Meters]', '[Beam direction], [Phase step], [Beam width], [Side lobe], [Beams elsewhere] and [Look strength]. While switching, the first three are shown both before and after the switch.', 'They are all values at the current frequency.'],
+        ['[Values]', '[Waves line up toward] (every such direction), [Strongest side lobe], [Strength edging in], [Forms a beam within the wave figure], [Array width] and [Target angle]. When the calculated phase step goes past ±180°, you also see [Phase step before wrapping].', '[Array width] is counted in wavelengths at the original frequency, and [Target angle] is the direction at the original frequency. The rest are values at the current frequency.'],
         ['[Each element]', 'Where the arrow of each element points, for [Look toward]. [Path] plus [Phase] gives [Arrow].'],
         ['[Switch]', 'This is where you switch the direction of the beam. The next tab, “Moving it”, tells you how.'],
         ['[Frequency]', 'This is where you change the frequency. [Original direction], [Direction now], [Moved by] and [Strength now, original direction] show how the beam shifts.'],
@@ -77,7 +77,7 @@ export const helpEn: HelpTexts = {
       heading: 'Forward and back',
       rows: [
         ['[▶ Run], [⏸ Pause]', 'Starts and stops the motion. The two take turns in the same place.'],
-        ['[Speed]', 'How many periods go by in a second: [1/4], [1/2] or [1].'],
+        ['[Speed]', 'How many periods go by in a second: [1/4], [1/2] or [1].', 'These are periods at the original frequency, so the crests cross the figure at the same speed whatever the frequency is. The time shown is counted in periods at the current frequency.'],
         ['[Step ▶]', 'Goes forward by the [Section] you chose, and stops there.'],
         ['[Section]', '[Add element] makes one more element send. [1/16 period] is for following the waves closely. [1 period] can be chosen only while switching, because settled waves repeat after 1 period.'],
         ['[Start at 1]', 'Goes back to 1 sending element. It appears when [Section] is set to [Add element].'],
@@ -88,9 +88,9 @@ export const helpEn: HelpTexts = {
     {
       heading: 'Steering the beam',
       rows: [
-        ['[Target angle]', 'Where you want the beam to point. Straight ahead is 0°, right is + and left is −. The [Phase step] is calculated from it.'],
-        ['[Phase step]', 'How far the wave of each element is shifted from its neighbor’s. If you move this one, the direction of the beam is calculated instead.'],
-        ['[Spacing]', 'How far apart neighboring elements are, in wavelengths. Wider spacing gives a narrower beam, but if it is too wide, beams of the same strength appear in other directions.'],
+        ['[Target angle]', 'Where you want the beam to point at the original frequency. Straight ahead is 0°, right is + and left is −. The [Phase step] is calculated from it. Changing the frequency leaves them as they are.'],
+        ['[Phase step]', 'How far the wave of each element is shifted from its neighbor’s. If you move this one, the direction of the beam is calculated instead. [Target angle] then shows the direction at the original frequency.'],
+        ['[Spacing]', 'How far apart neighboring elements are, in wavelengths at the original frequency. Wider spacing gives a narrower beam, but if it is too wide, beams of the same strength appear in other directions.'],
         ['[Elements]', 'How many elements the array has. When all of them are sending, more elements give a narrower beam.'],
         ['[Sending]', 'How many of them are sending now, starting from the left end.'],
       ],
@@ -115,7 +115,7 @@ export const helpEn: HelpTexts = {
     },
     {
       heading: 'Just watching',
-      rows: [['[⛶ Just watch]', 'This is above the large [Wave figure]. The wave figure fills the whole page, and the beam keeps changing direction. It uses the speed you chose, and [Waves] or [Mean strength], whichever you chose.', 'The label and the button fade if you leave them alone, and come back when you move the mouse or touch the screen. [Back (Esc)] takes you back to where you were, paused.']],
+      rows: [['[⛶ Just watch]', 'This is above the large [Wave figure]. The wave figure fills the whole page, and the beam keeps changing direction. It uses the speed you chose, and [Waves] or [Mean strength], whichever you chose. Even if you have changed the frequency, it runs at the original frequency.', 'The label and the button fade if you leave them alone, and come back when you move the mouse or touch the screen. [Back (Esc)] takes you back to where you were, paused.']],
     },
     {
       heading: 'Showing it to others',
@@ -134,6 +134,7 @@ export const helpEn: HelpTexts = {
       heading: 'Waves',
       rows: [
         ['Wavelength, period', 'The wavelength is the length from a crest to the next one. The period is the time of one swing. In 1 period, a wave goes just 1 wavelength.'],
+        ['Frequency', 'How many times a wave swings in a second. The higher it is, the shorter the period and the wavelength.'],
         ['Crest, trough', 'Where the wave is above 0, and where it is below 0. Crest on crest makes the waves stronger, and crest on trough cancels them.'],
         ['Phase step', 'How far a wave is shifted from the wave of the neighboring element. It is an angle: 360° is a shift of exactly 1 period.'],
         ['Amplitude, strength', 'The amplitude is the size of the swing. The strength goes with the square of the amplitude: 2 times the amplitude is 4 times the strength.'],
@@ -158,6 +159,7 @@ export const helpEn: HelpTexts = {
         ['Grating lobe', 'When the spacing is too wide, a beam of the same strength that appears in another direction. [Meters] shows it as [Beams elsewhere].'],
         ['Null', 'A direction in which all the waves cancel out and the strength is 0.'],
         ['Radiation pattern', 'The strength in each direction, far enough away from the antenna.'],
+        ['Beam squint', 'When the frequency changes, a beam steered to the side points in a different direction, even though the phase step stays the same. A beam straight ahead does not move.'],
       ],
     },
   ],
@@ -167,7 +169,8 @@ export const helpEn: HelpTexts = {
       rows: [
         ['The wave of each element', 'At every point of the figure, the wave of each element is worked out from its path and the time, and they are added up. The shape of the beam is not given in advance. It is what the sum comes to.'],
         ['One calculation for everything', 'The figures, the values and the numbers in the explanation all come from the same calculation with the same settings.'],
-        ['How much to shift', 'Toward the target angle, the paths of neighboring elements differ by spacing × sin(target angle) wavelengths. Each wave is shifted by that much, with 1 wavelength as 360°.'],
+        ['How much to shift', 'Toward the target angle, the paths of neighboring elements differ by spacing × sin(target angle), in wavelengths at the original frequency. Each wave is shifted by that much, with 1 wavelength as 360°.'],
+        ['Changing the frequency', 'The waves are still shifted by the original amount. But when the wavelength changes, the same difference in path shifts the waves by a different amount. They cancel out in a different direction, so the beam moves.'],
         ['Switching', 'After a switch, the new waves spread from each element at 1 wavelength per period. Where they have not arrived yet, the old waves remain.'],
       ],
     },
@@ -180,7 +183,8 @@ export const helpEn: HelpTexts = {
         ['Polarization', 'This is the direction in which a radio wave swings. No difference is made here.'],
         ['Reflection', 'Waves bouncing off the ground or buildings are left out.'],
         ['Receiving', 'Only sending is calculated, not receiving.'],
-        ['Strength and frequency of each element', 'All the elements send at the same strength and the same frequency. Neither can be changed.'],
+        ['Strength of each element', 'All the elements send at the same strength. It cannot be changed.'],
+        ['Several frequencies together', 'You can change the frequency, but only 1 frequency is sent at a time.'],
         ['Arrays with several rows', 'The elements always stand in a single straight line.'],
       ],
     },
@@ -195,6 +199,8 @@ export const helpEn: HelpTexts = {
         ['Changing a setting', 'Except for a switch, changing a setting changes the whole figure at once to the settled waves. In a real antenna, the change spreads at the speed of the waves.'],
         ['Time to shift the phase', 'The phase step changes in an instant here. In a real antenna, the parts that shift the phase also take a little time.'],
         ['The mean while switching', 'While switching, [Mean strength] is the mean if the waves now arriving went on as they are. It is not the mean over the last period.'],
+        ['Frequency, phase step and strength', 'The phase step and the strength of the elements stay the same when the frequency changes. In a real antenna, they change a little.'],
+        ['Carrying a signal', 'A signal for communication covers a range of frequencies, and the beam points in a slightly different direction at each of them. This matters more when the beam is steered far to the side, or when the antenna is large and its beam is narrow.', 'If each wave is delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency. That method is not calculated here.'],
       ],
     },
     {
@@ -204,13 +210,13 @@ export const helpEn: HelpTexts = {
         ['Speed on the screen', 'With [Speed] at [1], you see waves of 10 GHz at 1/10,000,000,000 of their real speed.'],
         ['8 periods after a switch', 'Only 0.8 nanoseconds have passed. In that time, the waves go about 24 cm.'],
       ],
-      note: '10 GHz is only an example, to give you an idea. Lengths are counted in wavelengths and time in periods, so the figures are the same at any frequency.',
+      note: '10 GHz is only an example, to give you an idea. Lengths are counted in wavelengths and time in periods, so the figures are the same whatever the original frequency is.',
     },
     {
       heading: 'Values with a source, and placeholders',
       rows: [
         ['Speed of light', '299,792,458 m/s, from the 9th edition of “The International System of Units (SI)” by the BIPM. It gives the lengths under “How fast it really is”.'],
-        ['On top of an element (placeholder)', 'Right on top of an element, the amplitude would grow without limit, so 0.05 wavelengths are added to the distance when the amplitude is worked out. This value was chosen for the look of the figure, not measured on a real antenna. It is not used for [Pattern] or [Arrow sum].'],
+        ['On top of an element (placeholder)', 'Right on top of an element, the amplitude would grow without limit, so 0.05 wavelengths are added to the distance when the amplitude is worked out (wavelengths at the original frequency). This value was chosen for the look of the figure, not measured on a real antenna. It is not used for [Pattern] or [Arrow sum].'],
       ],
     },
   ],
