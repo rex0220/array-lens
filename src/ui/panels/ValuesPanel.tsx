@@ -1,6 +1,6 @@
 import { type ReactNode, useState } from 'react';
 import { arrowsAt, emissionsOf, phaseOf, readingOf, type Setting, type State } from '../../engine';
-import { seenOf, unwrappedPhaseOf } from '../../explain';
+import { lackOf, seenOf, unwrappedPhaseOf } from '../../explain';
 import { TABS, type View } from '../../share/view';
 import type { Text } from '../../text';
 import { degrees, fixed } from '../../text/format';
@@ -52,7 +52,9 @@ interface TabProps {
 function Values({ state, text }: TabProps) {
   const t = text.values;
   const { before, now } = emissionsOf(state);
-  const { aligned, side, spill, gathers } = readingOf(now);
+  const reading = readingOf(now);
+  const { aligned, side, spill, gathers } = reading;
+  const lack = lackOf(now, reading);
   const { elements, spacing, steer } = now.setting;
   const unwrapped = [before, now].flatMap((each) => (each === null ? [] : [each.setting]));
   const rows: readonly (readonly [label: string, value: ReactNode])[] = [
@@ -61,7 +63,7 @@ function Values({ state, text }: TabProps) {
     [t.aligned, anglesText(text, aligned)],
     [t.side, peakText(text, side)],
     [t.spill, whenAll(text, now, peakText(text, spill))],
-    [t.gathers, gathers === null ? text.looks.lacks.beam : gathers ? t.gathering.yes : t.gathering.no],
+    [t.gathers, lack !== null ? text.looks.lacks[lack] : gathers ? t.gathering.yes : t.gathering.no],
     [t.width, text.wavelengths(fixed((elements - 1) * spacing, 2))],
     [t.target, steer.by === 'angle' ? degrees(steer.angle) : t.byPhase],
   ];

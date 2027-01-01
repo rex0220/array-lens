@@ -661,7 +661,7 @@ var engine = (function(exports) {
 			side: shape === null ? null : sideOf(emission, shape, center),
 			grating: hasOthers ? "appears" : spill === null ? "none" : "spilling",
 			spill,
-			gathers: only === void 0 ? null : gathersInView(setting, active, angleOf(only))
+			gathers: main.length === 0 ? null : main.every((sine) => gathersInView(setting, active, angleOf(sine)))
 		});
 	}
 	// src/engine/state.ts

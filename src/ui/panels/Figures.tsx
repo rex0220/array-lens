@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { arrowsAt, type Emission, ratioOf, readingOf } from '../../engine';
-import { type Follow, FOLLOWS, gapOf, type Look, seenOf } from '../../explain';
+import { type Follow, FOLLOWS, gapOf, lackOf, type Look, seenOf } from '../../explain';
 import { type FigureKey, FIGURES, SHOWS, type View } from '../../share/view';
 import type { Text } from '../../text';
 import { degrees } from '../../text/format';
@@ -85,8 +85,9 @@ function Figure({ figure, handle, brush, view: { show, look }, onLook, isSmall, 
   const seen = seenOf(now, look);
   const { angle } = seen;
   if (figure === 'wave') {
-    const { main } = readingOf(now);
-    return <WaveFigure handle={handle} brush={brush} show={show} angle={angle} onLook={onLook} isSmall={isSmall} name={text.wave.name(main.length === 0 ? null : anglesText(text, main))} text={text} />;
+    const reading = readingOf(now);
+    const lack = lackOf(now, reading);
+    return <WaveFigure handle={handle} brush={brush} show={show} angle={angle} onLook={onLook} isSmall={isSmall} name={lack === null ? text.wave.name(anglesText(text, reading.main)) : text.wave.lacks[lack]} text={text} />;
   }
   const name = text[figure].name(lookText(text, now, look, seen, arrowsAt(now, angle)));
   return figure === 'pattern' ? <PatternFigure emissions={emissions} angle={angle} onLook={onLook} isSmall={isSmall} name={name} /> : <ArrowsFigure emission={now} angle={angle} isSmall={isSmall} name={name} />;

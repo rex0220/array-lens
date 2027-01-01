@@ -79,6 +79,46 @@ describe('「周波数」の欄（UI-16、設計書 6.6）', () => {
     expect(set({ 出す素子: 5 }).slice(0, 2)).toEqual(['+30°', '+24.6°']);
   });
 
+  it('0.1° より小さい動きは、数でなく、そう書く。解説の「ほとんど動きません」と、いつも一緒（UI-19、2C-03）', () => {
+    show();
+    choose('squint-1');
+    slide(NAME, -1);
+    const seen = [5, 9, 10, -5, -9, -10, 1, 0].map((angle) => {
+      slide('目標の角度', angle);
+      return [angle, rows()[1], rows()[2], title().replace(/^周波数 −1% (?:で、|では、|でも、)/, '')];
+    });
+    expect(seen).toEqual([
+      [5, '+5.1°', '0.1° より小さい', 'ビームはほとんど動きません'],
+      [9, '+9.1°', '0.1° より小さい', 'ビームはほとんど動きません'],
+      [10, '+10.1°', '+0.1°', 'ビームが +10° から +10.1° へ動きました'],
+      [-5, '−5.1°', '0.1° より小さい', 'ビームはほとんど動きません'],
+      [-9, '−9.1°', '0.1° より小さい', 'ビームはほとんど動きません'],
+      [-10, '−10.1°', '−0.1°', 'ビームが −10° から −10.1° へ動きました'],
+      [1, '+1.0°', '0.1° より小さい', 'ビームはほとんど動きません'],
+      [0, '0°', '0°', 'ビームは正面のままです'],
+    ]);
+  });
+
+  it('もとのビームが無くなり、別の向きに残るときは、どこにも「もとのビームは無し」と書く（2C-01）', () => {
+    show();
+    openTab(NAME);
+    slide('間隔', 0.8);
+    slide('目標の角度', 60);
+    slide(NAME, -20);
+    const value = (): string => within(panel()).getByText('波の図の中で、ビームにまとまるか').nextElementSibling!.textContent!;
+    const wave = (): string | null => region('波の図').querySelector('[role=img]')!.getAttribute('aria-label');
+    openTab('値');
+    frame();
+    expect([value(), wave(), meters()['別の向きのビーム']]).toEqual(['もとのビームは無し', '波の図。もとのビームは無し', 'ある']);
+    press('矢印の足し算');
+    frame();
+    expect(region('矢印の足し算').textContent).toContain('見る向き 0°（もとのビームは無し）: −16.4 dB');
+    // 素子が 1 個なら、どの向きにもビームは無い
+    slide('出す素子', 1);
+    frame();
+    expect([value(), region('矢印の足し算').textContent!.includes('（ビームは無し）')]).toEqual(['ビームは無し', true]);
+  });
+
   it('1 回のドラッグが 1 件。動いている間も変えられ、図と数は、同じ描き替えで変わる（UI-03、STP-02）', () => {
     show();
     choose('squint-1');

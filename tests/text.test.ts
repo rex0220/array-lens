@@ -12,7 +12,6 @@ const texts = (value: unknown, at = ''): (readonly [at: string, text: string])[]
   if (/\.(?:both|toward)$/.test(at)) return [2, 3].map((count) => [`${at}/${count}`, write(marks.slice(0, count))]);
   if (at === '.looks.line') return [[at, write('〈1〉', '〈2〉', ['〈3〉', '〈4〉'])], [`${at}/0`, write('〈1〉', '〈2〉', [])]];
   if (at.endsWith('.drifted.moved.title')) return [1, 2].map((count) => [`${at}/${count}`, write('〈1〉', marks.slice(1, 1 + count), marks.slice(2, 2 + count))]);
-  if (at === '.wave.name') return [[at, write('〈1〉')], [`${at}/null`, write(null)]];
   return [[at, write(...marks)]];
 };
 

@@ -39,9 +39,6 @@ function adding({ active, elements, main, decibels, width, fewer }: SceneOf<'add
   return [t.title(active), body, t.width(f.plainDegrees(width)), fewer !== null ? t.fewer(f.plainDegrees(fewer)) : active === 2 ? t.fewerNone : t.fewerUnsure];
 }
 
-/** これより小さい動きは、画面の数では分からないことがある（度） */
-const TINY = 0.1;
-
 /** 周波数を変えて、もとのビームがどうなったか（UI-19、6.7 の表） */
 function drifted({ frequency, ratio, from, to, phase, path, width, most, others }: SceneOf<'drifted'>, text: Text): ToldStory['paragraphs'] {
   const { drifted: t } = text.story;
@@ -60,7 +57,7 @@ function drifted({ frequency, ratio, from, to, phase, path, width, most, others 
     const isChanged = widths.length === 2 && widths[0] !== widths[1];
     return [t.front.title(by), t.front.body(f.fixed(ratio, 2)), ...(isChanged ? [t.front.width(widths[0]!, widths[1]!)] : []), ...more];
   }
-  if (Math.abs(to.at(-1)! - place) < TINY) return [t.still.title(by), t.moved.same(shiftOf(phase, text)), t.still.body(times, f.degrees(place)), ...more];
+  if (f.isTinyMove(place, to.at(-1)!)) return [t.still.title(by), t.moved.same(shiftOf(phase, text)), t.still.body(times, f.degrees(place)), ...more];
   return [t.moved.title(by, from.map(f.degrees), to.map(f.degrees)), t.moved.same(shiftOf(phase, text)), t.moved.path(times, placeOf([place], text), f.degrees(path.before), f.degrees(path.now)), t.moved.now(placeOf(to, text)), ...more];
 }
 
@@ -122,7 +119,7 @@ function arrows({ shape, share, isGone }: Toward, { path, shift, total, same }: 
 function lookingAt(toward: Toward, text: Text): readonly string[] {
   const { toward: t } = text.story;
   const place = placeOf([toward.angle], text);
-  const lacks = [...(toward.hasBeam ? [] : [t.lacks.beam]), ...(toward.missing === null ? [] : [t.lacks[toward.missing]])];
+  const lacks = [...(toward.lack === null ? [] : [t.lacks[toward.lack]]), ...(toward.missing === null ? [] : [t.lacks[toward.missing]])];
   const opening = lacks.length === 0 ? [] : [...lacks, t.seeing(place)];
   return [...opening, toward.gap === null ? t.alone : (opening.length === 0 ? t.at(place) : t.here) + arrows(toward, toward.gap, text)];
 }

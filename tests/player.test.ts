@@ -477,6 +477,22 @@ describe('周波数のつまみと、「0% に戻す」（UI-16・18、STP-02、
     expect([player.state.tick, player.isRunning]).toEqual([19, true]);
   });
 
+  it('進めずに残した端数は、周波数を変えても捨てない（UI-18、2B-02）', () => {
+    for (const isDragged of [false, true]) {
+      const player = createPlayer('front-1');
+      player.run();
+      player.advance(TICK / 2);
+      if (isDragged) player.hold('frequency');
+      player.slide('frequency', -20);
+      const ticks = [player.state.tick];
+      player.advance(TICK); // 0.5 + 0.8 = 1.3。捨てると 0.8 で、まだ進まない
+      ticks.push(player.state.tick);
+      player.restoreFrequency();
+      player.advance(TICK * 0.75); // 0.3 + 0.75 = 1.05。捨てると 0.75
+      expect([...ticks, player.state.tick], `${isDragged}`).toEqual([0, 1, 2]);
+    }
+  });
+
   it('Step の 1/16 周期は、どの周波数でも 4 目盛り（P42）', () => {
     for (const frequency of [-20, 0, 20]) {
       const player = createPlayer('squint-1');

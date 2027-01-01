@@ -1,6 +1,6 @@
 // 読み出しを、画面の文字にする（docs/architecture.md 4.8〜4.10）。どの欄でも、同じ値は同じ文字になる。
 import { type ArrowSum, decibelsOf, type Emission, type Peak, type Reading, readingOf } from '../../engine';
-import { isAlmostZero, type Look, type Seen } from '../../explain';
+import { isAlmostZero, lackOf, type Look, type Seen } from '../../explain';
 import type { Text } from '../../text';
 import { decibels, degrees } from '../../text/format';
 
@@ -26,6 +26,7 @@ export function gratingText(text: Text, emission: Emission, { grating, aligned }
 /** 見ている向きと、その強さ。ビームが無いときと、選んだ向きが無いときは、そのことも書く（4.9） */
 export function lookText(text: Text, emission: Emission, look: Look, { angle, isMissing }: Seen, { strength }: ArrowSum): string {
   const { lacks, line } = text.looks;
-  const missing = [...(readingOf(emission).main.length === 0 ? [lacks.beam] : []), ...(isMissing && typeof look === 'string' ? [lacks[look]] : [])];
+  const lack = lackOf(emission, readingOf(emission));
+  const missing = [...(lack === null ? [] : [lacks[lack]]), ...(isMissing && typeof look === 'string' ? [lacks[look]] : [])];
   return line(degrees(angle), levelText(text, strength), missing);
 }

@@ -169,7 +169,7 @@ export const en: Text = {
       moved: {
         title: (percent, from, to) => `Frequency ${percent} moves the ${from.length > 1 ? 'beams' : 'beam'} from ${listed(from)} to ${listed(to)}`,
         same: (shift) => `Each wave is still sent ${shift} than the one to its left.`,
-        path: (times, place, before, now) => `The wavelength is ${times} times what it was, so ${place} the path changed from ${before} to ${now} and no longer cancels the phase step.`,
+        path: (times, place, before, now) => `The wavelength is ${times} times what it was, so ${place} the phase shift caused by the difference in path changed from ${before} to ${now} and no longer cancels the phase step.`,
         now: (place) => `They now cancel, and the crests line up, ${place}.`,
       },
       still: {
@@ -178,7 +178,7 @@ export const en: Text = {
       },
       front: {
         title: (percent) => `Frequency ${percent} leaves the beam straight ahead`,
-        body: (ratio) => `Straight ahead, the paths from all the elements are equally long, so the crests line up at any wavelength. In other directions, the path becomes ${ratio} times as large.`,
+        body: (ratio) => `Straight ahead, the paths from all the elements are equally long, so the crests line up at any wavelength. In other directions, the phase shift caused by the difference in path becomes ${ratio} times as large.`,
         width: (before, now) => `The beam width changed from ${before} to ${now}.`,
       },
       gone: {
@@ -199,7 +199,7 @@ export const en: Text = {
     loose: 'However, the wave figure is too close to the antenna for the waves to have gathered into a beam.',
     wrapped: { same: (one, other) => `Sending each wave ${one} is the same as sending it ${other}.`, later: (phase) => `${phase} later`, earlier: (phase) => `${phase} earlier`, none: 'with no step' },
     toward: {
-      lacks: { beam: 'There is no beam.', zero: 'There is no direction where the strength is 0.', side: 'There is no side lobe.' },
+      lacks: { beam: 'There is no beam.', original: 'The original beam is gone.', zero: 'There is no direction where the strength is 0.', side: 'There is no side lobe.' },
       seeing: (place) => `You are looking ${place}.`,
       here: 'Here, ',
       at: (place) => `${place}, `,
@@ -225,11 +225,12 @@ export const en: Text = {
     title: 'Look toward',
     names: { beam: 'Beam', zero: 'Cancels out', side: 'Side lobe' },
     why: { zero: 'With this setting, the strength is not 0 in any direction.', side: 'With this setting, there is no side lobe.' },
-    lacks: { beam: 'no beam', zero: 'nothing cancels out', side: 'no side lobe' },
+    lacks: { beam: 'no beam', original: 'original beam gone', zero: 'nothing cancels out', side: 'no side lobe' },
     line: (angle, level, lacks) => `Toward ${angle}${lacks.length === 0 ? '' : ` (${lacks.join(', ')})`}: ${level}`,
   },
   wave: {
-    name: (beam) => (beam === null ? 'Wave figure. No beam' : `Wave figure. Beam direction ${beam}`),
+    name: (beam) => `Wave figure. Beam direction ${beam}`,
+    lacks: { beam: 'Wave figure. No beam', original: 'Wave figure. Original beam gone' },
     show: 'Show',
     shows: { wave: 'Waves', mean: 'Mean strength' },
     crest: 'crest',
@@ -296,6 +297,7 @@ export const en: Text = {
     from: 'Original direction',
     to: 'Direction now',
     moved: 'Moved by',
+    tiny: 'less than 0.1°',
     left: 'Strength now, original direction',
     note: 'Phase step and element strength stay the same here. In a real antenna, they change a little.',
   },

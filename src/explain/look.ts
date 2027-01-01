@@ -1,5 +1,5 @@
 // 見る向きの決め方（docs/architecture.md 4.9、AD-20）。`State` には入れず、見え方として持つ。文字は含まない。
-import { atOriginal, type Emission, nullsOf, type Range, readingOf, type Setting } from '../engine';
+import { atOriginal, type Emission, nullsOf, type Range, type Reading, readingOf, type Setting } from '../engine';
 
 /** 設定を変えると付いていく決め方。ビーム・消える向き・サイドローブ */
 export const FOLLOWS = ['beam', 'zero', 'side'] as const;
@@ -10,6 +10,15 @@ export type Look = Follow | number;
 
 /** 自分で選ぶ向き */
 export const LOOK_RANGE: Range = { min: -90, max: 90, step: 1 };
+
+/** ビームの無さ。`beam` は、どの向きにも無い。`original` は、もとのビームは無くなったが、別の向きのビームがある（周波数を下げたときだけ） */
+export type BeamLack = 'beam' | 'original';
+
+/** ビームが無ければ、どう無いか。あれば `null`（4.9、2C-01） */
+export function lackOf({ active }: Emission, { main, aligned }: Reading): BeamLack | null {
+  if (main.length > 0) return null;
+  return active > 1 && aligned.length > 0 ? 'original' : 'beam';
+}
 
 /** 実際に見ている向き */
 export interface Seen {

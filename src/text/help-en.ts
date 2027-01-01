@@ -109,7 +109,7 @@ export const helpEn: HelpTexts = {
     {
       heading: 'Changing the frequency',
       rows: [
-        ['[Frequency]', 'This is under [Frequency] in [Details]. You can change it from −20% to +20% of the original frequency. The [Phase step] stays the same, but a beam steered to the side shifts its direction.'],
+        ['[Frequency]', 'This is under [Frequency] in [Details]. You can lower or raise the frequency by up to 20% of its original value. The [Phase step] stays the same, but a beam steered to the side shifts its direction.'],
         ['[Back to 0%]', 'Goes back to the original frequency. If it is running, it keeps running. While the frequency is changed, this button is also under [Switch].'],
       ],
     },

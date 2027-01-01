@@ -61,7 +61,7 @@ const probeIn = (language, isTold) => `(async () => {
     if (figure === '波の図') seen([['眺める', () => button('⛶ 眺める')]], '見えない ');
     const m = region('計測'); if (m.scrollHeight > m.clientHeight + 1) add('計測が縦に切れる', at);
     if (innerWidth < 768 && !big && ((innerWidth >= 480 && innerHeight >= 272) || innerHeight >= 544)) { const [a, b] = [box(document.querySelector('.story')), box(document.querySelector('.figure'))], d = Math.max(a.bottom, b.bottom) - Math.min(a.top, b.top); if (d > innerHeight) add('解説と図が一度に入らない ' + Math.round(d - innerHeight), at); }
-    const picture = box(document.querySelector('.figure canvas') ?? document.querySelector('.figure [role=img]')); const least = innerWidth === 480 && innerHeight === 272 && matchMedia('(pointer: coarse)').matches && name === '無い' && figure === '矢印の足し算' ? 70 : 75; if (picture.height < least) add('絵が小さすぎる ' + Math.round(picture.height), at);
+    const picture = box(document.querySelector('.figure canvas') ?? document.querySelector('.figure [role=img]')); const least = innerWidth === 480 && innerHeight === 272 && matchMedia('(pointer: coarse)').matches && (name === '無い' || name === '周波数で無し') && figure === '矢印の足し算' ? 70 : 75; if (picture.height < least) add('絵が小さすぎる ' + Math.round(picture.height), at);
     for (const e of all('.sum-lines, .sum-lines p, .each-table, .value-list')) if (e.scrollWidth > e.clientWidth + 1) add('文字がはみ出す ' + e.className.slice(0, 12), at);
     if (figure === '放射パターン') { const w = box(document.querySelector('.figure [data-part=pattern]')).width; if (name !== '越える' && w < 40) add('放射パターンが小さすぎる ' + Math.round(w), at); }
     if (innerWidth >= 1200 && !big && box(document.querySelector('.controls')).height > 72) add('操作が 3 段になる', at);

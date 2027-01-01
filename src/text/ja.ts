@@ -1,5 +1,5 @@
 import type { Grating, StepUnit, SwitchRefusal } from '../engine';
-import type { Follow } from '../explain';
+import type { BeamLack, Follow } from '../explain';
 import type { ExperimentId } from '../samples';
 import type { Lack } from '../share/experiments';
 import type { ShareProblem } from '../share/url';
@@ -222,7 +222,7 @@ export const ja = {
     wrapped: { same: (one: string, other: string) => `波を ${one}のと、${other}のは、同じことです。`, later: (phase: string) => `${phase} ずつ遅らせる`, earlier: (phase: string) => `${phase} ずつ早める`, none: 'ずらさない' },
     /** 2 段落め。見る向きの、矢印の足し算 */
     toward: {
-      lacks: { beam: 'ビームはありません。', zero: '強さが 0 になる向きはありません。', side: 'サイドローブはありません。' } satisfies Record<Follow, string>,
+      lacks: { beam: 'ビームはありません。', original: 'もとのビームはありません。', zero: '強さが 0 になる向きはありません。', side: 'サイドローブはありません。' } satisfies Record<Follow | BeamLack, string>,
       seeing: (place: string) => `いま見ているのは、${place}です。`,
       here: 'ここでは、',
       at: (place: string) => `${place}では、`,
@@ -252,13 +252,14 @@ export const ja = {
     /** 選べないわけ */
     why: { zero: 'いまの設定では、強さが 0 になる向きがありません。', side: 'いまの設定では、サイドローブがありません。' } satisfies Record<Exclude<Follow, 'beam'>, string>,
     /** 無いもの。見る向きの横に書く */
-    lacks: { beam: 'ビームは無し', zero: '消える向きは無し', side: 'サイドローブは無し' } satisfies Record<Follow, string>,
+    lacks: { beam: 'ビームは無し', original: 'もとのビームは無し', zero: '消える向きは無し', side: 'サイドローブは無し' } satisfies Record<Follow | BeamLack, string>,
     /** 見ている向きと、その強さ */
     line: (angle: string, level: string, lacks: readonly string[]) => `見る向き ${angle}${lacks.length === 0 ? '' : `（${lacks.join('、')}）`}: ${level}`,
   },
   wave: {
-    /** 図の読み上げの名前。beam は、ビームが無ければ `null` */
-    name: (beam: string | null) => (beam === null ? '波の図。ビームは無し' : `波の図。ビームの向き ${beam}`),
+    /** 図の読み上げの名前。ビームが無ければ、下の lacks */
+    name: (beam: string) => `波の図。ビームの向き ${beam}`,
+    lacks: { beam: '波の図。ビームは無し', original: '波の図。もとのビームは無し' } satisfies Record<BeamLack, string>,
     show: '見せ方',
     shows: { wave: '波', mean: '平均の強さ' } satisfies Record<Show, string>,
     crest: '山',
@@ -335,6 +336,8 @@ export const ja = {
     from: 'もとの向き',
     to: 'いまの向き',
     moved: '動いた角度',
+    /** 動いた角度が、0 ではないが、とても小さいとき */
+    tiny: '0.1° より小さい',
     left: 'もとの向きの、いまの強さ',
     note: '位相差と素子の強さは、周波数で変わらないものとしています。実物では、少し変わります。',
   },

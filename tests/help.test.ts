@@ -183,7 +183,7 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
     const ORIGINAL: readonly (readonly [pick: (texts: HelpTexts) => string, ja: string, en: string])[] = [
       [rowOf('screen', 0, 1), 'もとの周波数の波長で、横は', 'wavelengths out, counted at the original frequency'],
       [rowOf('screen', 0, 2), '周波数がもとと違うときの破線は、もとの周波数のときの強さ', 'the dashed line shows the pattern at the original frequency'],
-      [rowOf('moving', 3, 0), 'もとの周波数とくらべて', 'of the original frequency'],
+      [rowOf('moving', 3, 0), 'もとの周波数とくらべて', 'of its original value'],
       [rowOf('moving', 3, 1), 'もとの周波数に戻します', 'Goes back to the original frequency'],
       [rowOf('screen', 2, 1), '[アレイの幅] は、もとの周波数の波長で数えます。[目標の角度] は、もとの周波数での向き', '[Array width] is counted in wavelengths at the original frequency, and [Target angle] is the direction at the original frequency'],
       [rowOf('moving', 0, 1), 'もとの周波数の周期で数える', 'periods at the original frequency'],
@@ -457,7 +457,8 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     tuned.run();
     tuned.restoreFrequency();
     expect([tuned.isRunning, tuned.state.setting.frequency ?? 0, readingIn(tuned.state).main, tuned.whyNotSwitch(-30)]).toEqual([true, 0, [30], null]);
-    expectWords(rowOf('moving', 3, 0), [`${f.percent(min)} から ${f.percent(max)} まで`, '斜めに向けたビームは、向きがずれます'], [`from ${f.percent(min)} to ${f.percent(max)}`, 'a beam steered to the side shifts']);
+    expect(min).toBe(-max); // 英語では、増減の大きさを 1 つの数で書く（2C-04）
+    expectWords(rowOf('moving', 3, 0), [`${f.percent(min)} から ${f.percent(max)} まで`, '斜めに向けたビームは、向きがずれます'], [`lower or raise the frequency by up to ${max}% of its original value`, 'a beam steered to the side shifts']);
     expectWords(rowOf('moving', 3, 1), ['動いていれば、動いたまま'], ['If it is running, it keeps running']);
   },
   ことば: () => {

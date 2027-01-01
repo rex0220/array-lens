@@ -200,7 +200,7 @@ describe('図の中で、ビームにまとまるか（PHY-05、設計書 3.6）
     expect(gathers(12, 1.2, angle(60))).toBe(false);
   });
 
-  it('メインローブが 2 つになる、どの設定でも、2 つの答えは同じ', () => {
+  it('メインローブが 2 つになる、もとの周波数のどの設定でも、2 つの答えは同じ', () => {
     let [pairs, split] = [0, 0];
     for (let elements = 2; elements <= 12; elements += 1) {
       for (let hundredths = 50; hundredths <= 150; hundredths += 1) {
@@ -214,6 +214,52 @@ describe('図の中で、ビームにまとまるか（PHY-05、設計書 3.6）
       }
     }
     expect([pairs, split]).toEqual([6666, 0]);
+  });
+
+  it('周波数を変えると、2 つの答えが分かれることがある。両方がまとまるときだけ、まとまるとする（PHY-11、2B-01）', () => {
+    let pairs = 0;
+    const [split, wrong]: [string[], string[]] = [[], []];
+    for (let elements = 2; elements <= 12; elements += 1) {
+      for (let hundredths = 25; hundredths <= 150; hundredths += 1) {
+        for (let frequency = -20; frequency <= 20; frequency += 1) {
+          const setting = { elements, spacing: hundredths / 100, steer: phase(180), ...(frequency === 0 ? {} : { frequency }) };
+          for (let active = 2; active <= elements; active += 1) {
+            const { main, gathers: answer } = readingOf({ setting, active });
+            if (main.length === 0) continue;
+            const sides = main.map((side) => gathersInView(setting, active, side));
+            const where = `${elements} ${active} ${hundredths / 100} ${frequency}%`;
+            pairs += 1;
+            if (sides[0] !== sides[1]) split.push(where);
+            if (sides.length !== 2 || answer !== !sides.includes(false)) wrong.push(where);
+          }
+        }
+      }
+    }
+    expect([pairs, wrong]).toEqual([269_940, []]);
+    // どれも、12 個のうち 11 個を出し、大きく下げたとき
+    expect(split).toEqual(['1.07 -15', '1.08 -17', '1.08 -16', '1.09 -19', '1.09 -18', '1.09 -17', '1.1 -20', '1.1 -19', '1.11 -20'].map((each) => `12 11 ${each}%`));
+  });
+
+  it('答えが分かれる設定の、左と右の強さの比を、別に計算する（2B-01）', () => {
+    // 11 個の素子の中心は −0.535。左は横の端（−13.5）、右は奥の端（20）に出る
+    const xs = Array.from({ length: 11 }, (_, n) => (n - 5.5) * 1.07);
+    const root = -0.535;
+    const sine = 0.5 / (1.07 * 0.85);
+    const ratios = [-1, 1].map((side) => {
+      const length = Math.min((13.5 - side * root) / sine, 20 / Math.sqrt(1 - sine ** 2));
+      const [x, y] = [root + side * length * sine, length * Math.sqrt(1 - sine ** 2)];
+      let [cos, sin, most] = [0, 0, 0];
+      for (const [n, from] of xs.entries()) {
+        const distance = Math.hypot(x - from, y);
+        const size = 1 / Math.sqrt(distance + 0.05);
+        cos += size * Math.cos(2 * Math.PI * 0.85 * distance + n * Math.PI);
+        sin += size * Math.sin(2 * Math.PI * 0.85 * distance + n * Math.PI);
+        most += size;
+      }
+      return (cos ** 2 + sin ** 2) / most ** 2;
+    });
+    expect(ratios.map((ratio) => ratio.toFixed(3))).toEqual(['0.496', '0.507']);
+    expect(readingOf({ setting: { elements: 12, spacing: 1.07, steer: phase(180), frequency: -15 }, active: 11 }).gathers).toBe(false);
   });
 
   it('メインローブが 2 つのときと、無いとき', () => {

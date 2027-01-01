@@ -231,7 +231,7 @@ export function readingOf(emission: Emission): Reading {
     side: shape === null ? null : sideOf(emission, shape, center),
     grating: hasOthers ? 'appears' : spill === null ? 'none' : 'spilling',
     spill,
-    // メインローブが 2 つになるのは、左右対称のときだけで、答えは同じになる
-    gathers: only === undefined ? null : gathersInView(setting, active, angleOf(only)),
+    // 左右に 2 つなら、両方がまとまるときだけ、まとまるとする。一部だけ出していると、左右で分かれることがある（設計書 3.6、2B-01）
+    gathers: main.length === 0 ? null : main.every((sine) => gathersInView(setting, active, angleOf(sine))),
   });
 }

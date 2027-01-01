@@ -25,6 +25,9 @@ export function sizesApart(...values: readonly [one: number, other: number]): re
   return digits === 1 ? [sizeDegrees(one), sizeDegrees(other)] : [`${fixed(one, digits)}°`, `${fixed(other, digits)}°`];
 }
 
+/** 動いた角度が、小数 1 桁では分からないか、大きく見えるほど小さいか。まったく動いていなければ `false`（6.6・6.7、2C-03） */
+export const isTinyMove = (from: number, to: number): boolean => to !== from && Math.abs(to - from) < 0.1;
+
 /** 幅のように、向きの無い角度 */
 export const plainDegrees = (value: number): string => `${fixed(value, 1)}°`;
 

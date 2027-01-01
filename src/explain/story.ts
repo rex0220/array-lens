@@ -1,7 +1,7 @@
 // 解説の場面と、書く値（UI-08、docs/architecture.md 4.11）。文字は含まない。文は src/text/story.ts が作る。
 import { arrowsAt, atOriginal, decibelsOf, type Emission, emissionsOf, phaseOf, type Reading, readingOf, type Setting, type State, TICKS_PER_PERIOD } from '../engine';
 import { type Drift, driftOf } from './drift';
-import { type Follow, type Look, seenOf } from './look';
+import { type BeamLack, type Follow, lackOf, type Look, seenOf } from './look';
 import { type Gap, gapOf, type Shape, shapeOf, unwrappedPhaseOf } from './sum';
 
 /** 1 段落めの場面。角度は度、間隔と道のりは波長、`decibels` は、素子の全部がそろったときとくらべた強さ */
@@ -48,7 +48,8 @@ interface Change<T> {
 /** 2 段落め。見る向きの、矢印の足し算 */
 export interface Toward {
   readonly angle: number;
-  readonly hasBeam: boolean;
+  /** ビームが無ければ、どう無いか */
+  readonly lack: BeamLack | null;
   /** 選んだのに、いまの設定に無いもの */
   readonly missing: Exclude<Follow, 'beam'> | null;
   readonly shape: Shape;
@@ -124,14 +125,14 @@ function settledScene(emission: Emission, reading: Reading): Scene {
   return { kind: 'steered', angle: only, phase: raw, path: Math.abs(raw) / 360 }; // そろう向きでは、道のりの差が、ずらした分と同じ
 }
 
-function towardOf(emission: Emission, { main }: Reading, look: Look): Toward {
+function towardOf(emission: Emission, reading: Reading, look: Look): Toward {
   const { setting, active } = emission;
   const { angle, isMissing } = seenOf(emission, look);
   const sum = arrowsAt(emission, angle);
   const share = (Math.sqrt(sum.strength) * setting.elements) / active;
   return {
     angle,
-    hasBeam: main.length > 0,
+    lack: lackOf(emission, reading),
     missing: isMissing && (look === 'zero' || look === 'side') ? look : null,
     shape: shapeOf(sum, setting.elements),
     gap: gapOf(sum),

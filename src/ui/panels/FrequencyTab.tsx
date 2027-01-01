@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { emissionsOf, RANGES } from '../../engine';
 import { driftOf } from '../../explain';
 import type { Text } from '../../text';
-import { fixed, percent } from '../../text/format';
+import { fixed, isTinyMove, percent } from '../../text/format';
 import type { PlayerHandle } from '../hooks/use-player';
 import { anglesText, levelText } from '../model/words';
 import { Button } from './Button';
@@ -15,11 +15,13 @@ export function FrequencyTab({ player, act, text }: Pick<PlayerHandle, 'player' 
   const { frequency = 0 } = now.setting;
   const { ratio, from, to, strength } = driftOf(now);
   const noteAt = useId();
-  const isMoved = from.length > 0 && from.length === to.length;
+  const isKept = from.length > 0 && from.length === to.length;
+  /** 動いた角度。小さすぎれば、解説の「ほとんど動きません」と同じに書く（2C-03） */
+  const moved = (): string => (to.every((angle, i) => isTinyMove(from[i]!, angle)) ? t.tiny : anglesText(text, to.map((angle, i) => angle - from[i]!)));
   const rows: readonly (readonly [label: string, value: string])[] = [
     [t.from, anglesText(text, from)],
     [t.to, anglesText(text, to)],
-    [t.moved, isMoved ? anglesText(text, to.map((angle, i) => angle - from[i]!)) : text.unsure],
+    [t.moved, isKept ? moved() : text.unsure],
     [t.left, strength === null ? text.none : levelText(text, strength)],
   ];
   return (
