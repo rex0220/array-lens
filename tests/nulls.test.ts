@@ -3,7 +3,7 @@ import { arrowsAt, type Emission, nullsOf, type Steer } from '../src/engine';
 
 // 強さが 0 になる向き（PHY-09、設計書 4.3）
 
-const emission = (elements: number, spacing: number, steer: Steer, active = elements): Emission => ({ setting: { elements, spacing, steer }, active });
+const emission = (elements: number, spacing: number, steer: Steer, active = elements, frequency = 0): Emission => ({ setting: { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }) }, active });
 const angle = (value: number): Steer => ({ by: 'angle', angle: value });
 const phase = (value: number): Steer => ({ by: 'phase', phase: value });
 const rounded = (values: readonly number[]): number[] => values.map((value) => Math.round(value * 1e4) / 1e4 + 0);
@@ -32,18 +32,20 @@ describe('強さが 0 になる向き（PHY-09、設計書 4.3）', () => {
       for (let active = 1; active <= elements; active += 1) {
         for (const spacing of [0.25, 0.3, 0.5, 0.75, 1, 1.2, 1.5]) {
           for (const steer of [...[-180, -179, -90, -33, 0, 1, 45, 90, 171, 180].map(phase), ...[-60, -30, 0, 17, 60].map(angle)]) {
-            const target = emission(elements, spacing, steer, active);
-            const nulls = nullsOf(target);
-            count += nulls.length;
-            for (const [index, each] of nulls.entries()) {
-              worst = Math.max(worst, arrowsAt(target, each).strength);
-              if (index > 0 && !(each > (nulls[index - 1] as number) + 0.01)) throw new Error(`並びが正しくない: ${JSON.stringify(target)} ${nulls.join(' ')}`);
+            for (const frequency of [0, -20, 13]) {
+              const target = emission(elements, spacing, steer, active, frequency);
+              const nulls = nullsOf(target);
+              count += nulls.length;
+              for (const [index, each] of nulls.entries()) {
+                worst = Math.max(worst, arrowsAt(target, each).strength);
+                if (index > 0 && !(each > (nulls[index - 1] as number) + 0.01)) throw new Error(`並びが正しくない: ${JSON.stringify(target)} ${nulls.join(' ')}`);
+              }
             }
           }
         }
       }
     }
-    expect(count).toBeGreaterThan(40_000);
+    expect(count).toBeGreaterThan(120_000);
     expect(worst).toBeLessThan(1e-26);
   });
 
@@ -71,6 +73,34 @@ describe('強さが 0 になる向き（PHY-09、設計書 4.3）', () => {
     }
     expect(wrong).toEqual([]);
     expect(edges).toBeGreaterThan(1000);
+  });
+
+  it('周波数を変えたときも、整数だけで数えたものと同じ（PHY-11、TST-05）', () => {
+    // |(Δφ/360 + k/M) / (d r)| ≤ 1 を、整数の比べに直す: 250 × |360k + MΔφ| ≤ 9 M × (間隔の 100 倍) × (100 + 増減)
+    const wrong: string[] = [];
+    let edges = 0;
+    for (const frequency of [-20, -10, -7, 20]) {
+      for (const active of [2, 3, 5, 8, 12]) {
+        for (let hundredth = 25; hundredth <= 150; hundredth += 1) {
+          const reach = 9 * active * hundredth * (100 + frequency);
+          for (let shift = -180; shift <= 180; shift += 3) {
+            let [count, low, high] = [0, false, false];
+            for (let k = -4 * active; k <= 4 * active; k += 1) {
+              const place = 250 * (360 * k + active * shift);
+              if (k % active === 0 || Math.abs(place) > reach) continue;
+              count += 1;
+              low ||= place === -reach;
+              high ||= place === reach;
+            }
+            const nulls = nullsOf(emission(active, hundredth / 100, phase(shift), active, frequency));
+            edges += Number(low) + Number(high);
+            if (nulls.length !== count || (nulls[0] === -90) !== low || (nulls.at(-1) === 90) !== high) wrong.push(`${active} 個 ${hundredth / 100} ${shift}° ${frequency}%`);
+          }
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(edges).toBeGreaterThan(100);
   });
 
   it('返す値は凍結してある（ENG-05）', () => {

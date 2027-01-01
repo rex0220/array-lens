@@ -9,12 +9,19 @@ export interface NaiveArray {
   readonly spacing: number;
   readonly steer: NaiveSteer;
   readonly active: number;
+  /** 周波数の増減（%） */
+  readonly frequency?: number;
 }
 
+/** もとの波長の長さを、いまの波長で数え直す倍率 */
+const wavesPer = ({ frequency }: NaiveArray): number => 1 + (frequency ?? 0) / 100;
+
 /** 強さ（素子の数の全部がそろって 1）。sine は ±1 の外でもよい */
-export function naiveStrength({ elements, spacing, steer, active }: NaiveArray, sine: number): number {
+export function naiveStrength(array: NaiveArray, sine: number): number {
+  const { elements, spacing, steer, active } = array;
+  // 部品がずらす量は、もとの周波数で決めたまま。道のりの差だけが、周波数で変わる
   const offset = steer.by === 'angle' ? 2 * Math.PI * spacing * Math.sin((steer.angle * Math.PI) / 180) : (steer.phase * Math.PI) / 180;
-  const raw = (offset - 2 * Math.PI * spacing * sine) / 2;
+  const raw = (offset - 2 * Math.PI * spacing * wavesPer(array) * sine) / 2;
   const half = raw - Math.PI * Math.round(raw / Math.PI); // そろう向きの近くで、割り算の誤差を広げない
   const bottom = Math.sin(half);
   if (Math.abs(bottom) < 1e-9) return (active / elements) ** 2; // 全部がそろう向き
@@ -73,7 +80,7 @@ export function naiveReading(array: NaiveArray): NaiveReading {
     let previous = naiveStrength(whole, edge);
     if (previous < 1e-12 || isTop(edge)) return false; // ちょうど 0 なら、すそはここで終わっている。ちょうど頂上なら「出る」
     // 初めは細かく進む。端のすぐ外に、強さが 0 になる所があっても、飛び越えない
-    for (let [sine, step] = [edge * (1 + 1e-6), 1e-6]; Math.abs(sine) < 1 + 1 / array.spacing; step = Math.min(step * 1.5, 1 / COUNT / 4), sine += edge * step) {
+    for (let [sine, step] = [edge * (1 + 1e-6), 1e-6]; Math.abs(sine) < 1 + 1 / (array.spacing * wavesPer(array)); step = Math.min(step * 1.5, 1 / COUNT / 4), sine += edge * step) {
       const next = naiveStrength(whole, sine);
       if (next < previous) return false;
       if (next > 1 - 1e-4) return true;
@@ -81,7 +88,11 @@ export function naiveReading(array: NaiveArray): NaiveReading {
     }
     return false;
   };
-  const spill = aligned.length > 1 ? [] : [-1, 1].filter(isSpilling).map((edge) => ({ edge, strength: naiveStrength(whole, edge) }));
+  /** 目標の角度のビームが動いた先でない、そろう向き。もとのビームが無くなると、1 つだけでも残る */
+  const { steer } = array;
+  const strangers = steer.by === 'phase' ? [] : aligned.filter((sine) => Math.abs(sine * wavesPer(array) - Math.sin((steer.angle * Math.PI) / 180)) > 1e-6);
+  const appears = aligned.length > 1 || strangers.length > 0;
+  const spill = appears ? [] : [-1, 1].filter(isSpilling).map((edge) => ({ edge, strength: naiveStrength(whole, edge) }));
 
   const edgeOf = (center: number, side: number): number | null => {
     const [target, step] = [at(center) / 2, side / COUNT];
@@ -102,7 +113,7 @@ export function naiveReading(array: NaiveArray): NaiveReading {
   return {
     aligned,
     side: sides.length === 0 ? null : { sines: sides.filter((sine) => at(sine) > top - 1e-9), strength: top },
-    grating: aligned.length > 1 ? 'appears' : spill.length > 0 ? 'spilling' : 'none',
+    grating: appears ? 'appears' : spill.length > 0 ? 'spilling' : 'none',
     spill,
     widthFrom: (center) => {
       const [low, high] = [edgeOf(center, -1), edgeOf(center, 1)];
@@ -119,7 +130,7 @@ export function naiveField(array: NaiveArray, x: number, y: number, periods: num
     const distance = Math.hypot(x - (n - (array.elements - 1) / 2) * array.spacing, y);
     const steer = before !== undefined && distance >= before.elapsed ? before.steer : array.steer;
     const size = 1 / Math.sqrt(distance + 0.05);
-    value += size * Math.cos(2 * Math.PI * distance - 2 * Math.PI * periods + n * radiansOf(steer));
+    value += size * Math.cos(2 * Math.PI * wavesPer(array) * distance - 2 * Math.PI * periods + n * radiansOf(steer));
     aligned += size;
   }
   return { value, aligned };

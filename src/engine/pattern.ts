@@ -1,7 +1,7 @@
-// 十分に遠い所での、向きごとの強さ（設計書 3.3・3.4）。角度と位相差は度、間隔は波長との比、強さは 0〜1。
+// 十分に遠い所での、向きごとの強さ（設計書 3.3・3.4）。角度と位相差は度、強さは 0〜1。
 import { degreesOfSine, sinDegrees } from './angle';
 import { frozen } from './frozen';
-import { phaseOf, RANGES, type Setting, type State } from './setting';
+import { phaseOf, RANGES, ratioOf, type Setting, type State } from './setting';
 import { gathersInView } from './wave';
 
 /** ある設定で、番号 0 から active 個の素子が出している波。時刻によらない */
@@ -47,7 +47,7 @@ export interface Reading {
   readonly phase: number;
   /** 素子の全部がそろう向き。小さい順（DEF-02） */
   readonly aligned: readonly number[];
-  /** メインローブの向き。0〜2 個（PHY-03） */
+  /** メインローブの向き。0〜2 個（PHY-03）。周波数を変えたときは、もとのビームが動いた先だけ（PHY-11） */
   readonly main: readonly number[];
   /** メインローブの幅（−3 dB）。決まらなければ `null` */
   readonly width: number | null;
@@ -68,14 +68,18 @@ export function emissionsOf({ setting, active, switching }: State): Emissions {
   return frozen({ before: switching === null ? null : { setting: { ...setting, steer: switching.from }, active }, now: { setting, active } });
 }
 
+/** 素子の間隔を、いまの周波数の波長で数えたもの。向きの式は、すべてこれを使う（PHY-11、設計書 AD-30） */
+const pitchOf = (setting: Setting): number => setting.spacing * ratioOf(setting);
+
 /** sin θ の向きでの矢印。素子 n は、θ が正なら、素子 0 より近い */
-function arrowsToward({ setting: { spacing, steer }, active }: Emission, sine: number): Arrow[] {
-  const phase = phaseOf(spacing, steer);
+function arrowsToward({ setting, active }: Emission, sine: number): Arrow[] {
+  const phase = phaseOf(setting.spacing, setting.steer);
+  const pitch = pitchOf(setting);
   const arrows: Arrow[] = [];
   let x = 0;
   let y = 0;
   for (let n = 0; n < active; n += 1) {
-    const path = 0 - 360 * spacing * n * sine; // 0 から引いて、-0 にしない
+    const path = 0 - 360 * pitch * n * sine; // 0 から引いて、-0 にしない
     const shift = n * phase + 0;
     const direction = ((path + shift) * Math.PI) / 180;
     x += Math.cos(direction);
@@ -142,11 +146,11 @@ function shapeOf(active: number): Shape {
 /** 番号は、出している素子の数。0 番は使わない。1 個では、どの向きにも同じ強さなので、形が無い */
 const SHAPES: readonly (Shape | null)[] = Array.from({ length: RANGES.elements.max + 1 }, (_, active) => (active < 2 ? null : shapeOf(active)));
 
-/** sine と同じずれになる向きの sin。間隔で決まる刻みで並ぶ。±1 の外の 1 つずつまで返す */
-function repeatsOf(sine: number, spacing: number): number[] {
-  const first = Math.floor((-1 - sine) * spacing);
-  const last = Math.ceil((1 - sine) * spacing);
-  return Array.from({ length: last - first + 1 }, (_, index) => (first + index === 0 ? sine : sine + (first + index) / spacing));
+/** sine と同じずれになる向きの sin。間隔（いまの波長で数えたもの）で決まる刻みで並ぶ。±1 の外の 1 つずつまで返す */
+function repeatsOf(sine: number, pitch: number): number[] {
+  const first = Math.floor((-1 - sine) * pitch);
+  const last = Math.ceil((1 - sine) * pitch);
+  return Array.from({ length: last - first + 1 }, (_, index) => (first + index === 0 ? sine : sine + (first + index) / pitch));
 }
 
 function widthOf(center: number, half: number): number | null {
@@ -155,28 +159,30 @@ function widthOf(center: number, half: number): number | null {
 }
 
 /** 強さが 0 になる向き。小さい順（設計書 4.3）。1 個だけなら、どの向きにも同じ強さなので、無い */
-export function nullsOf({ setting: { spacing, steer }, active }: Emission): readonly number[] {
-  const turn = phaseOf(spacing, steer) / 360;
-  const [first, last] = [-1, 1].map((edge) => (edge * spacing - turn) * active) as [number, number];
+export function nullsOf({ setting, active }: Emission): readonly number[] {
+  const turn = phaseOf(setting.spacing, setting.steer) / 360;
+  const pitch = pitchOf(setting);
+  const [first, last] = [-1, 1].map((edge) => (edge * pitch - turn) * active) as [number, number];
   const sines: number[] = [];
   for (let k = Math.floor(first); k <= Math.ceil(last); k += 1) {
-    const sine = (turn + k / active) / spacing;
+    const sine = (turn + k / active) / pitch;
     if (k % active !== 0 && Math.abs(sine) <= 1 + NEAR) sines.push(Math.abs(sine) >= 1 - NEAR ? Math.sign(sine) : sine); // 割り切れるときは、そろう向き
   }
   return frozen(sines.map((sine) => degreesOfSine(sine) + 0)); // -0 を 0 にそろえる
 }
 
 /** 山のうち、いちばん強いもの。±90° の端は、山に数えない（PHY-03） */
-function sideOf({ setting: { elements, spacing }, active }: Emission, shape: Shape, center: number): Peak | null {
+function sideOf({ setting, active }: Emission, shape: Shape, center: number): Peak | null {
+  const pitch = pitchOf(setting);
   const all = shape.peaks.flatMap(({ turn, strength }) =>
-    repeatsOf(center - turn / (360 * spacing), spacing)
+    repeatsOf(center - turn / (360 * pitch), pitch)
       .filter((sine) => Math.abs(sine) < 1 - NEAR)
       .map((sine) => ({ sine, strength })),
   );
   if (all.length === 0) return null;
   const top = Math.max(...all.map(({ strength }) => strength));
   const strongest = all.filter(({ strength }) => strength > top - NEAR).map(({ sine }) => degreesOfSine(sine));
-  return { angles: strongest.sort((a, b) => a - b), strength: top * (active / elements) ** 2 };
+  return { angles: strongest.sort((a, b) => a - b), strength: top * (active / setting.elements) ** 2 };
 }
 
 /**
@@ -184,7 +190,7 @@ function sideOf({ setting: { elements, spacing }, active }: Emission, shape: Sha
  * 端の強さだけで選ぶと、メインローブ自身のすそを拾うことがあるので、山のある側を見る。
  */
 function spillOf(setting: Setting, repeats: readonly number[]): Peak | null {
-  const reach = 1 / (setting.elements * setting.spacing); // 頂上から、初めて 0 になる所までの広さ
+  const reach = 1 / (setting.elements * pitchOf(setting)); // 頂上から、初めて 0 になる所までの広さ
   const edges = repeats
     .filter((sine) => Math.abs(sine) > 1 + NEAR && Math.abs(sine) - 1 < reach - NEAR)
     .map(Math.sign)
@@ -199,28 +205,31 @@ export function readingOf(emission: Emission): Reading {
   const { setting, active } = emission;
   const { spacing, steer } = setting;
   const phase = phaseOf(spacing, steer);
-  const center = steer.by === 'angle' ? sinDegrees(steer.angle) : phase / (360 * spacing);
+  const [ratio, pitch] = [ratioOf(setting), pitchOf(setting)];
+  const center = steer.by === 'angle' ? sinDegrees(steer.angle) / ratio : phase / (360 * pitch); // もとのビームが動いた先（PHY-11）
 
-  const repeats = repeatsOf(center, spacing);
+  const repeats = repeatsOf(center, pitch);
   const aligned = repeats.filter((sine) => Math.abs(sine) <= 1 + NEAR);
   const nearest = Math.min(...aligned.map(Math.abs));
-  const candidates = steer.by === 'angle' ? [center] : aligned.filter((sine) => Math.abs(sine) - nearest < NEAR);
+  const candidates = steer.by === 'angle' ? aligned.filter((sine) => sine === center) : aligned.filter((sine) => Math.abs(sine) - nearest < NEAR);
 
   const shape = SHAPES[active] ?? null;
   const main = shape === null ? [] : candidates;
   const [only] = main;
 
-  const spill = aligned.length > 1 ? null : spillOf(setting, repeats);
+  /** もとのビームとは別の向きに出るか。もとのビームが無くなっても、別の向きは残ることがある。出している数によらないように、main でなく candidates で見る（PHY-04） */
+  const hasOthers = aligned.length > 1 || (aligned.length === 1 && candidates.length === 0);
+  const spill = hasOthers ? null : spillOf(setting, repeats);
 
-  /** 目標の角度は、sin から戻さずに、そのまま示す */
-  const angleOf = (sine: number): number => (steer.by === 'angle' && sine === center ? steer.angle : degreesOfSine(sine));
+  /** もとの周波数なら、目標の角度を、sin から戻さずに、そのまま示す */
+  const angleOf = (sine: number): number => (steer.by === 'angle' && sine === center && ratio === 1 ? steer.angle : degreesOfSine(sine));
   return frozen({
     phase,
     aligned: aligned.map(angleOf),
     main: main.map(angleOf),
-    width: shape === null || only === undefined || main.length > 1 ? null : widthOf(only, shape.half / (360 * spacing)),
+    width: shape === null || only === undefined || main.length > 1 ? null : widthOf(only, shape.half / (360 * pitch)),
     side: shape === null ? null : sideOf(emission, shape, center),
-    grating: aligned.length > 1 ? 'appears' : spill === null ? 'none' : 'spilling',
+    grating: hasOthers ? 'appears' : spill === null ? 'none' : 'spilling',
     spill,
     // メインローブが 2 つになるのは、左右対称のときだけで、答えは同じになる
     gathers: only === undefined ? null : gathersInView(setting, active, angleOf(only)),

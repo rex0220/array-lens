@@ -8,10 +8,13 @@ const angle = (value: number): Steer => ({ by: 'angle', angle: value });
 const phase = (value: number): Steer => ({ by: 'phase', phase: value });
 const steady = (elements: number, spacing: number, steer: Steer, active = elements, tick = 0): State => ({ setting: { elements, spacing, steer }, active, tick, switching: null });
 
-/** 範囲の端と、その間の設定 */
-const STATES: State[] = [2, 3, 8, 12].flatMap((elements) =>
+/** もとの周波数での、範囲の端と、その間の設定 */
+const ORIGINALS: State[] = [2, 3, 8, 12].flatMap((elements) =>
   [0.25, 0.5, 1.2, 1.5].flatMap((spacing) => [angle(-60), angle(0), angle(30), angle(60), phase(-180), phase(77), phase(180)].flatMap((steer) => [1, elements].map((active) => steady(elements, spacing, steer, active)))),
 );
+/** 周波数だけを変えた状態（PHY-10） */
+const tuned = (state: State, frequency: number): State => ({ ...state, setting: { ...state.setting, frequency } });
+const STATES: State[] = [...ORIGINALS, ...[-20, 7, 20].flatMap((frequency) => ORIGINALS.map((state) => tuned(state, frequency)))];
 const POINTS: [x: number, y: number][] = [[0, 20], [-13.5, 0], [13.5, 20], [3.21, 0.4], [-7.77, 11.1]];
 
 describe('1 点の波（PHY-01）', () => {
@@ -42,6 +45,20 @@ describe('1 点の波（PHY-01）', () => {
     const at = (y: number, tick: number): number => fieldAt({ ...one, tick }, -0.25, y).value * Math.sqrt(y + 0.05);
     for (const y of [1, 2.3, 9.9]) expect(at(y + 1 / 16, 10 + 4)).toBeCloseTo(at(y, 10), 10);
     expect(at(3, 0)).toBeCloseTo(1, 10); // 時刻 0 で、素子からちょうど 3 波長の所は、山
+  });
+
+  it('周波数を変えると、山の間が 1/r 倍になり、1/16 周期で、その 1/16 だけ外へ進む。弱まり方は変わらない（PHY-10）', () => {
+    for (const frequency of [-20, 20]) {
+      const one = tuned(steady(2, 0.5, angle(0), 1), frequency);
+      const length = 1 / (1 + frequency / 100); // いまの波長を、もとの波長で数えたもの
+      const at = (y: number, tick: number): number => fieldAt({ ...one, tick }, -0.25, y).value * Math.sqrt(y + 0.05);
+      for (const y of [1, 2.3, 9.9]) {
+        expect(at(y + length / 16, 10 + 4)).toBeCloseTo(at(y, 10), 10);
+        expect(at(y + length, 10)).toBeCloseTo(at(y, 10), 10);
+      }
+      expect(at(3 * length, 0)).toBeCloseTo(1, 10);
+      expect(fieldAt(one, -0.25, 5).mean / fieldAt(one, -0.25, 20).mean).toBeCloseTo(20.05 / 5.05, 10);
+    }
   });
 
   it('遠ざかるほど、振れ幅は距離の平方根に反比例して小さくなる', () => {
@@ -128,11 +145,12 @@ describe('図の中で、ビームにまとまるか（PHY-05、設計書 3.6）
 
   it('図の端まで少しずつ進んで求める、別の計算と同じ', () => {
     /** 出している素子の真ん中から、図の外へ出る直前まで進み、そこの強さを、すべてそろった場合の半分と比べる */
-    const naiveRatio = (elements: number, spacing: number, degrees: number, active: number): number => {
-      const [across, along] = [Math.sin((degrees * Math.PI) / 180), Math.cos((degrees * Math.PI) / 180)];
+    const naiveRatio = (elements: number, spacing: number, degrees: number, active: number, frequency = 0): number => {
+      const across = Math.sin((degrees * Math.PI) / 180) / (1 + frequency / 100); // ビームが動いた先（PHY-11）
+      const along = Math.sqrt(1 - across ** 2);
       let [x, y] = [((active - elements) / 2) * spacing, 0];
       while (Math.abs(x) < 13.5 && y < 20) [x, y] = [x + across / 500, y + along / 500];
-      const at = (periods: number) => naiveField({ elements, spacing, steer: { by: 'angle', angle: degrees }, active }, x, y, periods);
+      const at = (periods: number) => naiveField({ elements, spacing, steer: { by: 'angle', angle: degrees }, active, frequency }, x, y, periods);
       return (at(0).value ** 2 + at(0.25).value ** 2) / at(0).aligned ** 2;
     };
     const wrong: string[] = [];
@@ -156,6 +174,25 @@ describe('図の中で、ビームにまとまるか（PHY-05、設計書 3.6）
     }
     expect([wrong, count]).toEqual([[], 840]);
     expect(lopsided.length).toBeGreaterThan(0); // 一部だけ出すと、右と左で、図の端までの長さが違う
+
+    // 周波数を変えると、いまの波長で数えたアレイの長さが変わるので、答えも変わる
+    const answers = new Map<string, boolean[]>();
+    for (const elements of [8, 12]) {
+      for (const spacing of [0.5, 0.7, 0.85, 1.05, 1.2]) {
+        for (const degrees of [0, -33, 45]) {
+          for (const active of [elements - 3, elements]) {
+            for (const frequency of [-20, 20]) {
+              const ratio = naiveRatio(elements, spacing, degrees, active, frequency);
+              const { gathers: answer } = readingOf({ setting: { elements, spacing, steer: angle(degrees), frequency }, active });
+              if (answer === null || (Math.abs(ratio - 0.5) > 0.005 && answer !== ratio > 0.5)) wrong.push(`${elements} ${spacing} ${degrees} ${active} ${frequency}%: ${ratio}`);
+              else answers.set(`${elements} ${spacing} ${degrees} ${active}`, [...(answers.get(`${elements} ${spacing} ${degrees} ${active}`) ?? []), answer]);
+            }
+          }
+        }
+      }
+    }
+    expect([wrong, answers.size]).toEqual([[], 60]);
+    expect([...answers.values()].filter(([low, high]) => low !== high).length).toBeGreaterThan(0);
   });
 
   it('横へ外れた向きは、図の横の端で判断する（12 素子・間隔 1.2・60°）', () => {

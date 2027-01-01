@@ -1,11 +1,11 @@
-// 状態の形と、その検査（設計書 3.2）。長さは波長との比、角度と位相差は度、時刻は目盛り。
+// 状態の形と、その検査（設計書 3.2）。長さは、もとの周波数の波長との比（DEF-03）、角度と位相差は度、時刻は目盛り。
 import { sinDegrees, wrapDegrees } from './angle';
 import { frozen } from './frozen';
 import { TICKS_PER_PERIOD, ticksOver, VIEW } from './units';
 
 /** ビームの向け方。操作しているほうの値だけを持ち、もう一方は計算で出す（DEF-02） */
 export type Steer =
-  | { readonly by: 'angle'; /** 目標の角度。素子の番号が増える側が正 */ readonly angle: number }
+  | { readonly by: 'angle'; /** 目標の角度。もとの周波数での向きで、素子の番号が増える側が正 */ readonly angle: number }
   | { readonly by: 'phase'; /** 隣の素子との位相差 */ readonly phase: number };
 
 export interface Setting {
@@ -14,6 +14,17 @@ export interface Setting {
   /** 素子の間隔 */
   readonly spacing: number;
   readonly steer: Steer;
+  /** 周波数の、もとからの増減（%）。もとの周波数なら、0 と書かずに、項目ごと書かない（DEF-05、設計書 AD-29） */
+  readonly frequency?: number;
+}
+
+/** もとの周波数の何倍か */
+export const ratioOf = ({ frequency = 0 }: Pick<Setting, 'frequency'>): number => (100 + frequency) / 100;
+
+/** 周波数だけを、もとに戻した設定。もとの周波数なら、渡された設定をそのまま返す */
+export function atOriginal(setting: Setting): Setting {
+  const { frequency, ...original } = setting;
+  return frequency === undefined ? setting : frozen(original);
 }
 
 /** 切り替えの途中（PHY-08）。後の向きは、`Setting` のほうにある */
@@ -47,6 +58,7 @@ export const RANGES = frozen({
   spacing: { min: 0.25, max: 1.5, step: 0.01 },
   angle: { min: -60, max: 60, step: 1 },
   phase: { min: -180, max: 180, step: 1 },
+  frequency: { min: -20, max: 20, step: 1 },
 } satisfies Record<string, Range>);
 
 /** 標準の状態（DEF-01） */
@@ -57,7 +69,7 @@ export const STANDARD: State = frozen({
   switching: null,
 });
 
-/** 隣の素子との位相差（PHY-02）。目標の角度が正なら、±180° に折り返す前の値は正 */
+/** 隣の素子との位相差（PHY-02）。周波数を変えても、変わらない（PHY-10）。目標の角度が正なら、±180° に折り返す前の値は正 */
 export const phaseOf = (spacing: number, steer: Steer): number =>
   steer.by === 'angle' ? wrapDegrees(360 * spacing * sinDegrees(steer.angle)) : steer.phase;
 
@@ -99,6 +111,7 @@ const CHECKS = {
   spacing: within(RANGES.spacing),
   angle: within(RANGES.angle),
   phase: within(RANGES.phase),
+  frequency: within(RANGES.frequency),
   // 素子の数との比べは、`conflict` で調べる
   active: within({ min: 1, max: RANGES.elements.max, step: 1 }),
   tick: within({ min: 0, max: TICKS_PER_PERIOD - 1, step: 1 }),
@@ -115,6 +128,7 @@ const ORDER = [
   'setting.steer.by',
   'setting.steer.angle',
   'setting.steer.phase',
+  'setting.frequency',
   'active',
   'tick',
   'switching',
@@ -199,10 +213,11 @@ export function parseState(value: unknown): StateResult {
   read.known(value, '', ['setting', 'active', 'tick', 'switching']);
 
   const outer = read.object(value, '', 'setting');
-  if (outer !== undefined) read.known(outer, 'setting', ['elements', 'spacing', 'steer']);
+  if (outer !== undefined) read.known(outer, 'setting', ['elements', 'spacing', 'steer', 'frequency']);
   const elements = outer && read.number(outer, 'setting', 'elements');
   const spacing = outer && read.number(outer, 'setting', 'spacing');
   const steer = outer && read.steer(outer, 'setting', 'steer');
+  const frequency = outer && Object.hasOwn(outer, 'frequency') ? read.number(outer, 'setting', 'frequency') : 0;
 
   const active = read.number(value, '', 'active');
   const tick = read.number(value, '', 'tick');
@@ -215,6 +230,7 @@ export function parseState(value: unknown): StateResult {
 
   // ほかの値との組み合わせ。関係する値に、ほかの誤りが無いときだけ調べる
   if (active !== undefined && elements !== undefined && (active > elements || (inner !== undefined && active < elements))) read.conflict('active');
+  if (inner !== undefined && frequency !== undefined && frequency !== 0) read.conflict('switching');
   if (from !== undefined && steer !== undefined && spacing !== undefined && isSamePhase(spacing, from, steer)) read.conflict('switching.from');
   if (elapsed !== undefined && elements !== undefined && spacing !== undefined && elapsed >= endOfSwitch({ elements, spacing })) read.conflict('switching.elapsed');
 
@@ -223,5 +239,5 @@ export function parseState(value: unknown): StateResult {
     return frozen({ ok: false, diagnostics: inOrder.concat(read.unknown) });
   }
   // 誤りが無ければ、すべての項目がそろっている
-  return frozen({ ok: true, state: { setting: { elements, spacing, steer }, active, tick, switching: inner === undefined ? null : { from, elapsed } } as State });
+  return frozen({ ok: true, state: { setting: { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }) }, active, tick, switching: inner === undefined ? null : { from, elapsed } } as State });
 }

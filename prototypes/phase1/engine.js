@@ -2,7 +2,7 @@
 // write-engine.mjs が作ったもの。手で直さない
 var engine = (function(exports) {
 	Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
-	// ../../src/engine/angle.ts
+	// src/engine/angle.ts
 	/** 度の sin。0°・±30°・±90° は、丸めの誤差の無い値にする（設計書 AD-15） */
 	function sinDegrees(degrees) {
 		const size = Math.abs(degrees);
@@ -25,7 +25,7 @@ var engine = (function(exports) {
 	const LOWEST_DECIBELS = -100;
 	/** 強さ（0〜1）を dB に直す */
 	const decibelsOf = (strength) => Math.max(LOWEST_DECIBELS, 10 * Math.log10(strength));
-	// ../../src/engine/frozen.ts
+	// src/engine/frozen.ts
 	/** 中の配列とオブジェクトまで凍結して、同じ値を返す（ENG-05）。凍結済みの所は、中まで凍結してあるとみなして飛ばす */
 	function frozen(value) {
 		if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
@@ -34,11 +34,11 @@ var engine = (function(exports) {
 		}
 		return value;
 	}
-	// ../../src/engine/units.ts
-	/** 1 周期の目盛りの数（設計書 AD-02）。この間に、波は 1 波長だけ進む */
+	// src/engine/units.ts
+	/** 1 周期の目盛りの数（設計書 AD-02）。いまの周波数の周期で数える（STP-01）。この間に、波は、いまの波長で 1 つ分だけ進む */
 	const TICKS_PER_PERIOD = 64;
 	/**
-	* 波が distance（波長）だけ進むのに要る目盛り。切り捨てた整数にする。
+	* 波が distance（波長）だけ進むのに要る目盛り。切り捨てた整数にする。向きの切り替えだけで使い、そのときは、もとの周波数（PHY-08）。
 	* ちょうど整数になる所が、丸めの誤差で 1 つ少なくならないように、わずかに足す（設計書 AD-07）
 	*/
 	const ticksOver = (distance) => Math.floor(distance * 64 + 1e-9);
@@ -47,7 +47,14 @@ var engine = (function(exports) {
 		width: 27,
 		depth: 20
 	});
-	// ../../src/engine/setting.ts
+	// src/engine/setting.ts
+	/** もとの周波数の何倍か */
+	const ratioOf = ({ frequency = 0 }) => (100 + frequency) / 100;
+	/** 周波数だけを、もとに戻した設定。もとの周波数なら、渡された設定をそのまま返す */
+	function atOriginal(setting) {
+		const { frequency, ...original } = setting;
+		return frequency === void 0 ? setting : frozen(original);
+	}
 	/** 操作できる値の範囲（DEF-01） */
 	const RANGES = frozen({
 		elements: {
@@ -69,6 +76,11 @@ var engine = (function(exports) {
 			min: -180,
 			max: 180,
 			step: 1
+		},
+		frequency: {
+			min: -20,
+			max: 20,
+			step: 1
 		}
 	});
 	/** 標準の状態（DEF-01） */
@@ -85,7 +97,7 @@ var engine = (function(exports) {
 		tick: 0,
 		switching: null
 	});
-	/** 隣の素子との位相差（PHY-02）。目標の角度が正なら、±180° に折り返す前の値は正 */
+	/** 隣の素子との位相差（PHY-02）。周波数を変えても、変わらない（PHY-10）。目標の角度が正なら、±180° に折り返す前の値は正 */
 	const phaseOf = (spacing, steer) => steer.by === "angle" ? wrapDegrees(360 * spacing * sinDegrees(steer.angle)) : steer.phase;
 	/** 2 つの向きの位相差が同じか。−180° と 180° も同じ */
 	const isSamePhase = (spacing, a, b) => Math.abs(wrapDegrees(phaseOf(spacing, a) - phaseOf(spacing, b))) < 1e-9;
@@ -105,6 +117,7 @@ var engine = (function(exports) {
 		spacing: within(RANGES.spacing),
 		angle: within(RANGES.angle),
 		phase: within(RANGES.phase),
+		frequency: within(RANGES.frequency),
 		active: within({
 			min: 1,
 			max: RANGES.elements.max,
@@ -130,6 +143,7 @@ var engine = (function(exports) {
 		"setting.steer.by",
 		"setting.steer.angle",
 		"setting.steer.phase",
+		"setting.frequency",
 		"active",
 		"tick",
 		"switching",
@@ -229,11 +243,13 @@ var engine = (function(exports) {
 		if (outer !== void 0) read.known(outer, "setting", [
 			"elements",
 			"spacing",
-			"steer"
+			"steer",
+			"frequency"
 		]);
 		const elements = outer && read.number(outer, "setting", "elements");
 		const spacing = outer && read.number(outer, "setting", "spacing");
 		const steer = outer && read.steer(outer, "setting", "steer");
+		const frequency = outer && Object.hasOwn(outer, "frequency") ? read.number(outer, "setting", "frequency") : 0;
 		const active = read.number(value, "", "active");
 		const tick = read.number(value, "", "tick");
 		const inner = read.objectOrNull(value, "", "switching") ?? void 0;
@@ -241,6 +257,7 @@ var engine = (function(exports) {
 		const from = inner && read.steer(inner, "switching", "from");
 		const elapsed = inner && read.number(inner, "switching", "elapsed");
 		if (active !== void 0 && elements !== void 0 && (active > elements || inner !== void 0 && active < elements)) read.conflict("active");
+		if (inner !== void 0 && frequency !== void 0 && frequency !== 0) read.conflict("switching");
 		if (from !== void 0 && steer !== void 0 && spacing !== void 0 && isSamePhase(spacing, from, steer)) read.conflict("switching.from");
 		if (elapsed !== void 0 && elements !== void 0 && spacing !== void 0 && elapsed >= endOfSwitch({
 			elements,
@@ -256,7 +273,8 @@ var engine = (function(exports) {
 				setting: {
 					elements,
 					spacing,
-					steer
+					steer,
+					...frequency === 0 ? {} : { frequency }
 				},
 				active,
 				tick,
@@ -267,7 +285,7 @@ var engine = (function(exports) {
 			}
 		});
 	}
-	// ../../src/engine/wave.ts
+	// src/engine/wave.ts
 	/** 素子の真上で、振れ幅を有限にする値（波長）。図の見た目のための仮の値（設計書 AD-14） */
 	const SOFTENING = .05;
 	/** `fieldAt` が受け付ける、原点からの横と奥行き（波長）。これより遠いと、波の山の位置を数で表しきれなくなっていく（設計書 3.9） */
@@ -275,11 +293,12 @@ var engine = (function(exports) {
 	/** 素子 n の位置。出している素子が少なくても、動かさない（DEF-04） */
 	const positionOf = (n, { elements, spacing }) => (n - (elements - 1) / 2) * spacing;
 	const distanceTo = (dx, y) => Math.sqrt(dx * dx + y * y);
-	/** 距離の平方根に反比例して弱まる（PHY-01） */
+	/** 距離の平方根に反比例して弱まる（PHY-01）。周波数によらない（PHY-10） */
 	const amplitudeAt = (distance) => 1 / Math.sqrt(distance + SOFTENING);
 	/** 切り替えてから elapsed の間に、波が distance より先まで進んだか。ちょうどの所は、まだとみなす（設計書 AD-07） */
 	const hasArrived = (distance, elapsed) => ticksOver(distance) < elapsed;
 	function sumAt(setting, active, x, y, phaseAt) {
+		const ratio = ratioOf(setting);
 		let [cos, sin, aligned] = [
 			0,
 			0,
@@ -288,7 +307,7 @@ var engine = (function(exports) {
 		for (let n = 0; n < active; n += 1) {
 			const distance = distanceTo(x - positionOf(n, setting), y);
 			const amplitude = amplitudeAt(distance);
-			const angle = 2 * Math.PI * distance + n * phaseAt(distance) * Math.PI / 180;
+			const angle = 2 * Math.PI * ratio * distance + n * phaseAt(distance) * Math.PI / 180;
 			cos += amplitude * Math.cos(angle);
 			sin += amplitude * Math.sin(angle);
 			aligned += amplitude;
@@ -333,17 +352,23 @@ var engine = (function(exports) {
 		const { cos, sin, aligned } = sumAt(setting, active, root + length * across, length * along, () => phase);
 		return cos * cos + sin * sin >= aligned * aligned / 2;
 	}
-	// ../../src/engine/grid.ts
-	/** 距離の表。1 波長を分ける数。素子のすぐ近くは振れ幅の曲がりが大きいので、細かくする（設計書 AD-10） */
+	// src/engine/grid.ts
+	/** 距離の表。もとの周波数の 1 波長を分ける数。素子のすぐ近くは振れ幅の曲がりが大きいので、細かくする（設計書 AD-10） */
 	const PER_WAVE = 1024;
-	/** いちばん遠い点まで。間を補うので、1 つ先まで持つ */
+	/** いちばん遠い点までの距離 */
 	const FARTHEST = distanceTo(VIEW.width / 2 + (RANGES.elements.max - 1) * RANGES.spacing.max / 2, VIEW.depth);
-	/** 素子 1 つの波の、距離ごとの cos と sin を、交互に並べたもの */
-	const TABLE = Float32Array.from({ length: 2 * (Math.ceil(FARTHEST * PER_WAVE) + 2) }, (_, index) => {
-		const distance = Math.floor(index / 2) / PER_WAVE;
-		const angle = 2 * Math.PI * distance;
-		return amplitudeAt(distance) * (index % 2 === 0 ? Math.cos(angle) : Math.sin(angle));
-	});
+	/** 表に入れる数。cos と sin を交互に並べる。間を補うので、いちばん遠い点の 1 つ先まで持つ */
+	const TABLE_SIZE = 2 * (Math.ceil(FARTHEST * PER_WAVE) + 2);
+	/** 素子 1 つの波の、距離ごとの cos と sin を書き込む。周波数は、もとの ratio 倍 */
+	function fillTable(table, ratio) {
+		for (let step = 0; 2 * step < table.length; step += 1) {
+			const distance = step / PER_WAVE;
+			const angle = 2 * Math.PI * ratio * distance;
+			const amplitude = amplitudeAt(distance);
+			table[2 * step] = amplitude * Math.cos(angle);
+			table[2 * step + 1] = amplitude * Math.sin(angle);
+		}
+	}
 	/** 位相を phase 度だけ、番号ごとに積み重ねてずらす重み */
 	function turnOf(n, phase) {
 		const angle = n * phase * Math.PI / 180;
@@ -354,8 +379,13 @@ var engine = (function(exports) {
 		const size = columns * rows;
 		const cos = new Float32Array(size);
 		const sin = new Float32Array(size);
+		const first = new Uint16Array(size);
+		const last = new Uint16Array(size);
 		const waves = [];
+		const table = new Float32Array(TABLE_SIZE);
+		let tableRatio = 0;
 		let waveKey = "";
+		let arrivalKey = "";
 		let sumKey = "";
 		function fillWave(wave, position) {
 			let index = 0;
@@ -366,13 +396,23 @@ var engine = (function(exports) {
 					const place = distance * PER_WAVE;
 					const step = Math.floor(place);
 					const rest = place - step;
-					const cosHere = TABLE[2 * step];
-					const sinHere = TABLE[2 * step + 1];
-					wave.cos[index] = cosHere + rest * (TABLE[2 * step + 2] - cosHere);
-					wave.sin[index] = sinHere + rest * (TABLE[2 * step + 3] - sinHere);
+					const cosHere = table[2 * step];
+					const sinHere = table[2 * step + 1];
+					wave.cos[index] = cosHere + rest * (table[2 * step + 2] - cosHere);
+					wave.sin[index] = sinHere + rest * (table[2 * step + 3] - sinHere);
 					wave.delay[index] = ticksOver(distance);
 					index += 1;
 				}
+			}
+		}
+		function findArrivals(elements) {
+			const [head, ...others] = waves.slice(0, elements).map(({ delay }) => delay);
+			first.set(head);
+			last.set(head);
+			for (const delay of others) for (let index = 0; index < size; index += 1) {
+				const ticks = delay[index];
+				if (ticks < first[index]) first[index] = ticks;
+				if (ticks > last[index]) last[index] = ticks;
 			}
 		}
 		/** 落ち着いた波を足す */
@@ -404,10 +444,15 @@ var engine = (function(exports) {
 			rows,
 			cos,
 			sin,
+			first,
+			last,
 			update({ setting, active, switching }) {
 				const { elements, spacing, steer } = setting;
-				const nextWaveKey = `${elements} ${spacing}`;
+				const ratio = ratioOf(setting);
+				const nextWaveKey = `${elements} ${spacing} ${ratio}`;
 				if (nextWaveKey !== waveKey) {
+					if (ratio !== tableRatio) fillTable(table, ratio);
+					tableRatio = ratio;
 					while (waves.length < elements) waves.push({
 						cos: new Float32Array(size),
 						sin: new Float32Array(size),
@@ -415,6 +460,10 @@ var engine = (function(exports) {
 					});
 					waves.slice(0, elements).forEach((wave, n) => fillWave(wave, positionOf(n, setting)));
 					waveKey = nextWaveKey;
+				}
+				if (switching !== null && arrivalKey !== waveKey) {
+					findArrivals(elements);
+					arrivalKey = waveKey;
 				}
 				const now = phaseOf(spacing, steer);
 				const before = switching === null ? null : phaseOf(spacing, switching.from);
@@ -436,7 +485,7 @@ var engine = (function(exports) {
 			}
 		};
 	}
-	// ../../src/engine/pattern.ts
+	// src/engine/pattern.ts
 	/** sin と強さの比べで、丸めの誤差を同じとみなす幅（設計書 AD-05） */
 	const NEAR = 1e-9;
 	/** 切り替えの前と後に分ける（PHY-08） */
@@ -455,14 +504,17 @@ var engine = (function(exports) {
 			}
 		});
 	}
+	/** 素子の間隔を、いまの周波数の波長で数えたもの。向きの式は、すべてこれを使う（PHY-11、設計書 AD-30） */
+	const pitchOf = (setting) => setting.spacing * ratioOf(setting);
 	/** sin θ の向きでの矢印。素子 n は、θ が正なら、素子 0 より近い */
-	function arrowsToward({ setting: { spacing, steer }, active }, sine) {
-		const phase = phaseOf(spacing, steer);
+	function arrowsToward({ setting, active }, sine) {
+		const phase = phaseOf(setting.spacing, setting.steer);
+		const pitch = pitchOf(setting);
 		const arrows = [];
 		let x = 0;
 		let y = 0;
 		for (let n = 0; n < active; n += 1) {
-			const path = 0 - 360 * spacing * n * sine;
+			const path = 0 - 360 * pitch * n * sine;
 			const shift = n * phase + 0;
 			const direction = (path + shift) * Math.PI / 180;
 			x += Math.cos(direction);
@@ -526,19 +578,32 @@ var engine = (function(exports) {
 	}
 	/** 番号は、出している素子の数。0 番は使わない。1 個では、どの向きにも同じ強さなので、形が無い */
 	const SHAPES = Array.from({ length: RANGES.elements.max + 1 }, (_, active) => active < 2 ? null : shapeOf(active));
-	/** sine と同じずれになる向きの sin。間隔で決まる刻みで並ぶ。±1 の外の 1 つずつまで返す */
-	function repeatsOf(sine, spacing) {
-		const first = Math.floor((-1 - sine) * spacing);
-		const last = Math.ceil((1 - sine) * spacing);
-		return Array.from({ length: last - first + 1 }, (_, index) => first + index === 0 ? sine : sine + (first + index) / spacing);
+	/** sine と同じずれになる向きの sin。間隔（いまの波長で数えたもの）で決まる刻みで並ぶ。±1 の外の 1 つずつまで返す */
+	function repeatsOf(sine, pitch) {
+		const first = Math.floor((-1 - sine) * pitch);
+		const last = Math.ceil((1 - sine) * pitch);
+		return Array.from({ length: last - first + 1 }, (_, index) => first + index === 0 ? sine : sine + (first + index) / pitch);
 	}
 	function widthOf(center, half) {
 		const [low, high] = [center - half, center + half];
 		return low < -1.000000001 || high > 1.000000001 ? null : degreesOfSine(high) - degreesOfSine(low);
 	}
+	/** 強さが 0 になる向き。小さい順（設計書 4.3）。1 個だけなら、どの向きにも同じ強さなので、無い */
+	function nullsOf({ setting, active }) {
+		const turn = phaseOf(setting.spacing, setting.steer) / 360;
+		const pitch = pitchOf(setting);
+		const [first, last] = [-1, 1].map((edge) => (edge * pitch - turn) * active);
+		const sines = [];
+		for (let k = Math.floor(first); k <= Math.ceil(last); k += 1) {
+			const sine = (turn + k / active) / pitch;
+			if (k % active !== 0 && Math.abs(sine) <= 1.000000001) sines.push(Math.abs(sine) >= .999999999 ? Math.sign(sine) : sine);
+		}
+		return frozen(sines.map((sine) => degreesOfSine(sine) + 0));
+	}
 	/** 山のうち、いちばん強いもの。±90° の端は、山に数えない（PHY-03） */
-	function sideOf({ setting: { elements, spacing }, active }, shape, center) {
-		const all = shape.peaks.flatMap(({ turn, strength }) => repeatsOf(center - turn / (360 * spacing), spacing).filter((sine) => Math.abs(sine) < .999999999).map((sine) => ({
+	function sideOf({ setting, active }, shape, center) {
+		const pitch = pitchOf(setting);
+		const all = shape.peaks.flatMap(({ turn, strength }) => repeatsOf(center - turn / (360 * pitch), pitch).filter((sine) => Math.abs(sine) < .999999999).map((sine) => ({
 			sine,
 			strength
 		})));
@@ -546,7 +611,7 @@ var engine = (function(exports) {
 		const top = Math.max(...all.map(({ strength }) => strength));
 		return {
 			angles: all.filter(({ strength }) => strength > top - NEAR).map(({ sine }) => degreesOfSine(sine)).sort((a, b) => a - b),
-			strength: top * (active / elements) ** 2
+			strength: top * (active / setting.elements) ** 2
 		};
 	}
 	/**
@@ -554,7 +619,7 @@ var engine = (function(exports) {
 	* 端の強さだけで選ぶと、メインローブ自身のすそを拾うことがあるので、山のある側を見る。
 	*/
 	function spillOf(setting, repeats) {
-		const reach = 1 / (setting.elements * setting.spacing);
+		const reach = 1 / (setting.elements * pitchOf(setting));
 		const edges = repeats.filter((sine) => Math.abs(sine) > 1.000000001 && Math.abs(sine) - 1 < reach - NEAR).map(Math.sign).map((side) => ({
 			angle: side * 90,
 			strength: strengthToward({
@@ -574,29 +639,32 @@ var engine = (function(exports) {
 		const { setting, active } = emission;
 		const { spacing, steer } = setting;
 		const phase = phaseOf(spacing, steer);
-		const center = steer.by === "angle" ? sinDegrees(steer.angle) : phase / (360 * spacing);
-		const repeats = repeatsOf(center, spacing);
+		const [ratio, pitch] = [ratioOf(setting), pitchOf(setting)];
+		const center = steer.by === "angle" ? sinDegrees(steer.angle) / ratio : phase / (360 * pitch);
+		const repeats = repeatsOf(center, pitch);
 		const aligned = repeats.filter((sine) => Math.abs(sine) <= 1.000000001);
 		const nearest = Math.min(...aligned.map(Math.abs));
-		const candidates = steer.by === "angle" ? [center] : aligned.filter((sine) => Math.abs(sine) - nearest < NEAR);
+		const candidates = steer.by === "angle" ? aligned.filter((sine) => sine === center) : aligned.filter((sine) => Math.abs(sine) - nearest < NEAR);
 		const shape = SHAPES[active] ?? null;
 		const main = shape === null ? [] : candidates;
 		const [only] = main;
-		const spill = aligned.length > 1 ? null : spillOf(setting, repeats);
-		/** 目標の角度は、sin から戻さずに、そのまま示す */
-		const angleOf = (sine) => steer.by === "angle" && sine === center ? steer.angle : degreesOfSine(sine);
+		/** もとのビームとは別の向きに出るか。もとのビームが無くなっても、別の向きは残ることがある。出している数によらないように、main でなく candidates で見る（PHY-04） */
+		const hasOthers = aligned.length > 1 || aligned.length === 1 && candidates.length === 0;
+		const spill = hasOthers ? null : spillOf(setting, repeats);
+		/** もとの周波数なら、目標の角度を、sin から戻さずに、そのまま示す */
+		const angleOf = (sine) => steer.by === "angle" && sine === center && ratio === 1 ? steer.angle : degreesOfSine(sine);
 		return frozen({
 			phase,
 			aligned: aligned.map(angleOf),
 			main: main.map(angleOf),
-			width: shape === null || only === void 0 || main.length > 1 ? null : widthOf(only, shape.half / (360 * spacing)),
+			width: shape === null || only === void 0 || main.length > 1 ? null : widthOf(only, shape.half / (360 * pitch)),
 			side: shape === null ? null : sideOf(emission, shape, center),
-			grating: aligned.length > 1 ? "appears" : spill === null ? "none" : "spilling",
+			grating: hasOthers ? "appears" : spill === null ? "none" : "spilling",
 			spill,
 			gathers: only === void 0 ? null : gathersInView(setting, active, angleOf(only))
 		});
 	}
-	// ../../src/engine/state.ts
+	// src/engine/state.ts
 	/** 検査した写しを返す。範囲の外や、刻みに合わない値を渡すのは、呼ぶ側の誤りなので例外にする（DEF-01） */
 	function checked(state) {
 		const result = parseState(state);
@@ -619,7 +687,7 @@ var engine = (function(exports) {
 		});
 	}
 	const isSameSteer = (a, b) => a.by === "angle" ? b.by === "angle" && a.angle === b.angle : b.by === "phase" && a.phase === b.phase;
-	const isSameSetting = (a, b) => a.elements === b.elements && a.spacing === b.spacing && isSameSteer(a.steer, b.steer);
+	const isSameSetting = (a, b) => a.elements === b.elements && a.spacing === b.spacing && ratioOf(a) === ratioOf(b) && isSameSteer(a.steer, b.steer);
 	function isSameState(a, b) {
 		return (a.switching === null || b.switching === null ? a.switching === b.switching : a.switching.elapsed === b.switching.elapsed && isSameSteer(a.switching.from, b.switching.from)) && a.active === b.active && a.tick === b.tick && isSameSetting(a.setting, b.setting);
 	}
@@ -656,7 +724,7 @@ var engine = (function(exports) {
 			}
 		});
 	}
-	// ../../src/engine/session.ts
+	// src/engine/session.ts
 	const refused = (reason) => frozen({
 		ok: false,
 		reason
@@ -670,12 +738,14 @@ var engine = (function(exports) {
 		position,
 		gesture: null
 	});
-	/** 渡した値は、検査して写す。後で書き換えても、記録は変わらない（ENG-05） */
-	function openSession(state) {
-		const start = checked(state);
+	/**
+	* state から始める。start は `reset` で戻る所で、共有 URL から途中の状態を開くときだけ、別に渡す（設計書 AD-22）。
+	* 渡した値は、検査して写す。後で書き換えても、記録は変わらない（ENG-05）
+	*/
+	function openSession(state, start = state) {
 		return frozen({
-			start,
-			states: [start],
+			start: checked(start),
+			states: [checked(state)],
 			position: 0,
 			gesture: null
 		});
@@ -756,13 +826,14 @@ var engine = (function(exports) {
 			steer
 		});
 		if (state.switching !== null) return refused("switching");
+		if (ratioOf(setting) !== 1) return refused("frequency");
 		if (state.active < setting.elements) return refused("not-all-active");
 		if (isSamePhase(setting.spacing, state.setting.steer, steer)) return refused("same-phase");
 		return moved(recorded(session, switchTo(state, steer), null));
 	}
 	/** 実験の初めの状態に戻る。これも 1 件の記録なので、`stepBack` で取り消せる（STP-04） */
 	const reset = (session) => recorded(session, session.start, null);
-	// ../../src/samples/index.ts
+	// src/samples/index.ts
 	/** 書き換えて次の結果を変えられないように、中まで凍結する（ENG-05）。engine からは型だけを使うので、engine の `frozen` は読み込まない */
 	function fixed(experiment) {
 		const { state } = experiment;
@@ -868,6 +939,7 @@ var engine = (function(exports) {
 	exports.TICKS_PER_PERIOD = TICKS_PER_PERIOD;
 	exports.VIEW = VIEW;
 	exports.arrowsAt = arrowsAt;
+	exports.atOriginal = atOriginal;
 	exports.changeActive = changeActive;
 	exports.changeSetting = changeSetting;
 	exports.createFieldGrid = createFieldGrid;
@@ -876,11 +948,14 @@ var engine = (function(exports) {
 	exports.emissionsOf = emissionsOf;
 	exports.endOfSwitch = endOfSwitch;
 	exports.fieldAt = fieldAt;
+	exports.isSamePhase = isSamePhase;
+	exports.nullsOf = nullsOf;
 	exports.openSession = openSession;
 	exports.parseState = parseState;
 	exports.patternOf = patternOf;
 	exports.phaseOf = phaseOf;
 	exports.play = play;
+	exports.ratioOf = ratioOf;
 	exports.readingOf = readingOf;
 	exports.reset = reset;
 	exports.seek = seek;

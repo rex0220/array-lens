@@ -1,5 +1,5 @@
 // 波の図の全部の点を、速く計算する（設計書 3.7、ENG-03）。1 点ずつの `fieldAt` との差は、波がすべてそろった振れ幅の 10⁻⁴ 倍まで。
-import { phaseOf, RANGES, type State } from './setting';
+import { phaseOf, RANGES, ratioOf, type State } from './setting';
 import { ticksOver, VIEW } from './units';
 import { amplitudeAt, distanceTo, positionOf } from './wave';
 
@@ -22,18 +22,25 @@ export interface FieldGrid {
   update(state: State): void;
 }
 
-/** 距離の表。1 波長を分ける数。素子のすぐ近くは振れ幅の曲がりが大きいので、細かくする（設計書 AD-10） */
+/** 距離の表。もとの周波数の 1 波長を分ける数。素子のすぐ近くは振れ幅の曲がりが大きいので、細かくする（設計書 AD-10） */
 const PER_WAVE = 1024;
 
-/** いちばん遠い点まで。間を補うので、1 つ先まで持つ */
+/** いちばん遠い点までの距離 */
 const FARTHEST = distanceTo(VIEW.width / 2 + ((RANGES.elements.max - 1) * RANGES.spacing.max) / 2, VIEW.depth);
 
-/** 素子 1 つの波の、距離ごとの cos と sin を、交互に並べたもの */
-const TABLE = Float32Array.from({ length: 2 * (Math.ceil(FARTHEST * PER_WAVE) + 2) }, (_, index) => {
-  const distance = Math.floor(index / 2) / PER_WAVE;
-  const angle = 2 * Math.PI * distance;
-  return amplitudeAt(distance) * (index % 2 === 0 ? Math.cos(angle) : Math.sin(angle));
-});
+/** 表に入れる数。cos と sin を交互に並べる。間を補うので、いちばん遠い点の 1 つ先まで持つ */
+const TABLE_SIZE = 2 * (Math.ceil(FARTHEST * PER_WAVE) + 2);
+
+/** 素子 1 つの波の、距離ごとの cos と sin を書き込む。周波数は、もとの ratio 倍 */
+function fillTable(table: Float32Array, ratio: number): void {
+  for (let step = 0; 2 * step < table.length; step += 1) {
+    const distance = step / PER_WAVE;
+    const angle = 2 * Math.PI * ratio * distance;
+    const amplitude = amplitudeAt(distance);
+    table[2 * step] = amplitude * Math.cos(angle);
+    table[2 * step + 1] = amplitude * Math.sin(angle);
+  }
+}
 
 /** 素子 1 つの、位相をずらす前の波 */
 interface ElementWave {
@@ -57,6 +64,8 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
   const first = new Uint16Array(size);
   const last = new Uint16Array(size);
   const waves: ElementWave[] = [];
+  const table = new Float32Array(TABLE_SIZE);
+  let tableRatio = 0; // まだ書いていない
   let waveKey = '';
   let arrivalKey = '';
   let sumKey = '';
@@ -70,10 +79,10 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
         const place = distance * PER_WAVE;
         const step = Math.floor(place);
         const rest = place - step;
-        const cosHere = TABLE[2 * step] as number;
-        const sinHere = TABLE[2 * step + 1] as number;
-        wave.cos[index] = cosHere + rest * ((TABLE[2 * step + 2] as number) - cosHere);
-        wave.sin[index] = sinHere + rest * ((TABLE[2 * step + 3] as number) - sinHere);
+        const cosHere = table[2 * step] as number;
+        const sinHere = table[2 * step + 1] as number;
+        wave.cos[index] = cosHere + rest * ((table[2 * step + 2] as number) - cosHere);
+        wave.sin[index] = sinHere + rest * ((table[2 * step + 3] as number) - sinHere);
         wave.delay[index] = ticksOver(distance);
         index += 1;
       }
@@ -128,8 +137,11 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
     last,
     update({ setting, active, switching }) {
       const { elements, spacing, steer } = setting;
-      const nextWaveKey = `${elements} ${spacing}`;
+      const ratio = ratioOf(setting);
+      const nextWaveKey = `${elements} ${spacing} ${ratio}`;
       if (nextWaveKey !== waveKey) {
+        if (ratio !== tableRatio) fillTable(table, ratio);
+        tableRatio = ratio;
         while (waves.length < elements) waves.push({ cos: new Float32Array(size), sin: new Float32Array(size), delay: new Uint16Array(size) });
         waves.slice(0, elements).forEach((wave, n) => fillWave(wave, positionOf(n, setting)));
         waveKey = nextWaveKey;

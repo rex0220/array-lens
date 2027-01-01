@@ -244,6 +244,7 @@ export const en: Text = {
     before: 'In the wave figure, you can watch the change spread at the speed of the waves. Otherwise, changing a setting changes the whole figure at once. In a real antenna, the parts that shift the phase also take a little time.',
     why: {
       switching: 'A switch is under way. When it ends, you can start the next one.',
+      frequency: 'The frequency is not the original one, so it cannot start. First, press “Back to 0%”.',
       'not-all-active': 'Only some of the elements are sending, so it cannot start. First, press “Send from all”.',
       'same-phase': 'The phase step would be the same as now, so switching would change nothing. Choose another angle.',
     },

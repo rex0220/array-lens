@@ -6,6 +6,8 @@ import { naiveField } from './naive';
 
 const angle = (value: number): Steer => ({ by: 'angle', angle: value });
 const make = (elements: number, spacing: number, steer: Steer, active = elements): State => ({ setting: { elements, spacing, steer }, active, tick: 0, switching: null });
+/** 周波数だけを変えた状態 */
+const tuned = (state: State, frequency: number): State => ({ ...state, setting: { ...state.setting, frequency } });
 const switched = (elements: number, spacing: number, ticks: number): State => advance(switchTo(make(elements, spacing, angle(-60)), { by: 'phase', phase: 100 }), ticks);
 
 const STATES: State[] = [
@@ -14,6 +16,7 @@ const STATES: State[] = [
   make(8, 0.5, angle(30), 3),
   ...[1, 8 * 64, 1200].map((ticks) => switched(8, 0.5, ticks)),
   switched(12, 1.5, 1891),
+  ...[-20, -1, 1, 20].flatMap((frequency) => [make(8, 0.5, angle(0)), make(12, 0.45, angle(45)), make(12, 1.5, angle(-60), 7)].map((state) => tuned(state, frequency))),
 ];
 
 const COLUMNS = 81;
@@ -60,6 +63,21 @@ describe('製品の大きさの格子（540×400）での、素子の近くと�
           const { aligned } = naiveField({ ...state.setting, active: state.active }, x, y, 0);
           worst = Math.max(worst, Math.abs((grid.cos[row * columns + column] ?? Number.NaN) - fieldAt(state, x, y).value) / aligned);
         }
+      }
+    }
+    expect(worst).toBeLessThan(1e-4);
+  });
+
+  it.each([-20, -1, 1, 20])('素子のすぐ上でも、図の全部でも、差は 10⁻⁴ 倍まで。周波数の増減 %d（TST-05）', (frequency) => {
+    let worst = 0;
+    for (const state of [make(2, 0.55, angle(0), 1), make(12, 0.45, angle(45)), make(12, 1.45, angle(-60))].map((each) => tuned(each, frequency))) {
+      grid.update(state);
+      // 手前の 12 行は全部、その奥は 37 画素ごと。37 は 540 と割り切れないので、列がずれていく
+      for (let index = 0; index < columns * rows; index += index < columns * (rows - 12) ? 37 : 1) {
+        const [x, y] = centerOf(index % columns, Math.floor(index / columns));
+        const { aligned } = naiveField({ ...state.setting, active: state.active }, x, y, 0);
+        const [first, quarter] = [fieldAt(state, x, y).value, fieldAt({ ...state, tick: 16 }, x, y).value];
+        worst = Math.max(worst, Math.hypot((grid.cos[index] ?? Number.NaN) - first, (grid.sin[index] ?? Number.NaN) - quarter) / aligned);
       }
     }
     expect(worst).toBeLessThan(1e-4);
@@ -134,6 +152,7 @@ describe('新旧の波が混ざる所（PHY-08、設計書 4.3）', () => {
     for (const state of [wide, advance(narrow, 50), wide]) {
       expect(boundsOf(state)).toEqual(freshOfBounds(state));
       grid.update(make(6, 1, angle(0))); // 落ち着いた別の設定を挟んでも
+      grid.update(tuned(make(6, 1, angle(0)), 20)); // 周波数を変えた設定を挟んでも
     }
     grid.update(make(4, 0.5, angle(0)));
     expect(boundsOf(narrow)).toEqual(freshOfBounds(narrow));
@@ -144,13 +163,14 @@ describe('素子にもっと近い点（ENG-03）', () => {
   it('細かい格子で、素子から 0.001 波長の所まで近づいても、差は 10⁻⁴ 倍まで', () => {
     const [columns, rows] = [27, 8000]; // 真ん中の列が、ちょうど素子 1 の真上になる
     const grid = createFieldGrid(columns, rows);
-    const state = make(3, 1, angle(0));
-    grid.update(state);
     let worst = 0;
-    for (let row = rows - 100; row < rows; row += 1) {
-      const y = ((rows - row - 0.5) * 20) / rows;
-      const { aligned } = naiveField({ ...state.setting, active: 3 }, 0, y, 0);
-      worst = Math.max(worst, Math.abs((grid.cos[row * columns + 13] ?? Number.NaN) - fieldAt(state, 0, y).value) / aligned);
+    for (const state of [make(3, 1, angle(0)), ...[-20, 20].map((frequency) => tuned(make(3, 1, angle(0)), frequency))]) {
+      grid.update(state);
+      for (let row = rows - 100; row < rows; row += 1) {
+        const y = ((rows - row - 0.5) * 20) / rows;
+        const { aligned } = naiveField({ ...state.setting, active: 3 }, 0, y, 0);
+        worst = Math.max(worst, Math.abs((grid.cos[row * columns + 13] ?? Number.NaN) - fieldAt(state, 0, y).value) / aligned);
+      }
     }
     expect(worst).toBeLessThan(1e-4 / 2);
   });
@@ -159,12 +179,13 @@ describe('素子にもっと近い点（ENG-03）', () => {
 describe('図のいちばん遠い隅（ENG-04）', () => {
   it('いちばん大きいアレイを、細かい格子で計算しても、隅まで値がある', () => {
     const grid = createFieldGrid(540, 400);
-    const state = make(12, 1.5, angle(60));
-    grid.update(state);
-    const [x, y] = [13.5 - 0.025, 20 - 0.025];
-    const { aligned } = naiveField({ ...state.setting, active: 12 }, x, y, 0);
-    expect(Math.abs((grid.cos[539] ?? Number.NaN) - fieldAt(state, x, y).value) / aligned).toBeLessThan(1e-4);
-    expect([grid.cos, grid.sin].every((values) => values.every(Number.isFinite))).toBe(true);
+    for (const state of [make(12, 1.5, angle(60)), tuned(make(12, 1.5, angle(60)), 20)]) {
+      grid.update(state);
+      const [x, y] = [13.5 - 0.025, 20 - 0.025];
+      const { aligned } = naiveField({ ...state.setting, active: 12 }, x, y, 0);
+      expect(Math.abs((grid.cos[539] ?? Number.NaN) - fieldAt(state, x, y).value) / aligned).toBeLessThan(1e-4);
+      expect([grid.cos, grid.sin].every((values) => values.every(Number.isFinite))).toBe(true);
+    }
   });
 });
 
@@ -191,6 +212,11 @@ describe('控えは、結果を変えない（ENG-03）', () => {
       { ...middle, switching: { from: angle(-60), elapsed: 501 } },
       { ...middle, switching: { from: angle(-59), elapsed: 501 } },
       { ...middle, switching: null },
+      STANDARD,
+      tuned(STANDARD, 1),
+      tuned(STANDARD, -20),
+      { ...tuned(STANDARD, -20), active: 5 },
+      { ...STANDARD, active: 5 }, // 0% に戻す
     ];
     for (const state of steps) {
       grid.update(state);

@@ -1,6 +1,6 @@
 // 状態の動き（設計書 3.5）。状態は書き換えず、新しい値を返す。何も変わらなければ、渡された状態をそのまま返す。
 import { frozen } from './frozen';
-import { endOfSwitch, parseState, type Setting, type State, type Steer } from './setting';
+import { endOfSwitch, parseState, ratioOf, type Setting, type State, type Steer } from './setting';
 import { TICKS_PER_PERIOD } from './units';
 
 /** 検査した写しを返す。範囲の外や、刻みに合わない値を渡すのは、呼ぶ側の誤りなので例外にする（DEF-01） */
@@ -25,7 +25,7 @@ export function advance(state: State, ticks: number): State {
 
 const isSameSteer = (a: Steer, b: Steer): boolean => (a.by === 'angle' ? b.by === 'angle' && a.angle === b.angle : b.by === 'phase' && a.phase === b.phase);
 
-const isSameSetting = (a: Setting, b: Setting): boolean => a.elements === b.elements && a.spacing === b.spacing && isSameSteer(a.steer, b.steer);
+const isSameSetting = (a: Setting, b: Setting): boolean => a.elements === b.elements && a.spacing === b.spacing && ratioOf(a) === ratioOf(b) && isSameSteer(a.steer, b.steer);
 
 export function isSameState(a: State, b: State): boolean {
   const isSameSwitching =

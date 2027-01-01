@@ -41,7 +41,7 @@ Array Lens は、並べた素子の波を少しずつ進めて・戻して、動
 | `docs/array-lens-plan.md` | 企画書。出発点の文書で、書き換えない |
 | `CLAUDE.md` | 作業の決まり |
 | `src/`・`tests/` | 製品のコードとテスト。計算は `src/engine/`、実験は `src/samples/`、見る向きと解説の中身は `src/explain/`、見え方の値は `src/share/`、言葉は `src/text/`、画面は `src/ui/`（`model/` は React も DOM も使わない部分） |
-| `prototypes/phase0/`・`prototypes/phase1/` | 使い捨ての試作と、測る道具。`phase1/layout.html`・`layout.js` は、画面の見本 |
+| `prototypes/phase0/`・`prototypes/phase1/`・`prototypes/phase2/` | 使い捨ての試作と、測る道具。`phase1/layout.html`・`layout.js` は、画面の見本 |
 | `../acoustic-lens/docs/architecture.md` | 姉妹作の設計書。4 章が「Acoustic Lens の 5.x と同じ」と書いた所と、Phase 1b の先例の 6 章だけを読む。`../acoustic-lens/scripts/check-dist.mjs` は、5.6 で写すもと |
 
 食い違いは、要件 → 設計書 → 企画書の順に優先する。

@@ -187,6 +187,61 @@ describe('ドラッグを 1 件にまとめる（STP-02）', () => {
   });
 });
 
+describe('周波数を変える（DEF-05、STP-01・02・04、PHY-08、TST-05）', () => {
+  const tune = (session: Session, frequency: number, gesture: number | null = null): Session => changeSetting(session, { ...currentOf(session).setting, frequency }, gesture);
+  const frequencies = ({ states }: Session): (number | undefined)[] => states.map((each) => each.setting.frequency);
+
+  it('1 回の変更も、ドラッグも、1 件の記録になり、Step Back で戻る', () => {
+    const once = tune(FRONT, 20);
+    expect(once.states).toEqual([STANDARD, state({ setting: setting({ frequency: 20 }) })]);
+    expect(currentOf(back(once))).toEqual(STANDARD);
+    const dragged = [19, 10, -3].reduce((each, value) => tune(each, value, 1), once);
+    expect(frequencies(dragged)).toEqual([undefined, 20, -3]);
+    expect(currentOf(back(dragged))).toEqual(currentOf(once));
+  });
+
+  it('Step は、周波数を変えずに進む。Reset で 0% に戻り、それも Step Back で取り消せる', () => {
+    const one = tune(changeActive(FRONT, 1), -20);
+    const moved = done(step(done(step(one, 'element')), 'sixteenth'));
+    expect(currentOf(moved)).toEqual(state({ active: 2, tick: 4, setting: setting({ frequency: -20 }) }));
+    expect(currentOf(back(moved))).toEqual(state({ active: 2, setting: setting({ frequency: -20 }) }));
+    const again = reset(moved);
+    expect(currentOf(again)).toEqual(STANDARD);
+    expect(currentOf(back(again))).toEqual(currentOf(moved));
+    expect(currentOf(play(one, 9, 1)).setting.frequency).toBe(-20);
+  });
+
+  it('ドラッグして 0% に戻し、状態の全部が、始めたときと同じなら、記録は増えない', () => {
+    const start = changeSetting(FRONT, setting({ spacing: 0.6 }));
+    const returned = [5, 20, 0].reduce((each, value) => tune(each, value, 1), start);
+    expect([returned.states, returned.position]).toEqual([start.states, start.position]);
+    expect(tune(start, 0)).toBe(start);
+  });
+
+  it('切り替えの間に始めたドラッグでは、切り替えが終わるので、0% に戻しても 1 件増える。Step Back で、途中に戻る（P55）', () => {
+    const middle = done(step(SWITCHING, 'period'));
+    const returned = [1, 0].reduce((each, value) => tune(each, value, 1), middle);
+    expect([elapsed(returned), frequencies(returned).every((value) => value === undefined)]).toEqual([[null, 0, 64, null], true]);
+    expect(currentOf(back(returned))).toEqual(currentOf(middle));
+  });
+
+  it('0% でない間は、切り替えを始められない。わけは、切り替え中 → 周波数 → 素子の一部だけ → 同じ位相差の順に見る', () => {
+    const reasonOf = (session: Session, steer: Steer): string | null => {
+      const move = startSwitch(session, steer);
+      return move.ok ? null : move.reason;
+    };
+    const part = changeActive(FRONT, 3);
+    expect([reasonOf(tune(part, 1), angle(0)), reasonOf(tune(FRONT, -20), angle(30)), reasonOf(part, angle(0)), reasonOf(FRONT, angle(0))]).toEqual(['frequency', 'frequency', 'not-all-active', 'same-phase']);
+    expect(reasonOf(SWITCHING, angle(30))).toBe('switching');
+    expect(reasonOf(tune(tune(FRONT, 20), 0), angle(30))).toBeNull(); // 0% に戻せば、始められる
+    expect(() => startSwitch(tune(FRONT, 5), angle(61))).toThrow(RangeError);
+  });
+
+  it('使えない周波数は、呼ぶ側の誤りなので例外（DEF-01）', () => {
+    for (const value of [-21, 21, 0.5, Number.NaN]) expect(() => tune(FRONT, value)).toThrow(RangeError);
+  });
+});
+
 describe('再生を 1 件にまとめる（STP-02）', () => {
   const playing = (session: Session, times: number, gesture: number, ticks = 1): Session => repeat(session, times, (each) => play(each, ticks, gesture));
 
@@ -359,6 +414,8 @@ describe('どんな順の操作でも（ENG-05、STP-02・03）', () => {
     (session) => changeActive(session, 3, 3),
     (session) => startSwitch(session, angle(30)),
     reset,
+    (session) => changeSetting(session, { ...currentOf(session).setting, frequency: 5 }, 1),
+    (session) => changeSetting(session, { ...currentOf(session).setting, frequency: 0 }, 1),
   ];
   /** 記録を足さない操作 */
   const MOVES = new Set([6, 7]);

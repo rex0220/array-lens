@@ -49,6 +49,10 @@ describe('切り替えの始まりと終わり（PHY-08）', () => {
     for (const active of [1, 7]) expect(() => switchTo({ ...STANDARD, active }, angle(30))).toThrow('active conflict');
   });
 
+  it('周波数がもとと違うと、始められない（PHY-08）', () => {
+    expect(() => switchTo({ ...STANDARD, setting: { ...STANDARD.setting, frequency: 5 } }, angle(30))).toThrow('switching conflict');
+  });
+
   it('同じ位相差の向きへは、始められない', () => {
     for (const steer of [angle(0), phase(0)]) expect(() => switchTo(STANDARD, steer)).toThrow('switching.from conflict');
   });
@@ -74,7 +78,20 @@ describe('設定と素子の数を変える（DEF-04、PHY-07・08）', () => {
     expect([activeAfter(8, 12), activeAfter(8, 4), activeAfter(3, 12), activeAfter(3, 5), activeAfter(6, 4)]).toEqual([12, 4, 3, 3, 4]);
   });
 
+  it('周波数を変えると、切り替えは終わり、時刻と素子は変わらない。0% を渡すと、書いていない形になる（DEF-05、PHY-08）', () => {
+    const middle = advance(SWITCHING, 100);
+    const changed = withSetting(middle, { ...middle.setting, frequency: -7 });
+    expect(changed).toEqual({ setting: { ...middle.setting, frequency: -7 }, active: 8, tick: 36, switching: null });
+    expect(withSetting(middle, { ...middle.setting, frequency: 0 })).toBe(middle); // 0% は、いまと同じ
+    const returned = withSetting(changed, { ...changed.setting, frequency: 0 });
+    expect(returned).toEqual({ setting: middle.setting, active: 8, tick: 36, switching: null });
+    expect(Object.hasOwn(returned.setting, 'frequency')).toBe(false);
+    expect(withSetting(changed, { ...changed.setting })).toBe(changed);
+    expect(isSameState({ ...STANDARD, setting: setting({ frequency: 0 }) }, STANDARD)).toBe(true);
+  });
+
   it('範囲の外や、刻みに合わない値は、呼ぶ側の誤りなので例外（DEF-01）', () => {
+    for (const [frequency, kind] of [[21, 'range'], [-21, 'range'], [0.5, 'step']] as const) expect(() => withSetting(STANDARD, setting({ frequency }))).toThrow(`setting.frequency ${kind}`);
     expect(() => withSetting(STANDARD, setting({ spacing: 0.1 + 0.2 }))).toThrow('setting.spacing step');
     expect(() => withSetting(STANDARD, setting({ elements: 13 }))).toThrow('setting.elements range');
     expect(() => withActive(STANDARD, 9)).toThrow('active conflict');
@@ -96,6 +113,7 @@ describe('状態の比べと、変わらないこと（ENG-05、STP-02）', () =
       { ...middle, setting: { ...middle.setting, elements: 9 } },
       { ...middle, setting: { ...middle.setting, spacing: 0.51 } },
       { ...middle, setting: { ...middle.setting, steer: angle(31) } },
+      { ...middle, setting: { ...middle.setting, frequency: 1 } },
       { ...middle, setting: { ...middle.setting, steer: phase(90) } }, // 位相差は同じでも、操作したものが違う
     ];
     expect(others.map((other) => [isSameState(middle, other), isSameState(other, middle)])).toEqual(others.map(() => [false, false]));

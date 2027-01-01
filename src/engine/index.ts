@@ -34,6 +34,7 @@ export {
   type SwitchRefusal,
 } from './session';
 export {
+  atOriginal,
   type Diagnostic,
   type DiagnosticKind,
   endOfSwitch,
@@ -42,6 +43,7 @@ export {
   phaseOf,
   type Range,
   RANGES,
+  ratioOf,
   type Setting,
   STANDARD,
   type State,

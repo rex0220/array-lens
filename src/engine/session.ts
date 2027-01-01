@@ -1,6 +1,6 @@
 // 記録と、その上の移動（設計書 3.8）。操作のたびに新しい値を返し、元の `Session` は書き換えない。
 import { frozen } from './frozen';
-import { isSamePhase, type Setting, type State, type Steer } from './setting';
+import { isSamePhase, ratioOf, type Setting, type State, type Steer } from './setting';
 import { advance, checked, isSameState, switchTo, withActive, withSetting } from './state';
 import { TICKS_PER_PERIOD } from './units';
 
@@ -24,7 +24,7 @@ export type StepUnit = 'element' | 'sixteenth' | 'period';
 export type Move<Reason extends string> = { readonly ok: true; readonly session: Session } | { readonly ok: false; readonly reason: Reason };
 
 /** 向きの切り替えを、始められない理由（PHY-08） */
-export type SwitchRefusal = 'switching' | 'not-all-active' | 'same-phase';
+export type SwitchRefusal = 'switching' | 'frequency' | 'not-all-active' | 'same-phase';
 
 /** 記録の上限。いちばん長い切り替えを、1/16 周期ずつ進めても戻れる（設計書 3.8） */
 const LIMIT = 500;
@@ -106,6 +106,7 @@ export function startSwitch(session: Session, steer: Steer): Move<SwitchRefusal>
   const state = currentOf(session);
   const { setting } = withSetting(state, { ...state.setting, steer }); // 使えない向きは、ここで例外になる
   if (state.switching !== null) return refused('switching');
+  if (ratioOf(setting) !== 1) return refused('frequency');
   if (state.active < setting.elements) return refused('not-all-active');
   if (isSamePhase(setting.spacing, state.setting.steer, steer)) return refused('same-phase');
   return moved(recorded(session, switchTo(state, steer), null));

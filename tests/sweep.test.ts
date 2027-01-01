@@ -37,10 +37,11 @@ function problemsOf(arrays: readonly NaiveArray[]): string[] {
       check('サイドローブの向き', isSameList(reading.side.angles, naive.side.sines));
     }
 
-    // メインローブは、目標の角度か、正面にいちばん近い、そろう向き
+    // メインローブは、目標の角度のビームが動いた先（±90° を越えたら無し）か、正面にいちばん近い、そろう向き
     const { steer } = setting;
     const closest = Math.min(...naive.aligned.map(Math.abs));
-    const expected = steer.by === 'angle' ? [sineOf(steer.angle)] : naive.aligned.filter((sine) => Math.abs(sine) < closest + 1e-6);
+    const moved = steer.by === 'angle' ? sineOf(steer.angle) / (1 + (array.frequency ?? 0) / 100) : 0;
+    const expected = steer.by === 'angle' ? [moved].filter((sine) => Math.abs(sine) <= 1) : naive.aligned.filter((sine) => Math.abs(sine) < closest + 1e-6);
     check('メインローブ', isSameList(reading.main, expected));
     const [center] = expected;
     const ends = center === undefined || expected.length > 1 ? null : naive.widthFrom(center);
@@ -83,9 +84,31 @@ describe('放射パターンの読み出しが、別に書いた走査と合う�
     expect(problemsOf(near)).toEqual([]);
   });
 
+  it.each([-20, -13, -1, 1, 10, 20])('周波数を変えても合う（PHY-10・11、TST-05）。増減 %d', (frequency) => {
+    const arrays = [2, 5, 8, 12].flatMap(casesOf).map((array) => ({ ...array, frequency }));
+    expect(problemsOf(arrays)).toEqual([]);
+  });
+
+  it('周波数で、もとのビームが真横を越える境目の、前と後でも合う（PHY-11、TST-05）', () => {
+    // 目標の角度ごとに、|sin θ0| が r を越える前と後の、2 つの周波数
+    const near = [4, 8, 11].flatMap((elements) =>
+      [0.45, 0.5, 0.8, 1.2].flatMap((spacing) =>
+        Array.from({ length: 14 }, (_, index) => index + 47).flatMap((size) =>
+          [-size, size].flatMap((angle) => {
+            const last = Math.ceil(100 * sineOf(size) - 100);
+            return [last, last - 1].filter((frequency) => frequency >= -20).map((frequency) => ({ elements, spacing, steer: { by: 'angle', angle } as const, active: elements, frequency }));
+          }),
+        ),
+      ),
+    );
+    const counts = [0, 1].map((count) => near.filter(({ active, ...setting }) => readingOf({ setting, active }).main.length === count).length);
+    expect(counts.every((count) => count > 100)).toBe(true);
+    expect(problemsOf(near)).toEqual([]);
+  });
+
   it('放射パターンの 721 点が、閉じた式と合う', () => {
     let worst = 0;
-    for (const array of [2, 5, 8, 12].flatMap(casesOf)) {
+    for (const array of [2, 5, 8, 12].flatMap(casesOf).flatMap((each) => [each, { ...each, frequency: -20 }, { ...each, frequency: 7 }])) {
       const { active, ...setting } = array;
       patternOf({ setting, active }).forEach((strength, index) => {
         worst = Math.max(worst, Math.abs(strength - naiveStrength(array, sineOf(index / 4 - 90))));
