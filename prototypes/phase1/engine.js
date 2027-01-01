@@ -932,6 +932,22 @@ var engine = (function(exports) {
 					elapsed: 0
 				}
 			}
+		},
+		{
+			id: "squint-1",
+			state: {
+				setting: {
+					elements: 12,
+					spacing: .45,
+					steer: {
+						by: "angle",
+						angle: 45
+					}
+				},
+				active: 12,
+				tick: 0,
+				switching: null
+			}
 		}
 	].map(fixed));
 	exports.RANGES = RANGES;

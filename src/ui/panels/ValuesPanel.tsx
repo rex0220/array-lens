@@ -7,6 +7,7 @@ import { degrees, fixed } from '../../text/format';
 import type { PlayerHandle } from '../hooks/use-player';
 import { anglesText, peakText, whenAll } from '../model/words';
 import { Segments } from './Button';
+import { FrequencyTab } from './FrequencyTab';
 import { Panel } from './Panel';
 import { SwitchTab } from './SwitchTab';
 
@@ -26,12 +27,17 @@ export function ValuesPanel({ player, act, view, onView, text }: ValuesPanelProp
   const { state } = player;
   /** 切り替える先の角度。欄を替えても、実験を選んでも、残す */
   const [target, setTarget] = useState(FIRST_TARGET);
+  const choose = (key: View['tab']): void => {
+    if (tab === 'freq' && key !== 'freq') act((p) => p.release('frequency')); // つまみが画面から消えると、離したことが届かない（6.6）
+    onView({ tab: key });
+  };
   return (
-    <Panel title={t.title} area="values" scrolls tools={<Segments label={t.title} current={tab} choices={TABS.map((key) => ({ key, label: t.tabs[key] }))} onChoose={(key) => onView({ tab: key })} />}>
+    <Panel title={t.title} area="values" scrolls tools={<Segments label={t.title} current={tab} choices={TABS.map((key) => ({ key, label: t.tabs[key] }))} onChoose={choose} />}>
       <div className="text-[0.8125rem] leading-5">
         {state.switching === null || tab === 'change' ? null : <p className="text-muted">{t.after}</p>}
         {tab === 'values' ? <Values state={state} text={text} /> : null}
         {tab === 'each' ? <EachElement state={state} view={view} text={text} /> : null}
+        {tab === 'freq' ? <FrequencyTab player={player} act={act} text={text} /> : null}
         {tab === 'change' ? <SwitchTab player={player} act={act} target={target} onTarget={setTarget} text={text} /> : null}
       </div>
     </Panel>

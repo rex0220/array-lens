@@ -22,7 +22,7 @@ Array Lens is a browser teaching tool about antennas. You step the waves from a 
 
 You can switch the screen between English and Japanese.
 
-## Five experiments
+## Six experiments
 
 When you choose an experiment, the figure that shows it best opens, and the explanation tells you what to look for. Spacing is measured in wavelengths. 0° is straight ahead.
 
@@ -33,6 +33,7 @@ When you choose an experiment, the figure that shows it best opens, and the expl
 | Spacing too wide | 4 elements, spacing 1.20. **Beams of the same strength also appear at ±56.4°** |
 | Cancel the front | 2 elements, spacing 0.50, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |
 | The moment it switches | 8 elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths it still points straight ahead |
+| Change the frequency | 12 elements, spacing 0.45, beam at +45°. Raise the frequency by 20% without changing the phase step, and **the beam shifts to +36.1°** |
 
 ![The screen of “Steer to 30°”, looking in a direction where the waves cancel out. On the left is the arrow sum toward +14.5°: 8 arrows each turn by 45° and make a loop back to where they started. On the right are an explanation that the waves cancel out in this direction, the wave figure, the pattern and the values](docs/images/arrows-en.png)
 
@@ -70,7 +71,7 @@ npm test
 npm run build
 ```
 
-The calculation in `src/engine/` is TypeScript that uses neither the DOM nor any outside library, so it also runs in Node.js. The settings of the five experiments are in [`src/samples/`](src/samples/).
+The calculation in `src/engine/` is TypeScript that uses neither the DOM nor any outside library, so it also runs in Node.js. The settings of the six experiments are in [`src/samples/`](src/samples/).
 
 ```ts
 import { currentOf, emissionsOf, fieldAt, openSession, play, readingOf, STANDARD, startSwitch } from './src/engine';

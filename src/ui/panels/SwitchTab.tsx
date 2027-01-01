@@ -36,6 +36,16 @@ export function SwitchTab({ player, act, target, onTarget, text }: SwitchTabProp
             {t.all}
           </Button>
         ) : null}
+        {why === 'frequency' ? (
+          <Button
+            onClick={() => {
+              act((p) => p.restoreFrequency());
+              start.current?.focus(); // このボタンは無くなる
+            }}
+          >
+            {text.frequency.restore}
+          </Button>
+        ) : null}
       </div>
       <p id={whyAt}>{why === null ? t.before : t.why[why]}</p>
       {why === 'switching' ? <p className="text-muted">{t.during}</p> : null}

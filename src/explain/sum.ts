@@ -1,5 +1,5 @@
 // 矢印の足し算と、位相差の読み方（docs/architecture.md 4.8・4.10）。文字は含まない。
-import { arrowsAt, type ArrowSum, phaseOf, type Setting } from '../engine';
+import { arrowsAt, type ArrowSum, atOriginal, phaseOf, type Setting } from '../engine';
 
 /** 丸めの誤差を同じとみなす幅（度） */
 const NEAR = 1e-9;
@@ -44,6 +44,6 @@ export function shapeOf(sum: ArrowSum, elements: number): Shape {
 export function unwrappedPhaseOf(setting: Setting): number | null {
   const { elements, spacing, steer } = setting;
   if (steer.by === 'phase') return null;
-  const { path } = gapOf(arrowsAt({ setting, active: elements }, steer.angle))!; // 道のりの差を打ち消す分だけ、ずらす
+  const { path } = gapOf(arrowsAt({ setting: atOriginal(setting), active: elements }, steer.angle))!; // 道のりの差を打ち消す分だけ、ずらす
   return Math.abs(path + phaseOf(spacing, steer)) < NEAR ? null : 0 - path;
 }

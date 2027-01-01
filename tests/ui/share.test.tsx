@@ -74,6 +74,22 @@ describe('共有 URL を開く（SHR-01〜03、STP-04）', () => {
     expect(seen()).toEqual({ ...opened, unit: '1 周期' }); // `Reset` で、1 区間は「1 周期」になる（4.4）
   });
 
+  it('周波数と、その欄も、URL のとおりに開く。Reset で、もとの周波数に戻る（SHR-04）', async () => {
+    showAt('v=2&e=squint-1&n=12&d=0.45&f=20&a=45&on=12&t=0&look=45&tab=freq');
+    const opened = seen();
+    expect(opened).toMatchObject({ experiment: 'squint-1', sliders: ['+45°', '+114.6°', '0.45', '12', '12/12', '+45°'], tab: '周波数' });
+    expect([written('周波数'), opened.meters['ビームの向き'], alert(), isOff('◀ Step Back')]).toEqual(['+20%', '+36.1°', null, true]);
+    await copy();
+    expect(last()).toBe('v=2&e=squint-1&n=12&d=0.45&f=20&a=45&on=12&t=0&look=45&tab=freq');
+    press('Reset');
+    expect([written('周波数'), isOff('Reset')]).toEqual(['0%', true]);
+    await copy();
+    expect(last()).toBe('v=2&e=squint-1&n=12&d=0.45&a=45&on=12&t=0&look=45&tab=freq');
+    choose('front-1');
+    await copy();
+    expect(last()).toBe('v=1&e=front-1&n=8&d=0.5&a=0&on=8&t=0'); // 使わなければ、v1.1.0 までと同じ文字
+  });
+
   it('設定を変えた URL でも、Reset は、URL の状態でなく、実験の初めに戻る', () => {
     showAt(textFor(stateOf(5, 0.7, { by: 'phase', phase: -77 }, { active: 3, tick: 9 }), {}, 'element', 'wide-1'));
     expect([experiment(), SLIDERS.map(written).slice(1, 5), chosen('1 区間')]).toEqual(['wide-1', ['−77°', '0.70', '5', '3/5'], '素子を足す']);
@@ -131,7 +147,7 @@ describe('共有 URL を開く（SHR-01〜03、STP-04）', () => {
     press('放射パターン');
     press('▶ Run');
     pass(1 + 16);
-    const BAD = [['v=2', 'newer'], ['v=1&e=front-1&n=99&d=0.5&a=0&on=8&t=0', 'out-of-range'], ['v=1&e=front-1&n=8&d=0.5&a=0&on=9&t=0', 'conflict'], ['v=1&e=x', 'unreadable'], ['%', 'unreadable']] as const;
+    const BAD = [['v=3', 'newer'], ['v=2&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=1&e=squint-1&n=12&d=0.45&a=45&on=12&t=0', 'unknown-experiment'], ['v=1&e=front-1&n=99&d=0.5&a=0&on=8&t=0', 'out-of-range'], ['v=1&e=front-1&n=8&d=0.5&a=0&on=9&t=0', 'conflict'], ['v=1&e=x', 'unreadable'], ['%', 'unreadable']] as const;
     for (const [text, problem] of BAD) {
       goTo(text);
       expect([alert(), experiment(), chosen('大きく見る図'), button('⏸ Pause').textContent, written('目標の角度')]).toEqual([`${T.problems[problem]}${T.same}`, 'steer-30-1', '放射パターン', '⏸ Pause', '+30°']);

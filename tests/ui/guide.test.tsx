@@ -5,10 +5,10 @@ import { type ExperimentId, EXPERIMENTS } from '../../src/samples';
 import { encodeShare } from '../../src/share/url';
 import type { View } from '../../src/share/view';
 import { TEXTS } from '../../src/text';
-import { FRONT_RUNNING, GUIDES, LACKS, OPENINGS, spaced } from '../guides';
+import { FRONT_RUNNING, guideOn, GUIDES, LACKS, OPENINGS, spaced } from '../guides';
 import { button, choose, clock, goTo, isOff, meters, parts, pass, press, region, show, slide, slider, written } from './page';
 
-// 実験を選んだときの見え方と、見どころの画面（UI-14・15、設計書 5.3・5.4）。出すかどうかの決まりと文の全部は guide.test.ts
+// 実験を選んだときの見え方と、見どころの画面（UI-14・15、設計書 5.3・5.4・6.8）。出すかどうかの決まりと文の全部は guide.test.ts
 
 const T = TEXTS.ja;
 /** 押してあるボタン。グループの名前で探す */
@@ -47,7 +47,7 @@ function lookNow(): string | null {
   pick('大きく見る図', '波の図');
   return pressed?.textContent ?? null;
 }
-/** 要件 7.2 の値を、画面の名前にしたもの */
+/** 要件 7.2・7.3 の値を、画面の名前にしたもの */
 const named = (view: View, unit: StepUnit) => ({
   figure: T.figures.titles[view.figure],
   show: T.wave.shows[view.show],
@@ -57,8 +57,8 @@ const named = (view: View, unit: StepUnit) => ({
 
 beforeEach(() => history.replaceState(null, '', '/'));
 
-describe('実験を選ぶと、見え方もその実験のものになる（UI-15、7.2）', () => {
-  /** 選ぶ前の画面。どれも、7.2 と違うものにしておく */
+describe('実験を選ぶと、見え方もその実験のものになる（UI-15、7.2・7.3）', () => {
+  /** 選ぶ前の画面。どれも、7.2・7.3 と違うものにしておく */
   const before: readonly (readonly [string, () => void])[] = [
     ['初めの画面', () => {}],
     ['図・見せ方・見る向き・値の欄を、どれも変えた後', () => {
@@ -88,7 +88,7 @@ describe('実験を選ぶと、見え方もその実験のものになる（UI-1
     const { time } = seen();
     pass(3);
     expect(clock()).toBe(time); // 止まっている
-    expect([lookNow(), written('見る向き')]).toEqual(view.look === 'beam' ? ['ビーム', meters()['ビームの向き']!.split(' ').at(-1)] : [null, '0°']);
+    expect([lookNow(), written('見る向き')]).toEqual(view.look === 'beam' ? ['ビーム', meters()['ビームの向き']!.split(' ').at(-1)] : [null, view.look === 45 ? '+45°' : '0°']);
   });
 
   it('速さ・言語・切り替える先の角度は、変えない', () => {
@@ -136,7 +136,8 @@ describe('見どころの画面（UI-14）', () => {
     if (language === 'en') pick('言語', 'English');
     const title = TEXTS[language].story.title;
     const [first, ...rest] = paragraphs(title);
-    const narrow = id === 'wide-1' ? `[${TEXTS[language].gap}${LACKS.folded[language]}]` : '';
+    const place = id === 'wide-1' ? LACKS.folded : id === 'squint-1' ? LACKS.below : null;
+    const narrow = place === null ? '' : `[${TEXTS[language].gap}${place[language]}]`;
     expect([first, rest.length]).toEqual([GUIDES[id][language] + narrow, 1]);
     // 見どころが消えると、段落はいつもの 2 つか 1 つに戻り、同じ段落が初めに来る
     const still = rest[0];
@@ -144,7 +145,7 @@ describe('見どころの画面（UI-14）', () => {
     expect([guide(title), paragraphs(title)[0]]).toEqual([null, still]);
   });
 
-  it.each(['front-1', 'steer-30-1', 'wide-1', 'cancel-1'] as const)('%s は、動いている間も、1 目盛りごとに見て消えない。言っているボタンとつまみも、画面にある', (id) => {
+  it.each(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'squint-1'] as const)('%s は、動いている間も、1 目盛りごとに見て消えない。言っているボタンとつまみも、画面にある', (id) => {
     show();
     choose(id);
     press('▶ Run');
@@ -268,6 +269,38 @@ describe('見どころの画面（UI-14）', () => {
     expect(guide()).toBe(`${GUIDES['wide-1'].ja}[${LACKS.folded.ja}]`);
     // 隠す境目は、つまみと同じ
     expect(slider('間隔').closest('.max-md\\:hidden')).not.toBeNull();
+  });
+
+  it('「周波数を変える」は、値の欄がほかのときだけ、欄の選び方を書く。わけの文と入れ替わる（P52）', () => {
+    show();
+    choose('squint-1');
+    const below = `[${LACKS.below.ja}]`; // 幅 768 ピクセル未満の窓だけ
+    expect(guide()).toBe(GUIDES['squint-1'].ja + below);
+    for (const [name, tab] of [['値', 'values'], ['素子ごと', 'each'], ['切り替え', 'change']] as const) {
+      pick('詳しい値', name);
+      expect(guide()).toBe(guideOn('squint-1', { tab }).ja + LACKS.tab.ja + below);
+      checkNamed();
+    }
+    pick('大きく見る図', '放射パターン');
+    pick('詳しい値', '周波数');
+    expect(guide()).toBe(GUIDES['squint-1'].ja + below);
+  });
+
+  it.each(OPENINGS.map(([id]) => id))('%s: 周波数を変えると、見どころが消え、解説に周波数が出る。「0% に戻す」と、切り替えの実験のほかは、また出る（P55）', (id) => {
+    show();
+    choose(id);
+    pick('詳しい値', '周波数');
+    const first = guide();
+    slide('周波数', -9);
+    expect([guide(), paragraphs().length, region('解説').querySelector('h2')!.textContent]).toEqual([null, 2, expect.stringContaining('周波数 −9%')]);
+    press('0% に戻す');
+    expect(guide()).toBe(id === 'switch-1' ? null : first);
+    if (id !== 'switch-1') return;
+    press('Reset');
+    expect(guide()).toBe(first);
+    slide('周波数', -9);
+    press('◀ Step Back');
+    expect(guide()).toContain(GUIDES[id].ja);
   });
 
   it('送ったまま、見どころが出るか消えるか、実験が替わると、初めから見せる。同じ見どころの間は、そのまま', () => {

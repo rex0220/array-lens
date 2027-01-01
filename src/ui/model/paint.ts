@@ -1,5 +1,5 @@
 // 波の図の色付け（UI-05・UI-07、docs/architecture.md 4.6、AD-17・19）。格子の値を、画素の色にする。React と DOM は使わない。
-import { createFieldGrid, type State, VIEW, waveWeights } from '../../engine';
+import { createFieldGrid, ratioOf, type State, VIEW, waveWeights } from '../../engine';
 import type { Show } from '../../share/view';
 
 export interface Painter {
@@ -53,8 +53,8 @@ export function createPainter(columns: number, rows: number): Painter {
     const y = (1 - (Math.floor(index / columns) + 0.5) / rows) * VIEW.depth;
     return Math.sqrt(Math.hypot(x, y) + SOFTENING);
   });
-  /** 山の線の太さの半分。0.8 画素を、位相に直したもの */
-  const half = (2 * Math.PI * VIEW.width * 0.8) / columns;
+  /** 山の線の太さの半分。0.8 画素を、もとの周波数での位相に直したもの */
+  const thickness = (2 * Math.PI * VIEW.width * 0.8) / columns;
 
   function paintMean(elements: number): void {
     const { cos, sin } = grid;
@@ -65,7 +65,9 @@ export function createPainter(columns: number, rows: number): Painter {
     }
   }
 
-  function paintWave({ setting: { elements }, tick, switching }: State): void {
+  function paintWave({ setting, tick, switching }: State): void {
+    const { elements } = setting;
+    const half = thickness * ratioOf(setting); // 波長が変わっても、画面では同じ太さにする（UI-18）
     const { cos, sin, first, last } = grid;
     const palette = PALETTES.wave;
     const weights = waveWeights(tick);

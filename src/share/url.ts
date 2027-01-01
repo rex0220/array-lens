@@ -1,4 +1,4 @@
-// 共有 URL の `#` の後ろ（SHR-01〜03、docs/architecture.md 4.13）。
+// 共有 URL の `#` の後ろ（SHR-01〜04、docs/architecture.md 4.13・6.9）。
 //
 // 同じ状態と見え方からは、いつも同じ文字ができる。読むときは、他人が作ったものとして検査し、例外は出さない。
 import { parseState, type State, type StepUnit } from '../engine';
@@ -19,11 +19,15 @@ export interface Shared {
 export type ShareProblem = 'unreadable' | 'newer' | 'unknown-experiment' | 'out-of-range' | 'conflict';
 export type ShareResult = { readonly ok: true; readonly shared: Shared } | { readonly ok: false; readonly problem: ShareProblem };
 
-const VERSION = '1';
+/** 書き方の版 */
+const VERSIONS = ['1', '2'] as const;
+type Version = (typeof VERSIONS)[number];
+/** 版 2 で足した、鍵と、値の欄と、実験（SHR-04）。版 1 では、どれも知らないもの */
+const ADDED: readonly string[] = ['f', 'freq', 'squint-1'];
 /** これより長い文字は読まない */
 const MAX_LENGTH = 2000;
 /** 書く順 */
-const KEYS = ['v', 'e', 'n', 'd', 'a', 'p', 'on', 't', 'fa', 'fp', 'k', 'look', 'fig', 'show', 'tab', 'unit'] as const;
+const KEYS = ['v', 'e', 'n', 'd', 'f', 'a', 'p', 'on', 't', 'fa', 'fp', 'k', 'look', 'fig', 'show', 'tab', 'unit'] as const;
 type Key = (typeof KEYS)[number];
 /** いつも書く鍵。ほかに、`a` と `p` のどちらか 1 つがいる */
 const NEEDED: readonly Key[] = ['v', 'e', 'n', 'd', 'on', 't'];
@@ -31,16 +35,20 @@ const NEEDED: readonly Key[] = ['v', 'e', 'n', 'd', 'on', 't'];
 /** 書いてないときの 1 区間 */
 const usualUnit = (isSwitching: boolean): StepUnit => (isSwitching ? 'period' : 'sixteenth');
 
+/** 書く版。足したものを 1 つでも使うときだけ、2 にする。使わなければ、v1.1.0 までと同じ文字になる（SHR-04） */
+const versionFor = (experiment: ExperimentId, tab: View['tab'], frequency = 0): Version => (frequency !== 0 || ADDED.includes(experiment) || ADDED.includes(tab) ? '2' : '1');
+
 /** `#` の後ろに書く文字を作る */
 export function encodeShare({ experiment, state: { setting, active, tick, switching }, view: { look, figure, show, tab }, unit }: Shared): string {
   const { steer } = setting;
   const from = switching?.from;
   /** 省くものは `null` */
   const values: Readonly<Record<Key, string | number | null>> = {
-    v: VERSION,
+    v: versionFor(experiment, tab, setting.frequency),
     e: experiment,
     n: setting.elements,
     d: setting.spacing,
+    f: setting.frequency ?? null,
     a: steer.by === 'angle' ? steer.angle : null,
     p: steer.by === 'phase' ? steer.phase : null,
     on: active,
@@ -72,7 +80,7 @@ function readLook(written: string | undefined): Look | null {
   return written !== undefined && WHOLE.test(written) ? readNumber(written, WHOLE) : readChoice(written, ['zero', 'side', 'beam'], 'beam');
 }
 
-/** `#` の後ろを読む（SHR-02）。調べる順は、設計書 4.13 の表のとおり */
+/** `#` の後ろを読む（SHR-02）。調べる順は、設計書 4.13 の表のとおり。版 1 の読み方は、v1.1.0 までと同じ（6.9） */
 export function decodeShare(text: string): ShareResult {
   const no = (problem: ShareProblem): ShareResult => ({ ok: false, problem });
 
@@ -82,28 +90,32 @@ export function decodeShare(text: string): ShareResult {
   if (values.size < items.length) return no('unreadable');
   // 版が違えば、ほかの鍵の意味も分からないので、先に見る
   const version = values.get('v') ?? '';
-  if (version !== VERSION) return no(/^[1-9]\d*$/.test(version) ? 'newer' : 'unreadable');
+  if (!(VERSIONS as readonly string[]).includes(version)) return no(/^[1-9]\d*$/.test(version) ? 'newer' : 'unreadable');
+  /** その版にあるもの */
+  const known = <T extends string>(all: readonly T[]): readonly T[] => (version === '1' ? all.filter((each) => !ADDED.includes(each)) : all);
 
   const read = (key: Key): string | undefined => values.get(key);
   const count = (...keys: readonly Key[]): number => keys.filter((key) => values.has(key)).length;
-  if (items.some(([key]) => !(KEYS as readonly string[]).includes(key)) || count(...NEEDED) < NEEDED.length || count('a', 'p') !== 1 || count('fa', 'fp') !== count('k')) return no('unreadable');
-  const experiment = EXPERIMENTS.find(({ id }) => id === read('e'))?.id;
+  if (items.some(([key]) => !(known(KEYS) as readonly string[]).includes(key)) || count(...NEEDED) < NEEDED.length || count('a', 'p') !== 1 || count('fa', 'fp') !== count('k')) return no('unreadable');
+  const experiment = known(EXPERIMENTS.map(({ id }) => id)).find((id) => id === read('e'));
   if (experiment === undefined) return no('unknown-experiment');
 
   const isSwitching = values.has('k');
   /** 書いてある数。読めなければ `null` */
-  const [elements, angle, phase, active, tick, fromAngle, fromPhase, elapsed] = (['n', 'a', 'p', 'on', 't', 'fa', 'fp', 'k'] as const).map((key) => (values.has(key) ? readNumber(read(key)!, WHOLE) : undefined));
+  const [elements, angle, phase, active, tick, fromAngle, fromPhase, elapsed, frequency] = (['n', 'a', 'p', 'on', 't', 'fa', 'fp', 'k', 'f'] as const).map((key) => (values.has(key) ? readNumber(read(key)!, WHOLE) : undefined));
   const spacing = readNumber(read('d')!, HUNDREDTHS);
   const look = readLook(read('look'));
   const figure = readChoice(read('fig'), FIGURES, FIRST_VIEW.figure);
   const show = readChoice(read('show'), SHOWS, FIRST_VIEW.show);
-  const tab = readChoice(read('tab'), TABS, FIRST_VIEW.tab);
+  const tab = readChoice(read('tab'), known(TABS), FIRST_VIEW.tab);
   const unit = readChoice<StepUnit>(read('unit'), isSwitching ? ['element', 'sixteenth'] : ['element'], usualUnit(isSwitching));
-  if ([elements, angle, phase, active, tick, fromAngle, fromPhase, elapsed, spacing].includes(null) || look === null || figure === null || show === null || tab === null || unit === null) return no('unreadable');
+  if ([elements, angle, phase, active, tick, fromAngle, fromPhase, elapsed, frequency, spacing].includes(null) || look === null || figure === null || show === null || tab === null || unit === null) return no('unreadable');
+  // 書き方は 1 通り。0% は書かず、足したものを使わなければ、版 1 で書く
+  if (frequency === 0 || version !== versionFor(experiment, tab, frequency ?? undefined)) return no('unreadable');
 
   const steerOf = (by: number | null | undefined, step: number | null | undefined): unknown => (by === undefined ? { by: 'phase', phase: step } : { by: 'angle', angle: by });
   const result = parseState({
-    setting: { elements, spacing, steer: steerOf(angle, phase) },
+    setting: { elements, spacing, steer: steerOf(angle, phase), ...(frequency === undefined ? {} : { frequency }) },
     active,
     tick,
     switching: isSwitching ? { from: steerOf(fromAngle, fromPhase), elapsed } : null,

@@ -1,5 +1,5 @@
 // 実験を選んだときに開くものと、実験の定義のままかどうか（UI-14・15、docs/architecture.md 5.3・5.4）。
-import { isSamePhase, type State, type StepUnit, type Steer } from '../engine';
+import { isSamePhase, ratioOf, type State, type StepUnit, type Steer } from '../engine';
 import { type ExperimentId, EXPERIMENTS } from '../samples';
 import type { Shared } from './url';
 import { FIRST_VIEW, type View } from './view';
@@ -11,6 +11,7 @@ const OPENINGS: Readonly<Record<ExperimentId, { readonly view: Partial<View>; re
   'wide-1': { view: { show: 'mean' }, unit: 'sixteenth' },
   'cancel-1': { view: { look: 0 }, unit: 'sixteenth' },
   'switch-1': { view: { tab: 'change' }, unit: 'period' },
+  'squint-1': { view: { look: 45, tab: 'freq' }, unit: 'sixteenth' },
 };
 
 /** 実験を選んだときに開くもの。共有 URL を読んだ結果と、同じ形（AD-26） */
@@ -31,6 +32,7 @@ export function isUntouched(experiment: ExperimentId, { setting, active, switchi
   return (
     setting.elements === elements &&
     setting.spacing === spacing &&
+    ratioOf(setting) === ratioOf(own.setting) &&
     isSame(setting.steer, steer) &&
     active === own.active &&
     (switching === null || own.switching === null ? switching === own.switching : switching.elapsed === own.switching.elapsed && isSame(switching.from, own.switching.from)) &&
@@ -42,12 +44,15 @@ export function isUntouched(experiment: ExperimentId, { setting, active, switchi
 export const NARROW_SPACING = 0.5;
 /** 「向きを切り替えた瞬間」で、手前と奥の向きが違って見えるまでの周期。見せるために選んだ値 */
 export const PERIODS_TO_SEE = 8;
+/** 「周波数を変える」で、ビームが動いたことが目で分かる、周波数の増減（%）。見せるために選んだ値 */
+export const FREQUENCY_TO_SEE = 20;
 
 /**
  * 見どころのとおりに押せないか、見えないわけ（P29・P37）。`element` と `period` は 1 区間が違う。`figure` は大きい図が違う。
- * `waves` は「平均の強さ」を見ている。`both` はその両方。`folded` は、使うつまみが、狭い窓で畳まれている
+ * `waves` は「平均の強さ」を見ている。`both` はその両方。`tab` は値の欄が違う（P52）。
+ * `folded` と `below` は、狭い窓だけのこと。使うつまみが、畳まれているか、図の下にある
  */
-export type Lack = 'element' | 'period' | 'figure' | 'waves' | 'both' | 'folded';
+export type Lack = 'element' | 'period' | 'figure' | 'waves' | 'both' | 'tab' | 'folded' | 'below';
 
 /** 実験の見どころに書くこと（UI-14） */
 export interface Guide {
@@ -60,6 +65,9 @@ export interface Guide {
   readonly angle: number;
   readonly spacing: typeof NARROW_SPACING;
   readonly periods: typeof PERIODS_TO_SEE;
+  readonly frequency: typeof FREQUENCY_TO_SEE;
+  /** 周波数を `frequency` だけ変えたときの、ビームの向き（度） */
+  readonly shifted: number;
   /** 書く順 */
   readonly lacks: readonly Lack[];
 }

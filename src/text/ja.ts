@@ -17,6 +17,7 @@ export const ja = {
     'wide-1': '間隔が広すぎる',
     'cancel-1': '正面を消す',
     'switch-1': '向きを切り替えた瞬間',
+    'squint-1': '周波数を変える',
   } satisfies Record<ExperimentId, string>,
   none: '無し',
   unsure: '決まらない',
@@ -94,6 +95,9 @@ export const ja = {
     wide: (angle: string, spacing: string) => `左右の ${angle} にも、正面と同じ強さのビームが出ています。「間隔」を ${spacing} まで狭くすると、正面の 1 本だけになります。`,
     cancel: '正面では、2 つの波の山と谷が重なって消えます。「位相差」を 0° に戻すと、正面がいちばん強くなります。',
     switched: (presses: number, angle: string) => `「Step ▶」を ${presses} 回押すと、手前の波は ${angle} へ、奥の波は、まだ正面へ進んでいます。すでに出た波は、曲げられません。`,
+    squint: (percent: string, before: string, now: string) => `「周波数」を ${percent} まで上げると、位相差はそのままなのに、ビームが ${before} から ${now} へ、正面の側に寄ります。`,
+    /** 欄が閉じているときは、書かない */
+    squintWhy: '波長が短くなり、同じ道のりの差でも、波のずれが大きくなるからです。',
     /** 見どころのとおりに押せないか、見えないときだけ足す（P29・P37） */
     lacks: {
       element: '「1 個から」は、「1 区間」を「素子を足す」にすると出ます。',
@@ -101,7 +105,9 @@ export const ja = {
       figure: '「波の図」を選ぶと見えます。',
       waves: '「波」を選ぶと、山が見えます。',
       both: '「波の図」の「波」で見えます。',
+      tab: '「切り替え」の隣の「周波数」を選ぶと、つまみが出ます。',
       folded: '「間隔」は、「ほかの操作」の中にあります。',
+      below: 'つまみは、図の下にあります。',
     } satisfies Record<Lack, string>,
   },
   /** 解説（4.11）。`place` は、`story.place` で作った「どの向きか」。いつも、文の頭か、「、」の後に置く */
@@ -178,6 +184,39 @@ export const ja = {
       title: '山が、正面でそろっています',
       body: (elements: number) => `${elements} 個の素子が、そろって波を出しています。正面では、どの素子からの道のりも同じなので、山と山が重なり、振れ幅は、素子 1 個のときの ${elements} 倍になります。`,
     },
+    /** 周波数がもとと違うとき（UI-19） */
+    drifted: {
+      moved: {
+        title: (percent: string, from: readonly string[], to: readonly string[]) => `周波数 ${percent} で、ビームが ${from.join(' と ')} から ${to.join(' と ')} へ動きました`,
+        same: (shift: string) => `隣を ${shift}ことは、変えていません。`,
+        path: (times: string, place: string, before: string, now: string) => `波長が ${times} 倍になったので、${place}では、道のりの分が ${before} から ${now} に変わり、ずらした分と打ち消し合わなくなりました。`,
+        now: (place: string) => `いま打ち消し合って、山がそろうのは、${place}です。`,
+      },
+      /** 動いた角度が、画面の数では分からないほど小さいとき */
+      still: {
+        title: (percent: string) => `周波数 ${percent} では、ビームはほとんど動きません`,
+        body: (times: string, angle: string) => `波長は ${times} 倍になりましたが、ビームは正面に近いので、${angle} から動いた角度は、0.1° より小さいです。`,
+      },
+      front: {
+        title: (percent: string) => `周波数 ${percent} でも、ビームは正面のままです`,
+        body: (ratio: string) => `正面では、どの素子からの道のりも同じなので、波長が変わっても、山がそろいます。ほかの向きでは、道のりの分が ${ratio} 倍になります。`,
+        width: (before: string, now: string) => `ビームの幅は、${before} から ${now} に変わりました。`,
+      },
+      gone: {
+        title: (percent: string, place: string, _isPair: boolean) => `周波数 ${percent} で、${place}のビームが無くなりました`,
+        body: (phase: string, times: string, most: string) => `波長が ${times} 倍になり、道のりの差で作れるずれは、${most} までになりました。ずらした分の ${phase} に足りないので、もとのビームは、真横を越えて無くなりました。`,
+      },
+      appears: {
+        title: (percent: string, place: string) => `周波数 ${percent} で、${place}にビームができました`,
+        body: (phase: string, before: string, times: string, now: string) => `もとの周波数では、道のりの差で作れるずれが ${before} までなので、ずらした分の ${phase} を打ち消せませんでした。波長が ${times} 倍になり、${now} まで作れるようになったので、打ち消し合う向きができました。`,
+      },
+      none: {
+        title: (percent: string) => `周波数 ${percent} でも、波がそろう向きはありません`,
+        body: (phase: string, most: string) => `道のりの差で作れるずれは、いまの波長では ${most} までです。ずらした分の ${phase} は、もとの周波数でも、いまの周波数でも、打ち消せません。`,
+      },
+      others: (place: string) => `${place}でも波がそろい、同じ強さの、別の向きのビームになっています。`,
+      single: (percent: string) => `周波数を ${percent} に変えても、これは同じです。`,
+    },
     /** どの場面にも足すことがある文（PHY-05、DEF-02） */
     loose: 'ただし、波の図の範囲は近すぎて、まだビームにまとまっていません。',
     wrapped: { same: (one: string, other: string) => `波を ${one}のと、${other}のは、同じことです。`, later: (phase: string) => `${phase} ずつ遅らせる`, earlier: (phase: string) => `${phase} ずつ早める`, none: 'ずらさない' },
@@ -233,12 +272,15 @@ export const ja = {
       mean: '遠くで弱まる分は、戻しています。素子のすぐ近くは、いちばん明るい色で止めます。裏側にも同じ波が出ますが、描いていません。',
     } satisfies Record<Show, string>,
     front: '新しい波の先',
+    /** 周波数がもとと違うときの、長さの目盛り（UI-18） */
+    scale: 'もとの 5 波長',
   },
   pattern: {
     name: (look: string) => `放射パターン。${look}`,
     /** 単純にした点（PHY-05・06） */
     note: '十分に遠い所での強さ（dB）。波の図の範囲は近いので、同じにはなりません。裏側にも同じ形で出ますが、描いていません。押した向きが「見る向き」になります。',
     before: '破線は、切り替えの前です。',
+    original: '破線は、もとの周波数のときです。',
   },
   arrows: {
     name: (look: string) => `矢印の足し算。${look}`,
@@ -252,7 +294,7 @@ export const ja = {
   },
   values: {
     title: '詳しい値',
-    tabs: { values: '値', each: '素子ごと', change: '切り替え' } satisfies Record<Tab, string>,
+    tabs: { values: '値', each: '素子ごと', change: '切り替え', freq: '周波数' } satisfies Record<Tab, string>,
     /** 切り替えの間の断り */
     after: '切り替えた後の値です。',
     unwrapped: '折り返す前の位相差',
@@ -283,6 +325,18 @@ export const ja = {
       'same-phase': 'いまと同じ位相差になるので、切り替えても何も変わりません。ほかの角度を選んでください。',
     } satisfies Record<SwitchRefusal, string>,
     during: '止めると、新しい波の先が点線で出ます。その外は、まだ前の波だけです。白い線の無い帯では、前の波と新しい波が混ざっています。素子ごとに場所が違い、波の着く時がずれるためです。途中で設定を変えると、切り替えは終わります。',
+  },
+  /** 周波数（UI-16） */
+  frequency: {
+    slider: '周波数',
+    restore: '0% に戻す',
+    same: 'もとの周波数です。',
+    ratio: (ratio: string, wavelength: string) => `もとの ${ratio} 倍です。波長は ${wavelength} 倍になります。`,
+    from: 'もとの向き',
+    to: 'いまの向き',
+    moved: '動いた角度',
+    left: 'もとの向きの、いまの強さ',
+    note: '位相差と素子の強さは、周波数で変わらないものとしています。実物では、少し変わります。',
   },
   /** 眺める（UI-11） */
   gaze: {

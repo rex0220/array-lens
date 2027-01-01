@@ -1,5 +1,5 @@
 // 見る向きの決め方（docs/architecture.md 4.9、AD-20）。`State` には入れず、見え方として持つ。文字は含まない。
-import { type Emission, nullsOf, type Range, readingOf } from '../engine';
+import { atOriginal, type Emission, nullsOf, type Range, readingOf, type Setting } from '../engine';
 
 /** 設定を変えると付いていく決め方。ビーム・消える向き・サイドローブ */
 export const FOLLOWS = ['beam', 'zero', 'side'] as const;
@@ -25,16 +25,19 @@ const NEAR = 1e-9;
 const nearestTo = (target: number, angles: readonly number[]): number | null =>
   angles.reduce<number | null>((best, angle) => (best === null || Math.abs(angle - target) <= Math.abs(best - target) + NEAR ? angle : best), null);
 
-/** 「ビーム」の向き（度）。目標の角度か、位相差で決まる、正面にいちばん近い、そろう向き。無ければ正面 */
-export function beamAngleOf(emission: Emission): number {
-  const { steer } = emission.setting;
-  return steer.by === 'angle' ? steer.angle : (nearestTo(0, readingOf(emission).aligned) ?? 0);
-}
+/** ビームの向き（度）。左右に 2 つなら正の側。1 個だけ出しているときも、向きは決まっているので、全部を出したときのもの */
+const beamOf = (setting: Setting): number | null => nearestTo(0, readingOf({ setting, active: setting.elements }).main);
+
+/** 見る向きの「ビーム」（度）。周波数を変えたら、ビームが動いた先。無ければ正面（4.9・6.7） */
+export const beamAngleOf = (setting: Setting): number => beamOf(setting) ?? 0;
+
+/** もとの周波数での、ビームの向き（度）。無ければ `null`。「目標の角度」のつまみは、いつもこれを示す（DEF-05、6.6） */
+export const targetOf = (setting: Setting): number | null => beamOf(atOriginal(setting));
 
 /** 見る向き。切り替えの間は、後の向きの emission を渡す */
 export function seenOf(emission: Emission, look: Look): Seen {
   if (typeof look === 'number') return { angle: look, isMissing: false };
-  const beam = beamAngleOf(emission);
+  const beam = beamAngleOf(emission.setting);
   if (look === 'beam') return { angle: beam, isMissing: false };
   const found = look === 'zero' ? nearestTo(beam, nullsOf(emission)) : (readingOf(emission).side?.angles.at(-1) ?? null);
   return { angle: found ?? beam, isMissing: found === null };

@@ -1,18 +1,18 @@
 // 再生と操作（STP-01〜04、UI-06、docs/architecture.md 4.4）。見え方と、切り替える先の角度は、画面の側に持つ。
 // React と DOM は使わない。過ぎた時間は、外から受け取る。
-import { changeActive, changeSetting, currentOf, openSession, play, reset, type Session, type Setting, startSwitch, type State, step, stepBack, type StepUnit, type SwitchRefusal } from '../../engine';
+import { changeActive, changeSetting, currentOf, openSession, play, ratioOf, reset, type Session, type Setting, startSwitch, type State, step, stepBack, type StepUnit, type SwitchRefusal } from '../../engine';
 import { type ExperimentId, EXPERIMENTS } from '../../samples';
 import { createClock } from './clock';
 
-/** 1 秒に動かす周期の数。1 より速くすると、点滅が速くなりすぎる（AD-19） */
+/** 1 秒に動かす周期の数。もとの周波数の周期で数える。1 より速くすると、点滅が速くなりすぎる（AD-19・32） */
 export const SPEEDS = [0.25, 0.5, 1] as const;
 export type Speed = (typeof SPEEDS)[number];
 
 export const UNITS = ['element', 'sixteenth', 'period'] as const satisfies readonly StepUnit[];
 
-/** 設定を変えるスライダー */
+/** 設定を変えるスライダー。「周波数」だけは、操作の欄でなく、値の欄にある（6.6） */
 export const SLIDERS = ['angle', 'phase', 'spacing', 'elements', 'active'] as const;
-export type SliderKey = (typeof SLIDERS)[number];
+export type SliderKey = (typeof SLIDERS)[number] | 'frequency';
 
 export interface Player {
   readonly experiment: ExperimentId;
@@ -39,6 +39,8 @@ export interface Player {
   startAtOne(): void;
   /** 「全部出す」。波を出す素子を全部にする。動いていれば、動いたままにする */
   startAll(): void;
+  /** 「0% に戻す」。周波数を、もとに戻す。動いていれば、動いたままにする */
+  restoreFrequency(): void;
   /** 「切り替えて動かす」。角度 angle への切り替えを始めて、動かす（UI-10） */
   switchTo(angle: number): void;
   /** `switchTo` ができないわけ。できるなら `null` */
@@ -147,6 +149,10 @@ export function createPlayer(first: ExperimentId): Player {
       drag = null;
       put(changeActive(session, currentOf(session).setting.elements));
     },
+    restoreFrequency() {
+      drag = null;
+      put(changeSetting(session, { ...currentOf(session).setting, frequency: 0 }));
+    },
     switchTo(angle) {
       const move = switched(angle);
       if (!move.ok) return;
@@ -189,7 +195,8 @@ export function createPlayer(first: ExperimentId): Player {
 
     advance(milliseconds) {
       if (running === null) return;
-      const ticks = clock.ticksFor(milliseconds, speed);
+      // 1 周期が 1/r 倍の長さになるので、1 秒の周期の数を r 倍にする。波の山が進む速さは変わらない（UI-18、AD-32）
+      const ticks = clock.ticksFor(milliseconds, speed * ratioOf(currentOf(session).setting));
       if (ticks > 0) put(play(session, ticks, drag?.id ?? running));
     },
   };

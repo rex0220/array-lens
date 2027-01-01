@@ -5,7 +5,7 @@ import { emissionsOf, readingOf, reset } from '../src/engine';
 import { explain, FOLLOWS } from '../src/explain';
 import { EXPERIMENTS } from '../src/samples';
 import { decodeShare, encodeShare, type Shared } from '../src/share/url';
-import { FIGURES, SHOWS, TABS } from '../src/share/view';
+import { FIGURES, SHOWS } from '../src/share/view';
 import { TEXTS, tellStory } from '../src/text';
 import { createPlayer, UNITS } from '../src/ui/model/player';
 import { type Readings, readingsOf } from './readings';
@@ -67,7 +67,8 @@ describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () =>
     const all = LINES.map(({ text }) => read(text));
     const seen = <T,>(pick: (shared: Shared) => T): Set<T> => new Set(all.map(pick));
     expect(new Set(LINES.map(({ text }) => text)).size).toBe(LINES.length);
-    expect(seen(({ experiment }) => experiment)).toEqual(new Set(EXPERIMENTS.map(({ id }) => id)));
+    // v1.0.0 にあった 5 つ。後の版で足した実験と欄は、その版の一覧で見る
+    expect(seen(({ experiment }) => experiment)).toEqual(new Set(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1']));
     const has = (...values: readonly (readonly [string, Set<unknown>, readonly unknown[]])[]): void => {
       for (const [name, set, wanted] of values) expect([name, wanted.filter((each) => !set.has(each))]).toEqual([name, []]);
     };
@@ -86,7 +87,7 @@ describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () =>
       ['見る向き', seen(({ view }) => view.look), [...FOLLOWS, -90, 0, 90]],
       ['図', seen(({ view }) => view.figure), FIGURES],
       ['波の見せ方', seen(({ view }) => view.show), SHOWS],
-      ['値の欄', seen(({ view }) => view.tab), TABS],
+      ['値の欄', seen(({ view }) => view.tab), ['values', 'each', 'change']],
       ['1 区間', seen(({ unit, state }) => `${state.switching === null ? '落ち着いた波' : '切り替え'} ${unit}`), [...UNITS.map((unit) => `切り替え ${unit}`), '落ち着いた波 element', '落ち着いた波 sixteenth']],
     );
   });

@@ -1,10 +1,10 @@
-// 5 つの実験（要件 7.1、設計書 3.10）。画面に出す順に並べる。
+// 6 つの実験（要件 7.1・7.3、設計書 3.10・6.8）。画面に出す順に並べる。
 //
 // 共有 URL に入る予定なので、公開した後は中身を変えない。直すときは `wide-2` のように足す（SHR-01）。
 // 後の版で標準の値を変えても意味が変わらないように、標準と同じ値も全部書く。
 import type { State } from '../engine';
 
-export type ExperimentId = 'front-1' | 'steer-30-1' | 'wide-1' | 'cancel-1' | 'switch-1';
+export type ExperimentId = 'front-1' | 'steer-30-1' | 'wide-1' | 'cancel-1' | 'switch-1' | 'squint-1';
 
 export interface Experiment {
   readonly id: ExperimentId;
@@ -48,6 +48,11 @@ const LIST: readonly Experiment[] = [
       tick: 0,
       switching: { from: { by: 'angle', angle: 0 }, elapsed: 0 },
     },
+  },
+  // 周波数を変える
+  {
+    id: 'squint-1',
+    state: { setting: { elements: 12, spacing: 0.45, steer: { by: 'angle', angle: 45 } }, active: 12, tick: 0, switching: null },
   },
 ];
 

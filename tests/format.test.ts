@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunks, decibels, degrees, fixed, plainDegrees, signed, sizeDegrees, trimmed, unbroken } from '../src/text/format';
+import { chunks, decibels, degrees, fixed, percent, plainDegrees, signed, sizeDegrees, sizesApart, trimmed, unbroken } from '../src/text/format';
 
 // 数の書き方（PHY-03、設計書 4.2）
 
@@ -17,6 +17,15 @@ describe('数の書き方', () => {
   it('大きさだけの角度と、終わりの 0 を省いた数（UI-08）', () => {
     expect([sizeDegrees(-90), sizeDegrees(55.623), sizeDegrees(0)]).toEqual(['90°', '55.6°', '0°']);
     expect([trimmed(0.25, 3), trimmed(0.1546, 3), trimmed(0.0044, 3), trimmed(1, 3), trimmed(100, 1), trimmed(10, 0)]).toEqual(['0.25', '0.155', '0.004', '1', '100', '10']);
+  });
+
+  it('周波数の増減には、符号と % を付ける（UI-16）', () => {
+    expect([20, -20, 1, 0].map(percent)).toEqual(['+20%', '−20%', '+1%', '0%']);
+  });
+
+  it('くらべる 2 つの大きさは、違うなら、違って見えるまで桁を増やす（UI-19）', () => {
+    const cases: readonly (readonly [number, number, string, string])[] = [[154.8, -155.88, '154.8°', '155.9°'], [87.984, 88, '87.98°', '88.00°'], [99.999, -100, '99.999°', '100.000°'], [180, 180, '180°', '180°'], [144, -180, '144°', '180°']];
+    for (const [one, other, ...wanted] of cases) expect(sizesApart(one, other)).toEqual(wanted);
   });
 
   it('折り返してもよい所で分ける。数は途中で折らず、つなぎの字は前の数から離さない（1E-04）', () => {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { arrowsAt, type Emission, readingOf } from '../../engine';
+import { arrowsAt, type Emission, ratioOf, readingOf } from '../../engine';
 import { type Follow, FOLLOWS, gapOf, type Look, seenOf } from '../../explain';
 import { type FigureKey, FIGURES, SHOWS, type View } from '../../share/view';
 import type { Text } from '../../text';
@@ -52,7 +52,7 @@ export function FigurePanel({ handle, brush, view, onView, text }: FiguresProps)
         </div>
         {figure === 'arrows' ? <SumLines emission={now} look={look} text={text} /> : null}
         <p className="figure-note scroll-pane shrink-0 text-xs leading-4 text-muted">
-          <Notes view={view} isSwitching={before !== null} text={text} />
+          <Notes view={view} isSwitching={before !== null} isShifted={ratioOf(now.setting) !== 1} text={text} />
         </p>
       </div>
     </Panel>
@@ -122,8 +122,8 @@ function SumLines({ emission, look, text }: Omit<LooksProps, 'onLook'>) {
 }
 
 /** 図の見かたと、単純にした点 */
-function Notes({ view: { figure, show }, isSwitching, text }: { readonly view: View; readonly isSwitching: boolean; readonly text: Text }): ReactNode {
-  if (figure === 'pattern') return `${isSwitching ? text.pattern.before + text.gap : ''}${text.pattern.note}`;
+function Notes({ view: { figure, show }, isSwitching, isShifted, text }: { readonly view: View; readonly isSwitching: boolean; readonly isShifted: boolean; readonly text: Text }): ReactNode {
+  if (figure === 'pattern') return `${isSwitching ? text.pattern.before + text.gap : isShifted ? text.pattern.original + text.gap : ''}${text.pattern.note}`;
   if (figure === 'arrows') {
     return (
       <>

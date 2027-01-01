@@ -39,6 +39,31 @@ function adding({ active, elements, main, decibels, width, fewer }: SceneOf<'add
   return [t.title(active), body, t.width(f.plainDegrees(width)), fewer !== null ? t.fewer(f.plainDegrees(fewer)) : active === 2 ? t.fewerNone : t.fewerUnsure];
 }
 
+/** これより小さい動きは、画面の数では分からないことがある（度） */
+const TINY = 0.1;
+
+/** 周波数を変えて、もとのビームがどうなったか（UI-19、6.7 の表） */
+function drifted({ frequency, ratio, from, to, phase, path, width, most, others }: SceneOf<'drifted'>, text: Text): ToldStory['paragraphs'] {
+  const { drifted: t } = text.story;
+  /** 波長が、もとの何倍か */
+  const times = f.fixed(1 / ratio, 2);
+  const by = f.percent(frequency);
+  const more = others.length === 0 ? [] : [t.others(placeOf(others, text))];
+  if (to.length === 0) {
+    const [reach, size] = f.sizesApart(most.now, phase); // ずらした分に、わずかに足りないこともある
+    return path === null ? [t.none.title(by), t.none.body(size, reach), ...more] : [t.gone.title(by, placeOf(from, text), from.length > 1), t.gone.body(size, times, reach), ...more];
+  }
+  if (path === null) return [t.appears.title(by, placeOf(to, text)), t.appears.body(f.sizeDegrees(phase), f.sizeDegrees(most.before), times, f.sizeDegrees(most.now)), ...more];
+  const place = from.at(-1)!;
+  if (place === 0) {
+    const widths = [width.before, width.now].flatMap((each) => (each === null ? [] : [f.plainDegrees(each)]));
+    const isChanged = widths.length === 2 && widths[0] !== widths[1];
+    return [t.front.title(by), t.front.body(f.fixed(ratio, 2)), ...(isChanged ? [t.front.width(widths[0]!, widths[1]!)] : []), ...more];
+  }
+  if (Math.abs(to.at(-1)! - place) < TINY) return [t.still.title(by), t.moved.same(shiftOf(phase, text)), t.still.body(times, f.degrees(place)), ...more];
+  return [t.moved.title(by, from.map(f.degrees), to.map(f.degrees)), t.moved.same(shiftOf(phase, text)), t.moved.path(times, placeOf([place], text), f.degrees(path.before), f.degrees(path.now)), t.moved.now(placeOf(to, text)), ...more];
+}
+
 /** 題と、1 段落めの文 */
 function sentencesOf(scene: Scene, text: Text): ToldStory['paragraphs'] {
   const { story: t } = text;
@@ -48,7 +73,9 @@ function sentencesOf(scene: Scene, text: Text): ToldStory['paragraphs'] {
     case 'spreading':
       return spreading(scene, text);
     case 'single':
-      return [t.single.title, t.single.body(f.decibels(scene.decibels), scene.elements)];
+      return [t.single.title, t.single.body(f.decibels(scene.decibels), scene.elements), ...(scene.frequency === 0 ? [] : [t.drifted.single(f.percent(scene.frequency))])];
+    case 'drifted':
+      return drifted(scene, text);
     case 'adding':
       return adding(scene, text);
     case 'pair':

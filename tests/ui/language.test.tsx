@@ -22,8 +22,8 @@ const expected = (id: string, language: 'ja' | 'en' = 'ja'): string[] => {
 /** 実験の初めの設定のままのとき。題のすぐ下に見どころ、その次に 1 段落めだけ（UI-14） */
 const opening = (id: ExperimentId, language: 'ja' | 'en' = 'ja'): string[] => {
   const [title, first] = expected(id, language).map(spaced);
-  const folded = id === 'wide-1' ? `${TEXTS[language].gap}${LACKS.folded[language]}` : ''; // 広い窓では、CSS で隠れる
-  return [title!, `${GUIDES[id][language]}${folded}`, first!];
+  const place = id === 'wide-1' ? LACKS.folded : id === 'squint-1' ? LACKS.below : null; // 広い窓では、CSS で隠れる
+  return [title!, `${GUIDES[id][language]}${place === null ? '' : TEXTS[language].gap + place[language]}`, first!];
 };
 const language = (): readonly [boolean, boolean, string] => [isPressed('日本語'), isPressed('English'), document.documentElement.lang];
 

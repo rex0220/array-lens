@@ -14,6 +14,7 @@ export const en: Text = {
     'wide-1': 'Spacing too wide',
     'cancel-1': 'Cancel the front',
     'switch-1': 'The moment it switches',
+    'squint-1': 'Change the frequency',
   },
   none: 'none',
   unsure: 'undefined',
@@ -80,13 +81,17 @@ export const en: Text = {
     wide: (angle, spacing) => `Beams as strong as the one straight ahead also appear ${angle} to each side. Move “Spacing” down to ${spacing}, and only the beam straight ahead is left.`,
     cancel: 'Straight ahead, the crests of one wave meet the troughs of the other and cancel out. Move “Phase step” back to 0°, and the waves are strongest straight ahead.',
     switched: (presses, angle) => `Press “Step ▶” ${presses} times. Near the antenna, the waves head toward ${angle}; farther out, they still head straight ahead. Waves that have left cannot be bent.`,
+    squint: (percent, before, now) => `Raise “Frequency” to ${percent}. The phase step stays the same, but the beam moves from ${before} to ${now}, closer to straight ahead.`,
+    squintWhy: 'The wavelength gets shorter, so the same difference in path shifts the waves more.',
     lacks: {
       element: 'For “Start at 1”, set “Section” to “Add element”.',
       period: 'Set “Section” to “1 period”.',
       figure: 'Choose “Wave figure” to see it.',
       waves: 'Choose “Waves” to see the crests.',
       both: 'Choose “Wave figure”, then “Waves”.',
+      tab: 'Choose “Frequency”, next to “Switch”, to see the slider.',
       folded: '“Spacing” is under “More controls”.',
+      below: 'The slider is below the figure.',
     },
   },
   story: {
@@ -160,6 +165,37 @@ export const en: Text = {
       title: 'The crests line up straight ahead',
       body: (elements) => `All ${elements} elements send their waves together. Straight ahead, the paths from all of them are equally long, so crest falls on crest and the amplitude is ${elements} times that of 1 element.`,
     },
+    drifted: {
+      moved: {
+        title: (percent, from, to) => `Frequency ${percent} moves the ${from.length > 1 ? 'beams' : 'beam'} from ${listed(from)} to ${listed(to)}`,
+        same: (shift) => `Each wave is still sent ${shift} than the one to its left.`,
+        path: (times, place, before, now) => `The wavelength is ${times} times what it was, so ${place} the path changed from ${before} to ${now} and no longer cancels the phase step.`,
+        now: (place) => `They now cancel, and the crests line up, ${place}.`,
+      },
+      still: {
+        title: (percent) => `Frequency ${percent} hardly moves the beam`,
+        body: (times, angle) => `The wavelength is ${times} times what it was, but the beam is so close to straight ahead that it moves by less than 0.1° from ${angle}.`,
+      },
+      front: {
+        title: (percent) => `Frequency ${percent} leaves the beam straight ahead`,
+        body: (ratio) => `Straight ahead, the paths from all the elements are equally long, so the crests line up at any wavelength. In other directions, the path becomes ${ratio} times as large.`,
+        width: (before, now) => `The beam width changed from ${before} to ${now}.`,
+      },
+      gone: {
+        title: (percent, place, isPair) => `At ${percent} frequency, the ${isPair ? 'beams' : 'beam'} ${place} ${isPair ? 'are' : 'is'} gone`,
+        body: (phase, times, most) => `The wavelength is ${times} times what it was, so the difference in path can now cancel at most ${most}. The phase step is ${phase}, so the original beam has moved past the side and is gone.`,
+      },
+      appears: {
+        title: (percent, place) => `At ${percent} frequency, the waves now line up ${place}`,
+        body: (phase, before, times, now) => `At the original frequency, the difference in path could cancel at most ${before}, not the phase step of ${phase}. The wavelength is ${times} times what it was, and up to ${now} can be canceled, so the waves now line up.`,
+      },
+      none: {
+        title: (percent) => `At ${percent} frequency, the waves still do not line up`,
+        body: (phase, most) => `At this wavelength, the difference in path can cancel at most ${most}. The phase step of ${phase} cannot be canceled in any direction, either now or at the original frequency.`,
+      },
+      others: (place) => `The waves also line up ${place}, with the same strength.`,
+      single: (percent) => `This stays the same when the frequency changes to ${percent}.`,
+    },
     loose: 'However, the wave figure is too close to the antenna for the waves to have gathered into a beam.',
     wrapped: { same: (one, other) => `Sending each wave ${one} is the same as sending it ${other}.`, later: (phase) => `${phase} later`, earlier: (phase) => `${phase} earlier`, none: 'with no step' },
     toward: {
@@ -206,11 +242,13 @@ export const en: Text = {
       mean: 'The loss with distance is made up for. Very near an element, the color stops at its brightest. The same waves also go out behind, but are not drawn.',
     },
     front: 'front of the new waves',
+    scale: '5 wavelengths at 0%',
   },
   pattern: {
     name: (look) => `Radiation pattern. ${look}`,
     note: 'Strength far enough away (dB). The wave figure covers a nearer range, so the two are not the same. The same shape also goes out behind, but is not drawn. The direction you press becomes “Look toward”.',
     before: 'The dashed line is before the switch.',
+    original: 'The dashed line is at the original frequency.',
   },
   arrows: {
     name: (look) => `Arrow sum. ${look}`,
@@ -223,7 +261,7 @@ export const en: Text = {
   },
   values: {
     title: 'Details',
-    tabs: { values: 'Values', each: 'Each element', change: 'Switch' },
+    tabs: { values: 'Values', each: 'Each element', change: 'Switch', freq: 'Frequency' },
     after: 'These are the values after the switch.',
     unwrapped: 'Phase step before wrapping',
     aligned: 'Waves line up toward',
@@ -249,6 +287,17 @@ export const en: Text = {
       'same-phase': 'The phase step would be the same as now, so switching would change nothing. Choose another angle.',
     },
     during: 'When paused, a dotted line shows the front of the new waves. Beyond it are still only the old waves. In the band without white lines, old and new waves are mixed, because the elements are in different places and their waves arrive at different times. Changing a setting ends the switch.',
+  },
+  frequency: {
+    slider: 'Frequency',
+    restore: 'Back to 0%',
+    same: 'This is the original frequency.',
+    ratio: (ratio, wavelength) => `${ratio} times the original. Wavelength: ${wavelength} times.`,
+    from: 'Original direction',
+    to: 'Direction now',
+    moved: 'Moved by',
+    left: 'Strength now, original direction',
+    note: 'Phase step and element strength stay the same here. In a real antenna, they change a little.',
   },
   gaze: {
     title: 'Just watch',

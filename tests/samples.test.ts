@@ -10,7 +10,7 @@ const stateOf = (id: string) => {
 };
 const rounded = (value: number | null): number | null => (value === null ? null : Math.round(value * 10) / 10 + 0);
 
-describe('5 つの実験（7.1、設計書 3.10）', () => {
+describe('6 つの実験（7.1・7.3、設計書 3.10・6.8）', () => {
   // エンジンの関数は、渡した値も凍結することがあるので、使う前に確かめる
   it('中まで凍結してある（ENG-05）', () => {
     for (const experiment of EXPERIMENTS) {
@@ -22,7 +22,7 @@ describe('5 つの実験（7.1、設計書 3.10）', () => {
   });
 
   it('画面に出す順に並ぶ', () => {
-    expect(EXPERIMENTS.map(({ id }) => id)).toEqual(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1']);
+    expect(EXPERIMENTS.map(({ id }) => id)).toEqual(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1', 'squint-1']);
   });
 
   it.each(EXPERIMENTS.map(({ id, state }) => [id, state] as const))('%s は、状態の検査を通る', (_, state) => {
@@ -37,7 +37,9 @@ describe('5 つの実験（7.1、設計書 3.10）', () => {
       [4, 1.2, ['angle', 0], 4, 0, null],
       [2, 0.5, ['phase', 180], 2, 0, null],
       [8, 0.5, ['angle', 30], 8, 0, { from: { by: 'angle', angle: 0 }, elapsed: 0 }],
+      [12, 0.45, ['angle', 45], 12, 0, null],
     ]);
+    for (const { state } of EXPERIMENTS) expect(state.setting).not.toHaveProperty('frequency'); // 初めは、どれも、もとの周波数（AD-29）
   });
 
   it.each([
@@ -46,6 +48,7 @@ describe('5 つの実験（7.1、設計書 3.10）', () => {
     ['wide-1', [0], 10.9, 'appears'],
     ['cancel-1', [-90, 90], null, 'appears'],
     ['switch-1', [30], 14.8, 'none'],
+    ['squint-1', [45], 13.5, 'none'],
   ])('%s のメインローブは %j、幅は %d、グレーティングローブは %s。図の中でまとまる', (id, main, width, grating) => {
     const reading = readingOf(emissionsOf(stateOf(id)).now);
     expect([reading.main, rounded(reading.width), reading.grating, reading.gathers]).toEqual([main, width, grating, true]);

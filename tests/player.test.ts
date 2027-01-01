@@ -3,7 +3,7 @@ import { currentOf, endOfSwitch, type State } from '../src/engine';
 import { type ExperimentId, EXPERIMENTS } from '../src/samples';
 import { createPlayer, type Player, SLIDERS, type SliderKey, SPEEDS } from '../src/ui/model/player';
 
-// 再生と操作（STP-01〜04、UI-06、AD-25、設計書 4.4）
+// 再生と操作（STP-01〜04、UI-06・16・18、AD-25・32、設計書 4.4・6.5・6.6）
 
 const startOf = (id: ExperimentId): State => EXPERIMENTS.find((each) => each.id === id)!.state;
 const positionOf = ({ session }: Player): number => session.position;
@@ -16,7 +16,9 @@ const pass = (player: Player, ticks: number): void => {
 };
 /** 「記録の数、動いているか、1 区間」 */
 const shape = (player: Player): readonly [records: number, isRunning: boolean, unit: string] => [player.session.states.length, player.isRunning, player.unit];
-const SOME: Readonly<Record<SliderKey, readonly [number, number, number]>> = { angle: [5, 12, 40], phase: [-20, 7, 100], spacing: [0.6, 0.75, 1.2], elements: [7, 5, 4], active: [6, 3, 4] };
+const SOME: Readonly<Record<SliderKey, readonly [number, number, number]>> = { angle: [5, 12, 40], phase: [-20, 7, 100], spacing: [0.6, 0.75, 1.2], elements: [7, 5, 4], active: [6, 3, 4], frequency: [-3, 11, 20] };
+/** 設定のつまみの全部。操作の欄の 5 本と、値の欄の「周波数」 */
+const KEYS: readonly SliderKey[] = [...SLIDERS, 'frequency'];
 
 describe('開いたとき（UI-06）', () => {
   it.each(EXPERIMENTS)('$id: 初めの状態で止まっている。切り替えの間なら、1 区間は「1 周期」', ({ id, state }) => {
@@ -34,8 +36,8 @@ describe('開いた回数と、設定が変わった回数（SHR-01、4.13）', 
       move();
       return player.changes - changes;
     };
-    for (const move of [() => player.slide('angle', 20), () => player.slide('angle', 0), () => player.stepBack(), () => player.reset(), () => player.switchTo(30), () => player.open('front-1'), () => player.open('front-1', { state: startOf('front-1'), unit: 'element' })]) expect(grown(move)).toBeGreaterThan(0);
-    for (const move of [() => player.slide('angle', 0), () => player.step(), () => player.slide('active', 3), () => player.startAll(), () => player.setUnit('element'), () => player.setSpeed(0.5), () => (player.run(), pass(player, 70)), () => player.pause(), () => player.stepBack()]) expect(grown(move)).toBe(0);
+    for (const move of [() => player.slide('angle', 20), () => player.slide('angle', 0), () => player.slide('frequency', 20), () => player.restoreFrequency(), () => player.stepBack(), () => player.reset(), () => player.switchTo(30), () => player.open('front-1'), () => player.open('front-1', { state: startOf('front-1'), unit: 'element' })]) expect(grown(move)).toBeGreaterThan(0);
+    for (const move of [() => player.slide('angle', 0), () => player.slide('frequency', 0), () => player.restoreFrequency(), () => player.step(), () => player.slide('active', 3), () => player.startAll(), () => player.setUnit('element'), () => player.setSpeed(0.5), () => (player.run(), pass(player, 70)), () => player.pause(), () => player.stepBack()]) expect(grown(move)).toBe(0);
   });
 });
 
@@ -202,6 +204,7 @@ const PLACES: readonly (readonly [string, () => Player])[] = [
   ['動いている', () => made('front-1', (player) => { player.run(); pass(player, 9); })],
   ['切り替えの間', () => made('switch-1', (player) => { player.run(); pass(player, 70); })],
   ['素子を足している途中', () => made('front-1', (player) => { player.setUnit('element'); player.startAtOne(); player.step(); })],
+  ['周波数がもとと違う', () => made('squint-1', (player) => { player.slide('frequency', -12); player.step(); })],
 ];
 function made(id: ExperimentId, prepare: (player: Player) => void): Player {
   const player = createPlayer(id);
@@ -227,7 +230,7 @@ describe('どの操作も、4.4 の表のとおり（STP-01〜04）', () => {
       }
     });
 
-    it.each(SLIDERS)('スライダー「%s」: 押してから離すまでが 1 件。動きは変えない', (key) => {
+    it.each(KEYS)('スライダー「%s」: 押してから離すまでが 1 件。動きは変えない', (key) => {
       const player = begin();
       const [before, position, isRunning] = [player.state, positionOf(player), player.isRunning];
       player.hold(key);
@@ -295,6 +298,9 @@ describe('向きの切り替え（UI-10、4.4・4.10）', () => {
       // 間隔 1 では、−30° と 30° の位相差は、どちらも ±180°
       [made('steer-30-1', (player) => player.slide('spacing', 1)), -30, 'same-phase'],
       [made('front-1', (player) => { player.slide('active', 3); player.run(); }), -30, 'not-all-active'],
+      // 周波数のわけは、素子と、同じ位相差のわけより先（6.6）
+      [made('steer-30-1', (player) => player.slide('frequency', 5)), -30, 'frequency'],
+      [made('steer-30-1', (player) => { player.slide('active', 3); player.slide('frequency', 5); player.run(); }), 30, 'frequency'],
     ];
     for (const [player, angle, why] of cases) {
       const [session, isRunning] = [player.session, player.isRunning];
@@ -387,7 +393,7 @@ describe('ドラッグ（AD-25、STP-02）', () => {
     expect(player.state.switching?.elapsed).toBe(64);
   });
 
-  const all = [...OPERATIONS.map(([name, operate]) => [name, operate] as const), ['「全部出す」', (player: Player) => player.startAll()] as const, ['「切り替えて動かす」', (player: Player) => player.switchTo(-20)] as const];
+  const all = [...OPERATIONS.map(([name, operate]) => [name, operate] as const), ['「全部出す」', (player: Player) => player.startAll()] as const, ['「0% に戻す」', (player: Player) => player.restoreFrequency()] as const, ['「切り替えて動かす」', (player: Player) => player.switchTo(-20)] as const];
   it.each(all)('ドラッグの途中で「%s」をすると、ドラッグは終わり、押さえたままのスライダーは、押し直すまで効かない', (_, operate) => {
     const player = createPlayer('steer-30-1');
     player.step();
@@ -438,6 +444,123 @@ describe('ドラッグ（AD-25、STP-02）', () => {
   });
 });
 
+describe('周波数のつまみと、「0% に戻す」（UI-16・18、STP-02、設計書 6.5・6.6）', () => {
+  it.each([[-20, 0.8], [-1, 0.99], [1, 1.01], [20, 1.2]])('増減が %d なら、同じ時間に進む目盛りが %d 倍になる。波の山が進む速さは変わらない（UI-18、AD-32）', (frequency, ratio) => {
+    for (const speed of SPEEDS) {
+      const player = createPlayer('switch-1');
+      player.slide('frequency', frequency);
+      player.setSpeed(speed);
+      player.run();
+      let total = 0;
+      let before = player.state.tick;
+      for (let count = 0; count < 600; count += 1) {
+        player.advance(1000 / 60);
+        total += (player.state.tick - before + 64) % 64;
+        before = player.state.tick;
+      }
+      expect(Math.abs(total - 10 * 64 * speed * ratio), `${speed}`).toBeLessThanOrEqual(1);
+      // 1 秒に進む距離は、周期の数 × いまの波長（もとの 1/r 倍）
+      expect(total / 64 / ratio / 10).toBeCloseTo(speed, 2);
+    }
+  });
+
+  it('動いている途中で変えると、その時から速さが変わる。端数は、次のコマに回す', () => {
+    const player = createPlayer('front-1');
+    player.run();
+    pass(player, 10);
+    player.slide('frequency', -20);
+    const from = player.state.tick;
+    pass(player, 5); // 5 × 0.8 = 4
+    expect([from, player.state.tick, player.isRunning]).toEqual([10, 14, true]);
+    player.restoreFrequency();
+    pass(player, 5);
+    expect([player.state.tick, player.isRunning]).toEqual([19, true]);
+  });
+
+  it('Step の 1/16 周期は、どの周波数でも 4 目盛り（P42）', () => {
+    for (const frequency of [-20, 0, 20]) {
+      const player = createPlayer('squint-1');
+      player.slide('frequency', frequency);
+      player.step();
+      expect(player.state.tick).toBe(4);
+    }
+  });
+
+  it('「0% に戻す」: 1 件で、項目ごと無くなる。動きと 1 区間は変えない。0% では、何も変えない', () => {
+    for (const isRunning of [false, true]) {
+      const player = createPlayer('squint-1');
+      player.setUnit('element');
+      player.slide('frequency', 20);
+      if (isRunning) player.run();
+      pass(player, 6);
+      const [before, position] = [player.state, positionOf(player)];
+      player.restoreFrequency();
+      expect([player.state, positionOf(player), player.isRunning, player.unit]).toEqual([{ ...before, setting: startOf('squint-1').setting }, position + 1, isRunning, 'element']);
+      expect(settingOf(player)).not.toHaveProperty('frequency');
+      const { session } = player;
+      player.restoreFrequency();
+      expect(player.session).toBe(session);
+      pass(player, 4);
+      player.pause();
+      for (let count = 0; count < (isRunning ? 2 : 1); count += 1) player.stepBack();
+      expect(player.state).toEqual(before);
+    }
+  });
+
+  it('ドラッグして 0% に戻し、状態の全部が始めたときと同じなら、記録は増えない。切り替えの間に始めたら、切り替えが終わるので、1 件増える（2A-02）', () => {
+    const drag = (player: Player): number => {
+      const position = positionOf(player);
+      player.hold('frequency');
+      for (const value of [1, 9, -4, 0]) player.slide('frequency', value);
+      player.release('frequency');
+      return positionOf(player) - position;
+    };
+    expect(drag(createPlayer('squint-1'))).toBe(0);
+    const player = createPlayer('switch-1');
+    expect([drag(player), player.state.switching, settingOf(player)]).toEqual([1, null, startOf('switch-1').setting]);
+    player.stepBack();
+    expect(player.state).toEqual(startOf('switch-1'));
+  });
+
+  it('周波数を変えると切り替えが終わり、1 区間は「1/16 周期」になる。0% に戻しても、切り替えは戻らない（P55）', () => {
+    const player = createPlayer('switch-1');
+    player.slide('frequency', 3);
+    player.restoreFrequency();
+    expect([player.state.switching, player.unit, settingOf(player)]).toEqual([null, 'sixteenth', startOf('switch-1').setting]);
+    player.reset();
+    expect([player.state, player.unit]).toEqual([startOf('switch-1'), 'period']);
+  });
+
+  it('Reset と、実験を選ぶと、もとの周波数に戻る', () => {
+    const player = createPlayer('squint-1');
+    player.slide('frequency', 20);
+    player.reset();
+    expect(player.state).toEqual(startOf('squint-1'));
+    player.slide('frequency', 20);
+    player.open('front-1');
+    expect(player.state).toEqual(startOf('front-1'));
+  });
+
+  it('周波数のドラッグ中は、ほかの 5 本が動かない。ほかの 1 本のドラッグ中は、周波数が動かない（UI-03、AD-25）', () => {
+    for (const other of SLIDERS) for (const [held, second] of [['frequency', other], [other, 'frequency']] as const) {
+      const player = createPlayer('front-1');
+      player.hold(held);
+      player.slide(held, SOME[held][0]);
+      const { state } = player;
+      player.hold(second);
+      player.slide(second, SOME[second][1]);
+      expect(player.state, `${held} → ${second}`).toBe(state);
+      player.release(second);
+      player.slide(held, SOME[held][2]);
+      expect(player.state).not.toEqual(state);
+      player.release(held);
+      player.hold(second);
+      player.slide(second, SOME[second][1]);
+      expect(positionOf(player)).toBe(2);
+    }
+  });
+});
+
 describe('どんな順の操作でも（STP-02・03、UI-06）', () => {
   it('でたらめに 4,000 回操作しても、例外が出ず、「1 周期」は切り替えの間だけで、Step Back は 1 つ前の記録に戻る', () => {
     let seed = 11;
@@ -447,12 +570,13 @@ describe('どんな順の操作でも（STP-02・03、UI-06）', () => {
     };
     const player = createPlayer('switch-1');
     for (let count = 0; count < 4000; count += 1) {
-      const key = SLIDERS[pick(SLIDERS.length)]!;
-      const chosen = pick(12);
+      const key = KEYS[pick(KEYS.length)]!;
+      const chosen = pick(13);
       if (chosen < 6) OPERATIONS[pick(OPERATIONS.length - 1)]![1](player);
       else if (chosen === 6) player.open(EXPERIMENTS[pick(EXPERIMENTS.length)]!.id);
       else if (chosen === 7) player.hold(key);
       else if (chosen === 8) player.release(key);
+      else if (chosen === 12) player.restoreFrequency();
       else if (chosen === 9) player.setUnit((['element', 'sixteenth', 'period'] as const)[pick(3)]!);
       else if (key === 'active') player.slide(key, 1 + pick(settingOf(player).elements));
       else player.slide(key, SOME[key][pick(3)]!);

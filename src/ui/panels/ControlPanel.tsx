@@ -1,9 +1,9 @@
-import { phaseOf, type Range, RANGES, readingOf, TICKS_PER_PERIOD } from '../../engine';
-import { beamAngleOf, type Look, LOOK_RANGE, seenOf } from '../../explain';
+import { phaseOf, type Range, RANGES, TICKS_PER_PERIOD } from '../../engine';
+import { type Look, LOOK_RANGE, seenOf, targetOf } from '../../explain';
 import type { Text } from '../../text';
 import { degrees, fixed } from '../../text/format';
 import type { PlayerHandle } from '../hooks/use-player';
-import { type SliderKey, SLIDERS, SPEEDS, UNITS } from '../model/player';
+import { SLIDERS, SPEEDS, UNITS } from '../model/player';
 import { Button, Segments } from './Button';
 import { Slider } from './Slider';
 
@@ -26,20 +26,19 @@ interface Row {
   readonly isDerived?: boolean;
 }
 
-/** 設定を変える 5 本のスライダーに出すもの（DEF-01・02・04） */
-function rowsOf({ player: { state }, text }: Pick<ControlPanelProps, 'player' | 'text'>): Readonly<Record<SliderKey, Row>> {
+/** 操作の欄の、設定を変える 5 本のスライダーに出すもの（DEF-01・02・04・05） */
+function rowsOf({ player: { state }, text }: Pick<ControlPanelProps, 'player' | 'text'>): Readonly<Record<(typeof SLIDERS)[number], Row>> {
   const { setting, active } = state;
   const { elements, spacing, steer } = setting;
-  const emission = { setting, active };
   const phase = phaseOf(spacing, steer);
-  const angle = beamAngleOf(emission);
+  const angle = targetOf(setting);
   const { min, max } = RANGES.angle;
   const isByAngle = steer.by === 'angle';
   return {
     angle: {
       range: RANGES.angle,
-      value: Math.round(Math.max(min, Math.min(max, angle))),
-      written: isByAngle || readingOf(emission).aligned.length > 0 ? degrees(angle) : text.none, // そろう向きが無いとき
+      value: Math.round(Math.max(min, Math.min(max, angle ?? 0))),
+      written: angle === null ? text.none : degrees(angle),
       isDerived: !isByAngle,
     },
     phase: { range: RANGES.phase, value: Math.round(phase), written: degrees(phase), isDerived: isByAngle },

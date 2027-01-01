@@ -5,7 +5,7 @@ import { advance, switchTo } from '../src/engine/state';
 import { createPainter } from '../src/ui/model/paint';
 import { luminanceOf } from './flash/counter';
 
-// 波の図の色付け（UI-02・03・05・07、設計書 4.6、AD-17・19）
+// 波の図の色付け（UI-02・03・05・07・18、設計書 4.6・6.5、AD-17・19）
 
 const angle = (value: number): Steer => ({ by: 'angle', angle: value });
 const make = (elements: number, spacing: number, steer: Steer = angle(0), active = elements, tick = 0): State => ({ setting: { elements, spacing, steer }, active, tick, switching: null });
@@ -84,6 +84,28 @@ describe('「波」の色（UI-05、AD-17）', () => {
       else weak += 1;
     }
     expect([wrong, strong > 10, weak > 50]).toEqual([0, true, true]);
+  });
+
+  it('線の太さは、周波数を変えても、画面では同じ（UI-18）', () => {
+    for (const frequency of [-20, 0, 20]) {
+      const state: State = { ...make(8, 0.5, angle(0), 8, 5), setting: { elements: 8, spacing: 0.5, steer: angle(0), ...(frequency === 0 ? {} : { frequency }) } };
+      painter.paint(state, 'wave');
+      let [worst, count] = [0, 0];
+      const seen = new Set<number>();
+      for (const index of SOME) {
+        const { value, turns } = crestAt(state, index);
+        const depth = depthOf(state, index, value);
+        // いまの 1 波長は、もとの 1/r 倍で、もとの 1 波長は 20 画素
+        const pixels = (Math.abs(turns) * 20) / (1 + frequency / 100);
+        if (depth < 0.625 || pixels > 2) continue; // 波の強い所だけ
+        const [plain, blue] = [expected(WAVE, (depth + 1) / 2)[2]!, colorAt(index)[2]!];
+        const share = (blue - plain) / (240 - plain);
+        worst = Math.max(worst, Math.abs(share - Math.max(0, Math.min(1, 1.5 - pixels / 0.8)))); // 半分の 0.8 画素の、0.5 倍までが真っ白で、1.5 倍で消える
+        seen.add(Math.round(share * 4));
+        count += 1;
+      }
+      expect([worst < 0.1, count > 50, seen.size], `${frequency}%: ${worst} ${count}`).toEqual([true, true, 5]);
+    }
   });
 
   it('明るさは、値の順に、谷 < 0 < 山と増える。谷と 0 の差は、点滅に数えない 0.1 より小さい（P23）', () => {

@@ -18,11 +18,21 @@ export const degrees = (value: number): string => `${signed(value, Math.abs(valu
 /** 左右や前後を言葉で書くときの、角度の大きさ */
 export const sizeDegrees = (value: number): string => degrees(Math.abs(value)).replace('+', '');
 
+/** くらべる 2 つの角度の大きさ。違うのに同じ数に見えるなら、違いが見えるまで、どちらも桁を増やす */
+export function sizesApart(...values: readonly [one: number, other: number]): readonly [one: string, other: string] {
+  const [one, other] = values.map(Math.abs) as [number, number];
+  const digits = [1, 2, 3, 4].find((each) => fixed(one, each) !== fixed(other, each)) ?? 1;
+  return digits === 1 ? [sizeDegrees(one), sizeDegrees(other)] : [`${fixed(one, digits)}°`, `${fixed(other, digits)}°`];
+}
+
 /** 幅のように、向きの無い角度 */
 export const plainDegrees = (value: number): string => `${fixed(value, 1)}°`;
 
 /** 終わりの 0 を省いた、小数 digits 桁まで */
 export const trimmed = (value: number, digits: number): string => fixed(value, digits).replace(/(\.\d*?)0*$/, (_, kept: string) => (kept === '.' ? '' : kept));
+
+/** 周波数の、もとからの増減 */
+export const percent = (value: number): string => `${signed(value)}%`;
 
 export const decibels = (value: number): string => `${fixed(value, 1)} dB`;
 

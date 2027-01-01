@@ -1,5 +1,5 @@
 import { type ComponentProps, type ReactNode, useId, useLayoutEffect, useRef } from 'react';
-import type { State } from '../../engine';
+import { ratioOf, type State } from '../../engine';
 import type { Show } from '../../share/view';
 import type { Text } from '../../text';
 import { type PlayerHandle, useShown } from '../hooks/use-player';
@@ -121,7 +121,7 @@ function Overlay({ state, isRunning, angle, isSmall, frame, size, text }: Overla
           <path d={`M${place({ x: 8, y: 0.7 })}L${place({ x: 13, y: 0.7 })}M${place({ x: 8, y: 0.4 })}L${place({ x: 8, y: 1 })}M${place({ x: 13, y: 0.4 })}L${place({ x: 13, y: 1 })}`} className="stroke-ink" strokeWidth={1.5} />
           {width < 230 * zoom ? null : (
             <Note at={placed({ x: 13.2, y: 0.9 })} anchor="end">
-              {text.wavelengths('5')}
+              {ratioOf(state.setting) === 1 ? text.wavelengths('5') : text.wave.scale}
             </Note>
           )}
         </>

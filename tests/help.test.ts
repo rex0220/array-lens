@@ -106,10 +106,10 @@ describe('案内の文（HLP-04）', () => {
 
 describe('案内の中身（HLP-02、GEN-04）', () => {
   // 画面の見どころ（UI-14）と、案内の見どころは、長さが違っても、同じことを言う
-  it('5 つの実験の見どころは、画面の見どころが言うことを、どれも言っている', () => {
+  it('6 つの実験の見どころは、画面の見どころが言うことを、どれも言っている', () => {
     const SAID: Readonly<Record<Language, readonly (readonly string[])[]>> = {
-      ja: [['アンテナは動かないまま、ビームの向きが変わります'], ['丸く広がる波が、', '細いビームにまとまっていきます'], ['左右の 56.4° にも、', '同じ強さのビームが出', '0.50 まで狭くすると、正面の 1 本だけになります'], ['正面では、', '山と谷が重なって消えます', 'を 0° に戻すと、正面がいちばん強くなります'], ['すでに出た波は、曲げられません', 'まだ正面へ']],
-      en: [['the beam turns while the antenna stays still'], ['aves that spread in circles gather into a narrow beam'], ['56.4° to each side', 'only the beam straight ahead is left'], ['traight ahead, ', 'cancel out', 'back to 0°, and the waves are strongest straight ahead'], ['cannot be bent', 'still']],
+      ja: [['アンテナは動かないまま、ビームの向きが変わります'], ['丸く広がる波が、', '細いビームにまとまっていきます'], ['左右の 56.4° にも、', '同じ強さのビームが出', '0.50 まで狭くすると、正面の 1 本だけになります'], ['正面では、', '山と谷が重なって消えます', 'を 0° に戻すと、正面がいちばん強くなります'], ['すでに出た波は、曲げられません', 'まだ正面へ'], ['+20% まで上げると、', 'はそのままなのに、ビームが 45° から 36.1° へ、正面の側に寄ります', '波長が短くなり、同じ道のりの差でも、波のずれが大きくなるからです']],
+      en: [['the beam turns while the antenna stays still'], ['aves that spread in circles gather into a narrow beam'], ['56.4° to each side', 'only the beam straight ahead is left'], ['traight ahead, ', 'cancel out', 'back to 0°, and the waves are strongest straight ahead'], ['cannot be bent', 'still'], ['to +20%. The ', ' stays the same, but the beam moves from 45° to 36.1°, closer to straight ahead', 'The wavelength gets shorter, so the same difference in path shifts the waves more']],
     };
     for (const language of BOTH) {
       const { rows } = HELP_TEXTS[language].start.experiments;
@@ -134,10 +134,10 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
     const { screen, moving, start } = HELP_TEXTS[language];
     const shown = [t.story.title, ...Object.values(t.figures.titles), t.looks.title, ...Object.values(t.looks.names), t.meters.title, ...Object.values(t.values.tabs)];
     expect(shown.filter((name) => !told(screen).has(name))).toEqual([]);
-    const { controls: c, sliders, switching, gaze, share } = t;
+    const { controls: c, sliders, switching, frequency, gaze, share } = t;
     const { look, ...settings } = sliders;
     expect(look).toBe(t.looks.title);
-    const controls = [c.run, c.pause, c.speed, c.step, c.unit, c.one, c.stepBack, c.reset, ...Object.values(settings), switching.target, switching.start, switching.all, gaze.open, share.copy];
+    const controls = [c.run, c.pause, c.speed, c.step, c.unit, c.one, c.stepBack, c.reset, ...Object.values(settings), switching.target, switching.start, switching.all, frequency.slider, frequency.restore, gaze.open, share.copy];
     expect(controls.filter((name) => !told(moving).has(name))).toEqual([]);
     const row = (name: string, sections: readonly HelpSection[]) => sections.flatMap(({ rows }) => rows).find(([first]) => namesIn(first).includes(name))!;
     expect(namesIn(row(c.unit, moving)[1])).toEqual(Object.values(c.units));
@@ -147,6 +147,7 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
     const { aligned, side: strongest, spill, gathers, width: long, target, unwrapped } = t.values;
     expect(namesIn(row(t.values.tabs.values, screen)[1])).toEqual([aligned, strongest, spill, gathers, long, target, unwrapped]);
     expect(namesIn(row(t.values.tabs.each, screen)[1])).toEqual([t.looks.title, ...t.values.columns.slice(1)]);
+    expect(namesIn(row(t.values.tabs.freq, screen)[1])).toEqual([frequency.from, frequency.to, frequency.moved, frequency.left]);
     // 狭い窓で畳む操作
     expect(namesIn(start.notes[1]!).filter((name) => name !== c.more).sort()).toEqual([c.speed, c.reset, sliders.spacing, sliders.elements, sliders.active, sliders.look].sort());
   });
@@ -295,10 +296,10 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expectTurning(player.state);
     expectWords(step(9), ['[Step ▶] を 8 回', '1 回押すたびに、新しい波が 1 波長ずつ', '8 回押した所', '手前の波は 30° へ'], ['[Step ▶] 8 times', 'go 1 wavelength farther', 'After 8 presses', 'toward 30°']);
   },
-  '5 つの実験の見どころ': () => {
-    expect(EXPERIMENTS).toHaveLength(5);
-    expectWords((texts) => texts.start.experiments.heading, ['5 つの実験'], ['the 5 experiments']);
-    const [front, steer, wide, cancel, turning] = (['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1'] as const).map(stateOf) as [State, State, State, State, State];
+  '6 つの実験の見どころ': () => {
+    expect(EXPERIMENTS).toHaveLength(6);
+    expectWords((texts) => texts.start.experiments.heading, ['6 つの実験'], ['the 6 experiments']);
+    const [front, steer, wide, cancel, turning, squint] = EXPERIMENTS.map(({ state }) => state) as [State, State, State, State, State, State];
     const side = f.decibels(decibelsOf(readingIn(front).side!.strength));
     expect(readingIn(front).phase).toBe(0);
     expectWords(look(0), [`${front.setting.elements} 個の素子`, `は ${widthIn(front)} です`, `${side} です`], [`The ${front.setting.elements} elements`, `is ${widthIn(front)}`, `${side} at the strongest`]);
@@ -329,6 +330,17 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     };
     expect([strongest(later), strongest(steer)].map((angle) => angle.toFixed(1))).toEqual(['31.9', '31.9']);
     expectWords(look(4), ['30° へのビームに切り替えます', '8 周期たつと、アンテナから 5 波長の所では 30° へのビーム', '16 波長の所は、まだ正面'], ['switched to a beam toward 30°', 'after 8 periods, you see the new beam toward 30° at 5 wavelengths', 'still the old beam straight ahead at 16 wavelengths']);
+
+    // 周波数を上げると、正面の側に寄る（7.3）。位相差は、そのまま
+    const raised = withSetting(squint, { frequency: RANGES.frequency.max });
+    const [from, to] = [squint, raised].map((state) => readingIn(state).main[0]!) as [number, number];
+    expect([from, readingIn(raised).phase]).toEqual([45, readingIn(squint).phase]);
+    expect(to).toBeGreaterThan(0);
+    expect(to).toBeLessThan(from);
+    const [percent, before, after] = [f.percent(raised.setting.frequency!), f.sizeDegrees(from), f.sizeDegrees(to)];
+    const weaker = f.decibels(decibelsOf(arrowsAt(emissionsOf(raised).now, from).strength));
+    const apart = f.fixed(squint.setting.spacing, 2);
+    expectWords(look(5), [`${squint.setting.elements} 個の素子を、${apart} 波長ずつ`, `右へ ${before} に`, `${percent} まで上げると`, `${before} から ${after} へ、正面の側に`, `${weaker} まで下がります`], [`${squint.setting.elements} elements stand ${apart} wavelengths apart`, `points ${before} to the right`, `to ${percent}`, `from ${before} to ${after}, closer to straight ahead`, `drops to ${weaker}`]);
   },
   画面の見かた: () => {
     // 切り替えの間のほかは、おしまいの段落が、見る向きのこと
@@ -396,7 +408,19 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect([still.whyNotSwitch(30), still.whyNotSwitch(-30)]).toEqual(['same-phase', null]);
     still.slide('active', 3);
     expect(still.whyNotSwitch(-30)).toBe('not-all-active');
-    expectWords(rowOf('moving', 2, 1), ['位相差を一度に変えて'], []);
+    expectWords(rowOf('moving', 2, 1), ['位相差を一度に変えて', '始められるのは、もとの周波数のときだけ'], ['only at the original frequency']);
+    // 周波数。位相差は変わらず、斜めのビームの向きだけがずれる。戻しても、動いたまま（UI-16）
+    const { min, max } = RANGES.frequency;
+    const tuned = createPlayer('steer-30-1');
+    tuned.slide('frequency', max);
+    expect([readingIn(tuned.state).phase, tuned.whyNotSwitch(-30)]).toEqual([90, 'frequency']);
+    expect(readingIn(tuned.state).main[0]!).toBeLessThan(29);
+    expect(readingIn(withSetting(stateOf('front-1'), { frequency: max })).main).toEqual([0]);
+    tuned.run();
+    tuned.restoreFrequency();
+    expect([tuned.isRunning, tuned.state.setting.frequency ?? 0, readingIn(tuned.state).main, tuned.whyNotSwitch(-30)]).toEqual([true, 0, [30], null]);
+    expectWords(rowOf('moving', 3, 0), [`${f.percent(min)} から ${f.percent(max)} まで`, '斜めに向けたビームは、向きがずれます'], [`from ${f.percent(min)} to ${f.percent(max)}`, 'a beam steered to the side shifts']);
+    expectWords(rowOf('moving', 3, 1), ['動いていれば、動いたまま'], ['If it is running, it keeps running']);
   },
   ことば: () => {
     // 波は、1 周期に 1 波長

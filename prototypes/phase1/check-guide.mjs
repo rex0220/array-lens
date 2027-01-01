@@ -1,5 +1,5 @@
 // 使い方の案内を、本物の Chrome で、キーと、マウスと、指で使う（HLP-01〜04、REL-04、設計書 4.14・5.4・5.5、付録 B.11・B.16）。並びは check-help.mjs。
-// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。3. 5 つの実験の見どころを、画面から読み、書いてあるとおりに、キーだけで操作する。
+// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。3. 6 つの実験の見どころを、画面から読み、書いてあるとおりに、キーだけで操作する。
 // 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/check-guide.mjs [ja / en] [幅] [高さ]。つまみが畳まれる狭い窓（390 844）でも動かす
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -129,7 +129,7 @@ async function followSteps(language) {
   }
 }
 
-/** 5 つの実験の見どころ（5.4）。文を画面から読み、書いてある回数と値のとおりに、キーだけで操作して、結果を見る */
+/** 6 つの実験の見どころ（5.4・6.8）。文を画面から読み、書いてある回数と値のとおりに、キーだけで操作して、結果を見る */
 async function followGuides(language) {
   await start(language);
   const T = TEXTS[language], { controls: C, sliders: S, meters: M } = T, N = T.experiments;
@@ -175,7 +175,14 @@ async function followGuides(language) {
   same(`${at('switch-1')}: 点線が出て、向きは前と後の 2 つ`, [parseFloat((await clock()).replace(/[^\d.]/g, '')), await see(`return document.querySelectorAll('.figure [data-part=front]').length`), await meter(M.beam)], [8, 1, '0° → +30°']);
   await press(C.reset); same(`${at('switch-1')}: Reset で、また出る`, await told(), GUIDES['switch-1'][language]);
   await press(C.run); await rest(400); same(`${at('switch-1')}: 動かすと消える`, await told(), null); await press(C.pause);
-  console.log(`${language}: 5 つの見どころのとおりに操作した${isFolded ? '（つまみが畳まれる窓）' : ''}`);
+
+  await choose(T.experiment, N['squint-1']);
+  const squint = GUIDES['squint-1'][language] + (isFolded ? T.gap + LACKS.below[language] : '');
+  same(`${at('squint-1')}: 出ている`, [await told(), await meter(M.beam)], [squint, '+45°']);
+  const held = await meter(M.phase); await reach(T.frequency.slider, 'label'); /* 欄のボタンも、同じ名前 */ for (let i = 0; i < 20; i += 1) await key('ArrowRight', { ms: 3 }); await rest(80);
+  same(`${at('squint-1')}: 位相差はそのままで、正面の側に寄る`, [await value(), await meter(M.phase), await meter(M.beam), await told()], ['+20%', held, '+36.1°', null]);
+  await press(T.frequency.restore); same(`${at('squint-1')}: 0% に戻すと、また出る`, [await told(), await meter(M.beam)], [squint, '+45°']);
+  console.log(`${language}: 6 つの見どころのとおりに操作した${isFolded ? '（つまみが畳まれる窓）' : ''}`);
 }
 
 try {

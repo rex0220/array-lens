@@ -1,5 +1,6 @@
 // 解説の場面と、書く値（UI-08、docs/architecture.md 4.11）。文字は含まない。文は src/text/story.ts が作る。
-import { arrowsAt, decibelsOf, type Emission, emissionsOf, phaseOf, type Reading, readingOf, type Setting, type State, TICKS_PER_PERIOD } from '../engine';
+import { arrowsAt, atOriginal, decibelsOf, type Emission, emissionsOf, phaseOf, type Reading, readingOf, type Setting, type State, TICKS_PER_PERIOD } from '../engine';
+import { type Drift, driftOf } from './drift';
 import { type Follow, type Look, seenOf } from './look';
 import { type Gap, gapOf, type Shape, shapeOf, unwrappedPhaseOf } from './sum';
 
@@ -7,7 +8,9 @@ import { type Gap, gapOf, type Shape, shapeOf, unwrappedPhaseOf } from './sum';
 export type Scene =
   /** 切り替えた瞬間と、途中。`periods` は、切り替えてからの周期の数で、波が進んだ波長の数と同じ。`before` と `now` は、ビームの向き */
   | { readonly kind: 'switched' | 'spreading'; readonly periods: number; readonly before: readonly number[]; readonly now: readonly number[] }
-  | { readonly kind: 'single'; readonly elements: number; readonly decibels: number }
+  /** `frequency` は、周波数の増減（%） */
+  | { readonly kind: 'single'; readonly elements: number; readonly decibels: number; readonly frequency: number }
+  | ({ readonly kind: 'drifted' } & Drifted)
   /** 一部だけ出している。`width` と `fewer` は、いまの幅と、1 個少ないときの幅。決まらなければ `null` */
   | { readonly kind: 'adding'; readonly active: number; readonly elements: number; readonly main: readonly number[]; readonly decibels: number; readonly width: number | null; readonly fewer: number | null }
   /** 左右に同じ数ずつ。`angles` は、そろう向きのすべて。`isOdd` は、素子の数が奇数か */
@@ -21,6 +24,26 @@ export type Scene =
   /** `phase` は、±180° に折り返す前の値。正なら遅らせる。`path` は、隣との道のりの差 */
   | { readonly kind: 'steered'; readonly angle: number; readonly phase: number; readonly path: number }
   | { readonly kind: 'front'; readonly elements: number };
+
+/** 周波数がもとと違うときに書く値（UI-19、6.7）。`before` は、もとの周波数のとき */
+export interface Drifted extends Pick<Drift, 'ratio' | 'from' | 'to'> {
+  /** 増減（%） */
+  readonly frequency: number;
+  /** ずらした分。±180° に折り返す前の値。正なら遅らせる */
+  readonly phase: number;
+  /** もとのビームの向きでの、隣との道のりの分（度）。左右に 2 つなら、正の側。もとのビームが無ければ `null` */
+  readonly path: Change<number> | null;
+  /** ビームの幅。決まらなければ `null` */
+  readonly width: Change<number | null>;
+  /** 道のりの差で作れる、いちばん大きいずれ（度） */
+  readonly most: Change<number>;
+  /** 同じ強さの、別の向きのビーム */
+  readonly others: readonly number[];
+}
+interface Change<T> {
+  readonly before: T;
+  readonly now: T;
+}
 
 /** 2 段落め。見る向きの、矢印の足し算 */
 export interface Toward {
@@ -57,12 +80,36 @@ const spacingBelow = (edge: number): number => (Math.ceil(edge * 100 - 1e-9) - 1
 /** ビームが 1 本だけになる間隔の境目。目標の角度か位相差の、操作しているほうを変えずに狭くする */
 const edgeOf = ({ steer }: Setting): number => (steer.by === 'angle' ? 1 / (1 + Math.abs(sinDegrees(steer.angle))) : 1 - Math.abs(steer.phase) / 360);
 
-function settledScene(emission: Emission, { aligned, main, width, grating, spill, phase }: Reading): Scene {
+/** 周波数がもとと違う場面。素子を足している途中でも、別の向きにビームがあっても、これにする（P53） */
+function driftedScene(emission: Emission, frequency: number, { aligned, width, phase }: Reading): Scene {
   const { setting, active } = emission;
-  const { elements, spacing, steer } = setting;
+  const original = { setting: atOriginal(setting), active };
+  const { ratio, from, to } = driftOf(emission);
+  const place = from.at(-1);
+  const pathOf = (each: Emission, angle: number): number => gapOf(arrowsAt(each, angle))!.path;
+  const most = 360 * setting.spacing;
+  return {
+    kind: 'drifted',
+    frequency,
+    ratio,
+    from,
+    to,
+    phase: unwrappedPhaseOf(setting) ?? phase,
+    path: place === undefined ? null : { before: pathOf(original, place), now: pathOf(emission, place) },
+    width: { before: readingOf(original).width, now: width },
+    most: { before: most, now: most * ratio },
+    others: aligned.filter((angle) => !to.includes(angle)),
+  };
+}
+
+function settledScene(emission: Emission, reading: Reading): Scene {
+  const { setting, active } = emission;
+  const { elements, spacing, steer, frequency = 0 } = setting;
+  const { aligned, main, width, grating, spill, phase } = reading;
   const [only] = main;
   const decibels = decibelsOf((active / elements) ** 2); // 出している波が、そろう向きで
-  if (active === 1) return { kind: 'single', elements, decibels };
+  if (active === 1) return { kind: 'single', elements, decibels, frequency };
+  if (frequency !== 0) return driftedScene(emission, frequency, reading);
   if (only === undefined) return { kind: 'none', phase, most: 360 * spacing };
   if (active < elements) return { kind: 'adding', active, elements, main, decibels, width, fewer: readingOf({ setting, active: active - 1 }).width };
   if (main.length > 1) return { kind: 'pair', angles: aligned, isOdd: elements % 2 === 1 };
