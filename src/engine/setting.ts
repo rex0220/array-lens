@@ -18,6 +18,8 @@ export interface Setting {
   readonly frequency?: number;
   /** 端の強さ（%）。両端の素子の振れ幅。どの素子も 100% なら、100 と書かずに、項目ごと書かない（DEF-06、設計書 AD-35） */
   readonly edge?: number;
+  /** 集める距離（波長）。アレイの真ん中から、波の山をそろえたい点まで。「遠く」なら、項目ごと書かない（DEF-07、設計書 AD-44） */
+  readonly focus?: number;
 }
 
 /** もとの周波数の何倍か */
@@ -33,6 +35,12 @@ export function atOriginal(setting: Setting): Setting {
 export function atEven(setting: Setting): Setting {
   const { edge, ...even } = setting;
   return edge === undefined ? setting : frozen(even);
+}
+
+/** 集める距離だけを、「遠く」に戻した設定。「遠く」なら、渡された設定をそのまま返す */
+export function atFar(setting: Setting): Setting {
+  const { focus, ...far } = setting;
+  return focus === undefined ? setting : frozen(far);
 }
 
 /** 素子ごとの強さの控え。番号は、素子の数と端の強さから作る */
@@ -53,6 +61,10 @@ export function strengthsOf({ elements, edge = 100 }: Pick<Setting, 'elements' |
   STRENGTHS.set(key, strengths);
   return strengths;
 }
+
+/** 番号 0 から active 個の波が、すべてそろったときの強さ。どの素子も 100% で、全部を出していれば 1（PHY-13） */
+export const topOf = ({ setting, active }: { readonly setting: Setting; readonly active: number }): number =>
+  (strengthsOf(setting).slice(0, active).reduce((sum, strength) => sum + strength, 0) / setting.elements) ** 2;
 
 /** 切り替えの途中（PHY-08）。後の向きは、`Setting` のほうにある */
 export interface Switching {
@@ -87,6 +99,7 @@ export const RANGES = frozen({
   phase: { min: -180, max: 180, step: 1 },
   frequency: { min: -20, max: 20, step: 1 },
   edge: { min: 20, max: 100, step: 1 },
+  focus: { min: 4, max: 20, step: 1 },
 } satisfies Record<string, Range>);
 
 /** 標準の状態（DEF-01） */
@@ -141,6 +154,7 @@ const CHECKS = {
   phase: within(RANGES.phase),
   frequency: within(RANGES.frequency),
   edge: within(RANGES.edge),
+  focus: within(RANGES.focus),
   // 素子の数との比べは、`conflict` で調べる
   active: within({ min: 1, max: RANGES.elements.max, step: 1 }),
   tick: within({ min: 0, max: TICKS_PER_PERIOD - 1, step: 1 }),
@@ -159,6 +173,7 @@ const ORDER = [
   'setting.steer.phase',
   'setting.frequency',
   'setting.edge',
+  'setting.focus',
   'active',
   'tick',
   'switching',
@@ -243,12 +258,14 @@ export function parseState(value: unknown): StateResult {
   read.known(value, '', ['setting', 'active', 'tick', 'switching']);
 
   const outer = read.object(value, '', 'setting');
-  if (outer !== undefined) read.known(outer, 'setting', ['elements', 'spacing', 'steer', 'frequency', 'edge']);
+  if (outer !== undefined) read.known(outer, 'setting', ['elements', 'spacing', 'steer', 'frequency', 'edge', 'focus']);
   const elements = outer && read.number(outer, 'setting', 'elements');
   const spacing = outer && read.number(outer, 'setting', 'spacing');
   const steer = outer && read.steer(outer, 'setting', 'steer');
   const frequency = outer && Object.hasOwn(outer, 'frequency') ? read.number(outer, 'setting', 'frequency') : 0;
   const edge = outer && Object.hasOwn(outer, 'edge') ? read.number(outer, 'setting', 'edge') : 100;
+  const isFocused = outer !== undefined && Object.hasOwn(outer, 'focus'); // 「遠く」を表す数は無いので、書いてあれば、数でなければならない
+  const focus = isFocused ? read.number(outer, 'setting', 'focus') : undefined;
 
   const active = read.number(value, '', 'active');
   const tick = read.number(value, '', 'tick');
@@ -261,7 +278,8 @@ export function parseState(value: unknown): StateResult {
 
   // ほかの値との組み合わせ。関係する値に、ほかの誤りが無いときだけ調べる
   if (active !== undefined && elements !== undefined && (active > elements || (inner !== undefined && active < elements))) read.conflict('active');
-  if (inner !== undefined && frequency !== undefined && frequency !== 0) read.conflict('switching');
+  if (focus !== undefined && (steer?.by === 'phase' || (frequency !== undefined && frequency !== 0))) read.conflict('setting.focus'); // 集められるのは、目標の角度で操作し、もとの周波数のときだけ
+  if (inner !== undefined && ((frequency !== undefined && frequency !== 0) || focus !== undefined)) read.conflict('switching');
   if (from !== undefined && steer !== undefined && spacing !== undefined && isSamePhase(spacing, from, steer)) read.conflict('switching.from');
   if (elapsed !== undefined && elements !== undefined && spacing !== undefined && elapsed >= endOfSwitch({ elements, spacing })) read.conflict('switching.elapsed');
 
@@ -270,5 +288,5 @@ export function parseState(value: unknown): StateResult {
     return frozen({ ok: false, diagnostics: inOrder.concat(read.unknown) });
   }
   // 誤りが無ければ、すべての項目がそろっている
-  return frozen({ ok: true, state: { setting: { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }), ...(edge === 100 ? {} : { edge }) }, active, tick, switching: inner === undefined ? null : { from, elapsed } } as State });
+  return frozen({ ok: true, state: { setting: { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }), ...(edge === 100 ? {} : { edge }), ...(isFocused ? { focus } : {}) }, active, tick, switching: inner === undefined ? null : { from, elapsed } } as State });
 }

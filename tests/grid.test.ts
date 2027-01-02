@@ -10,6 +10,8 @@ const make = (elements: number, spacing: number, steer: Steer, active = elements
 const tuned = (state: State, frequency: number): State => ({ ...state, setting: { ...state.setting, frequency } });
 /** 端の強さだけを変えた状態 */
 const tapered = (state: State, edge: number): State => ({ ...state, setting: { ...state.setting, edge } });
+/** 集める距離だけを変えた状態 */
+const focused = (state: State, focus: number): State => ({ ...state, setting: { ...state.setting, focus } });
 const switched = (elements: number, spacing: number, ticks: number): State => advance(switchTo(make(elements, spacing, angle(-60)), { by: 'phase', phase: 100 }), ticks);
 
 const STATES: State[] = [
@@ -20,6 +22,7 @@ const STATES: State[] = [
   switched(12, 1.5, 1891),
   ...[-20, -1, 1, 20].flatMap((frequency) => [make(8, 0.5, angle(0)), make(12, 0.45, angle(45)), make(12, 1.5, angle(-60), 7)].map((state) => tuned(state, frequency))),
   ...[20, 40, 99].flatMap((edge) => [make(8, 0.5, angle(0)), tuned(make(12, 0.45, angle(45)), 20), make(12, 1.5, angle(-60), 7), switched(8, 0.5, 500)].map((state) => tapered(state, edge))),
+  ...[4, 8, 20].flatMap((focus) => [make(12, 0.6, angle(0)), tapered(make(12, 1.5, angle(-60), 7), 40), make(8, 1, angle(30)), make(8, 1, angle(-30))].map((state) => focused(state, focus))),
 ];
 
 const COLUMNS = 81;
@@ -89,6 +92,20 @@ describe('製品の大きさの格子（540×400）での、素子の近くと�
   it.each([20, 40, 70, 99])('素子のすぐ上でも、図の全部でも、差は 10⁻⁴ 倍まで。端の強さ %d（TST-06）', (edge) => {
     let worst = 0;
     for (const state of [make(2, 0.55, angle(0), 1), tuned(make(12, 0.45, angle(45)), 20), make(12, 1.45, angle(-60))].map((each) => tapered(each, edge))) {
+      grid.update(state);
+      for (let index = 0; index < columns * rows; index += index < columns * (rows - 12) ? 37 : 1) {
+        const [x, y] = centerOf(index % columns, Math.floor(index / columns));
+        const { aligned } = naiveField({ ...state.setting, active: state.active }, x, y, 0);
+        const [first, quarter] = [fieldAt(state, x, y).value, fieldAt({ ...state, tick: 16 }, x, y).value];
+        worst = Math.max(worst, Math.hypot((grid.cos[index] ?? Number.NaN) - first, (grid.sin[index] ?? Number.NaN) - quarter) / aligned);
+      }
+    }
+    expect(worst).toBeLessThan(1e-4);
+  });
+
+  it.each([4, 8, 20])('素子のすぐ上でも、図の全部でも、差は 10⁻⁴ 倍まで。集める距離 %d 波長（TST-08）', (focus) => {
+    let worst = 0;
+    for (const state of [make(2, 0.55, angle(0), 1), tapered(make(12, 0.6, angle(30)), 40), make(12, 1.45, angle(-60))].map((each) => focused(each, focus))) {
       grid.update(state);
       for (let index = 0; index < columns * rows; index += index < columns * (rows - 12) ? 37 : 1) {
         const [x, y] = centerOf(index % columns, Math.floor(index / columns));
@@ -240,6 +257,17 @@ describe('控えは、結果を変えない（ENG-03）', () => {
       { ...middle, setting: { ...middle.setting, edge: 41 } },
       { ...middle, setting: { ...middle.setting, edge: 20 } },
       middle, // 100% に戻す
+      focused(STANDARD, 8),
+      focused(STANDARD, 9),
+      STANDARD, // 「遠く」に戻す
+      focused(STANDARD, 9),
+      focused(make(8, 0.5, angle(1)), 9),
+      focused(tapered(make(8, 0.5, angle(1)), 40), 9),
+      focused(make(8, 1, angle(30)), 4),
+      focused(make(8, 1, angle(-30)), 4), // 遠くでは ±30° が同じ波になるが、集めている間は違う（5A-05）
+      focused(make(8, 1, angle(30)), 4),
+      make(8, 1, angle(30)),
+      middle,
     ];
     for (const state of steps) {
       grid.update(state);
@@ -247,7 +275,7 @@ describe('控えは、結果を変えない（ENG-03）', () => {
     }
   });
 
-  it('端の強さだけが変わったときは、足し直すだけで、素子ごとの波は作り直さない（設計書 AD-38、PRF-03）', () => {
+  it('端の強さや、集める距離だけが変わったときは、足し直すだけで、素子ごとの波は作り直さない（設計書 AD-38、PRF-03）', () => {
     const grid = createFieldGrid(COLUMNS, ROWS);
     grid.update(STANDARD);
     /** 素子からの距離を測り直した回数。素子ごとの波を作るときだけ、点の数だけ測る */
@@ -261,6 +289,8 @@ describe('控えは、結果を変えない（ENG-03）', () => {
       }
     };
     expect([tapered(STANDARD, 40), tapered(STANDARD, 20), STANDARD].map(measured)).toEqual([0, 0, 0]);
+    // 集める距離と、集めたままの角度も。集める点から素子までの 8 つの道のりだけを測る（設計書 9.4、PRF-04）
+    expect([focused(STANDARD, 8), focused(STANDARD, 4), focused(make(8, 0.5, angle(9)), 4), STANDARD].map(measured)).toEqual([8, 8, 8, 0]);
     expect(measured({ ...STANDARD, setting: { ...STANDARD.setting, spacing: 0.6 } })).toBeGreaterThan(COLUMNS * ROWS);
   });
 

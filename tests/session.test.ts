@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  atFar,
+  atOriginal,
   changeActive,
   changeSetting,
   currentOf,
@@ -234,6 +236,75 @@ describe('端の強さを変える（DEF-06、STP-01・02・04、PHY-08、TST-06
   });
 });
 
+describe('集める距離を変える（DEF-07、STP-01・02・04、PHY-08、TST-08）', () => {
+  /** null は「遠く」 */
+  const gather = (session: Session, focus: number | null, gesture: number | null = null): Session => {
+    const far = atFar(currentOf(session).setting);
+    return changeSetting(session, focus === null ? far : { ...far, focus }, gesture);
+  };
+  const distances = ({ states }: Session): (number | undefined)[] => states.map((each) => each.setting.focus);
+
+  it('1 回の変更も、ドラッグも、1 件の記録になり、Step Back で戻る。「遠く」まで戻したドラッグは、記録を増やさない', () => {
+    const once = gather(FRONT, 8);
+    expect(once.states).toEqual([STANDARD, state({ setting: setting({ focus: 8 }) })]);
+    expect(currentOf(back(once))).toEqual(STANDARD);
+    const dragged = [9, 20, 5].reduce((each, value) => gather(each, value, 1), once);
+    expect(distances(dragged)).toEqual([undefined, 8, 5]);
+    expect(currentOf(back(dragged))).toEqual(currentOf(once));
+    const start = changeSetting(FRONT, setting({ spacing: 0.6 }));
+    const returned = [20, 7, null].reduce<Session>((each, value) => gather(each, value, 1), start);
+    expect([returned.states, returned.position]).toEqual([start.states, start.position]);
+  });
+
+  it('「遠くに戻す」も 1 件で、Step Back で、集めた状態に戻る。ほかの設定は変わらない', () => {
+    const focused = gather(changeSetting(FRONT, setting({ steer: angle(30), edge: 40 })), 8);
+    const far = gather(focused, null);
+    expect([distances(far), currentOf(far).setting]).toEqual([[undefined, undefined, 8, undefined], setting({ steer: angle(30), edge: 40 })]);
+    expect(currentOf(back(far))).toEqual(currentOf(focused));
+  });
+
+  it('Step は、集める距離を変えずに進む。素子を 1 つずつ足した最後は、初めから全部出した状態と同じ。Reset で「遠く」に戻り、それも取り消せる', () => {
+    const one = gather(changeActive(FRONT, 1), 8);
+    const moved = done(step(done(step(one, 'element')), 'sixteenth'));
+    expect(currentOf(moved)).toEqual(state({ active: 2, tick: 4, setting: setting({ focus: 8 }) }));
+    expect(currentOf(repeat(one, 7, (each) => done(step(each, 'element'))))).toEqual(currentOf(gather(FRONT, 8)));
+    const again = reset(moved);
+    expect([currentOf(again), currentOf(back(again))]).toEqual([STANDARD, currentOf(moved)]);
+    expect(currentOf(play(one, 9, 1)).setting.focus).toBe(8);
+  });
+
+  it('切り替えの途中で変えると、1 件の記録で、切り替えを終えて集まる。Step Back で、途中に戻る（P109、5A-07）', () => {
+    const middle = done(step(SWITCHING, 'period'));
+    const changed = gather(middle, 8);
+    expect([elapsed(changed), distances(changed)]).toEqual([[null, 0, 64, null], [undefined, undefined, undefined, 8]]);
+    expect(currentOf(back(changed))).toEqual(currentOf(middle));
+    expect(currentOf(back(changed)).switching).toEqual({ from: angle(0), elapsed: 64 });
+    // ドラッグでも 1 件。「遠く」まで戻しても、切り替えは終わったまま（P55 と同じ）
+    const returned = [20, 8, null].reduce<Session>((each, value) => gather(each, value, 1), middle);
+    expect([elapsed(returned), distances(returned).every((value) => value === undefined)]).toEqual([[null, 0, 64, null], true]);
+  });
+
+  it('集めている間は、切り替えを始められない。わけは、切り替え中 → 周波数 → 集めている → 素子の一部だけ → 同じ位相差の順に見る', () => {
+    const reasonOf = (session: Session, steer: Steer): string | null => {
+      const move = startSwitch(session, steer);
+      return move.ok ? null : move.reason;
+    };
+    const focused = gather(FRONT, 8);
+    expect([reasonOf(focused, angle(30)), reasonOf(gather(changeActive(FRONT, 3), 8), angle(0)), reasonOf(focused, angle(0)), reasonOf(focused, phase(90))]).toEqual(['focus', 'focus', 'focus', 'focus']); // 位相差で渡しても、例外にしない
+    expect(reasonOf(gather(focused, null), angle(30))).toBeNull(); // 遠くに戻せば、始められる
+    expect(() => startSwitch(focused, angle(61))).toThrow(RangeError);
+    // 間隔 1 の ±30° は、遠くでは同じ波。集めている間は、そのわけにしない（5A-05）
+    expect(reasonOf(changeSetting(FRONT, setting({ spacing: 1, steer: angle(30), focus: 4 })), angle(-30))).toBe('focus');
+  });
+
+  it('使えない集める距離と、集められない設定は、呼ぶ側の誤りなので例外（DEF-01、P91）', () => {
+    for (const focus of [3, 21, 4.5, Number.NaN, Infinity]) expect(() => gather(FRONT, focus)).toThrow(RangeError);
+    expect(() => changeSetting(gather(FRONT, 8), { ...setting({ focus: 8 }), frequency: 5 })).toThrow('setting.focus conflict');
+    expect(() => changeSetting(gather(FRONT, 8), { ...setting({ focus: 8 }), steer: phase(5) })).toThrow('setting.focus conflict');
+    expect(() => gather(changeSetting(FRONT, setting({ steer: phase(5) })), 8)).toThrow('setting.focus conflict');
+  });
+});
+
 describe('周波数を変える（DEF-05、STP-01・02・04、PHY-08、TST-05）', () => {
   const tune = (session: Session, frequency: number, gesture: number | null = null): Session => changeSetting(session, { ...currentOf(session).setting, frequency }, gesture);
   const frequencies = ({ states }: Session): (number | undefined)[] => states.map((each) => each.setting.frequency);
@@ -461,9 +532,10 @@ describe('どんな順の操作でも（ENG-05、STP-02・03）', () => {
     (session) => changeActive(session, 3, 3),
     (session) => startSwitch(session, angle(30)),
     reset,
-    (session) => changeSetting(session, { ...currentOf(session).setting, frequency: 5 }, 1),
+    (session) => changeSetting(session, { ...atFar(currentOf(session).setting), frequency: 5 }, 1), // 集めたままでは、変えられない
     (session) => changeSetting(session, { ...currentOf(session).setting, frequency: 0 }, 1),
     (session) => changeSetting(session, { ...currentOf(session).setting, edge: 40 }, 1),
+    (session) => changeSetting(session, { ...atOriginal(currentOf(session).setting), focus: 8 }, 1),
   ];
   /** 記録を足さない操作 */
   const MOVES = new Set([6, 7]);

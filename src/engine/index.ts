@@ -2,6 +2,7 @@
 //
 // 純粋な TypeScript だけを置く。React・DOM・ブラウザーの API・外部の部品・現在時刻・乱数を使わない（要件 ENG-01）。
 export { decibelsOf } from './angle';
+export { type Depth, depthOf } from './around';
 export { createFieldGrid, type FieldGrid } from './grid';
 export {
   type Arrow,
@@ -16,7 +17,6 @@ export {
   type Peak,
   type Reading,
   readingOf,
-  topOf,
   valleyOf,
 } from './pattern';
 export {
@@ -37,6 +37,7 @@ export {
 } from './session';
 export {
   atEven,
+  atFar,
   atOriginal,
   type Diagnostic,
   type DiagnosticKind,
@@ -54,6 +55,8 @@ export {
   type Steer,
   strengthsOf,
   type Switching,
+  topOf,
 } from './setting';
+export { leadsOf, shiftsOf, type Spot, spotAt } from './shift';
 export { TICKS_PER_PERIOD, VIEW } from './units';
 export { fieldAt, type FieldPoint, waveWeights } from './wave';

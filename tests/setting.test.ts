@@ -13,7 +13,7 @@ const faults = (input: unknown): string[] => {
   return result.ok ? [] : result.diagnostics.map(({ kind, where }) => `${kind} ${where}`);
 };
 
-/** 場所、下の端、上の端、1 を何個に刻むか、その値を入れた状態。上の 5 つは要件 DEF-01 の表 */
+/** 場所、下の端、上の端、1 を何個に刻むか、その値を入れた状態。上の 7 つは要件 DEF-01 の表 */
 const RANGE_TABLE: [where: string, min: number, max: number, perUnit: number, build: (value: number) => Json][] = [
   ['setting.elements', 2, 12, 1, (value) => state({ setting: setting({ elements: value }), active: 2 })],
   ['setting.spacing', 0.25, 1.5, 100, (value) => state({ setting: setting({ spacing: value }) })],
@@ -21,6 +21,7 @@ const RANGE_TABLE: [where: string, min: number, max: number, perUnit: number, bu
   ['setting.steer.phase', -180, 180, 1, (value) => state({ setting: setting({ steer: phase(value) }) })],
   ['setting.frequency', -20, 20, 1, (value) => state({ setting: setting({ frequency: value }) })],
   ['setting.edge', 20, 100, 1, (value) => state({ setting: setting({ edge: value }) })],
+  ['setting.focus', 4, 20, 1, (value) => state({ setting: setting({ focus: value }) })],
   ['active', 1, 12, 1, (value) => state({ setting: setting({ elements: 12 }), active: value })],
   ['tick', 0, 63, 1, (value) => state({ tick: value })],
   ['switching.from.angle', -60, 60, 1, (value) => state({ setting: setting({ steer: phase(179) }), switching: { from: angle(value), elapsed: 0 } })],
@@ -58,6 +59,7 @@ describe('読める状態（DEF-01）', () => {
       phase: { min: -180, max: 180, step: 1 },
       frequency: { min: -20, max: 20, step: 1 },
       edge: { min: 20, max: 100, step: 1 },
+      focus: { min: 4, max: 20, step: 1 },
     });
   });
 
@@ -83,6 +85,18 @@ describe('読める状態（DEF-01）', () => {
         expect(parseState(input)).toEqual({ ok: true, state: input });
       }
     }
+  });
+
+  it('集める距離は、書いたとおりに残る。「遠く」は、書かない形だけで、表す数は無い（DEF-07、設計書 AD-44）', () => {
+    for (const focus of [4, 8, 20]) {
+      for (const input of [state({ setting: setting({ steer: angle(-60), focus }), active: 3, tick: 9 }), state({ setting: setting({ edge: 40, focus }) })]) {
+        expect(parseState(input)).toEqual({ ok: true, state: input });
+      }
+    }
+    const result = parseState(state());
+    expect(result.ok && Object.hasOwn(result.state.setting, 'focus')).toBe(false);
+    // 0% と書いた周波数とは、一緒でよい
+    expect(parseState(state({ setting: setting({ frequency: 0, focus: 8 }) }))).toEqual({ ok: true, state: state({ setting: setting({ focus: 8 }) }) });
   });
 
   it('-0 は 0 にそろえる', () => {
@@ -149,6 +163,19 @@ describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
     ['端の強さが、書いてあるのに undefined', state({ setting: setting({ edge: undefined }) }), ['type setting.edge']],
     ['端の強さが null', state({ setting: setting({ edge: null }) }), ['type setting.edge']],
     ['端の強さが、範囲の外', { ...switching(), setting: setting({ steer: angle(30), edge: 19 }) }, ['range setting.edge']],
+    ['集める距離が、数でない（DEF-07）', state({ setting: setting({ focus: '8' }) }), ['type setting.focus']],
+    ['集める距離が、書いてあるのに undefined', state({ setting: setting({ focus: undefined }) }), ['type setting.focus']],
+    ['集める距離が null。「遠く」のつもりでも、断る', state({ setting: setting({ focus: null }) }), ['type setting.focus']],
+    ['集める距離が無限大。「遠く」のつもりでも、断る', state({ setting: setting({ focus: Infinity }) }), ['range setting.focus']],
+    ['集める距離が、範囲の外', state({ setting: setting({ focus: 3 }) }), ['range setting.focus']],
+    ['集める距離が、刻みの間', state({ setting: setting({ focus: 4.5 }) }), ['step setting.focus']],
+    ['位相差で向きを決めているのに、集めている（P91）', state({ setting: setting({ steer: phase(0), focus: 8 }) }), ['conflict setting.focus']],
+    ['周波数がもとと違うのに、集めている（P91）', state({ setting: setting({ frequency: -1, focus: 8 }) }), ['conflict setting.focus']],
+    ['位相差で、周波数ももとと違うのに、集めている', state({ setting: setting({ steer: phase(90), frequency: 5, focus: 8 }) }), ['conflict setting.focus']],
+    ['切り替えの間なのに、集めている（P109）', { ...switching(), setting: setting({ steer: angle(30), focus: 8 }) }, ['conflict switching']],
+    ['切り替えの間で、後の向きが位相差で、集めている', state({ setting: setting({ steer: phase(90), focus: 8 }), switching: { from: angle(0), elapsed: 0 } }), ['conflict setting.focus', 'conflict switching']],
+    ['集める距離に誤りがあれば、組み合わせは調べない', { ...switching(), setting: setting({ steer: phase(30), frequency: 0, focus: 21 }) }, ['range setting.focus']],
+    ['周波数に誤りがあれば、集めることとの組み合わせは調べない', state({ setting: setting({ frequency: 21, focus: 8 }) }), ['range setting.frequency']],
     ['切り替えの間なのに、周波数がもとと違う（PHY-08）', { ...switching(), setting: setting({ steer: angle(30), frequency: 1 }) }, ['conflict switching']],
     ['周波数に誤りがあれば、切り替えとの組み合わせは調べない', { ...switching(), setting: setting({ steer: angle(30), frequency: 21 }) }, ['range setting.frequency']],
     ['前と後が同じ角度', switching({ from: angle(30) }), ['conflict switching.from']],
@@ -174,8 +201,8 @@ describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
     };
     expect(faults(inheriting(state()))).toEqual(['missing setting', 'missing active', 'missing tick', 'missing switching']);
     expect(faults(state({ setting: inheriting(setting({ frequency: 5 })), active: 8 }))).toEqual(['missing setting.elements', 'missing setting.spacing', 'missing setting.steer']);
-    const { setting: inherited, ...rest } = state({ setting: Object.assign(Object.create({ frequency: 99, edge: 1 }) as Json, setting()) });
-    expect(parseState({ setting: inherited, ...rest })).toEqual({ ok: true, state: state() }); // 受け継いだ周波数と端の強さは、書いていないのと同じ
+    const { setting: inherited, ...rest } = state({ setting: Object.assign(Object.create({ frequency: 99, edge: 1, focus: 1 }) as Json, setting()) });
+    expect(parseState({ setting: inherited, ...rest })).toEqual({ ok: true, state: state() }); // 受け継いだ周波数・端の強さ・集める距離は、書いていないのと同じ
     expect(faults(state({ setting: setting({ steer: inheriting(angle(0)) }) }))).toEqual(['missing setting.steer.by']);
   });
 
@@ -202,13 +229,14 @@ describe('誤りの種類（DEF-01、設計書 3.2 の表）', () => {
     ]);
   });
 
-  it('周波数の誤りは、向きの後に、端の強さの誤りは、その後に知らせる', () => {
-    expect(faults(state({ setting: { edge: 101, frequency: 0.5, steer: { by: 'phase', phase: 0.5 }, spacing: 0.1, elements: 1 }, active: 1, tick: -1 }))).toEqual([
+  it('周波数の誤りは、向きの後に、端の強さと、集める距離の誤りは、その後に知らせる', () => {
+    expect(faults(state({ setting: { focus: 3, edge: 101, frequency: 0.5, steer: { by: 'phase', phase: 0.5 }, spacing: 0.1, elements: 1 }, active: 1, tick: -1 }))).toEqual([
       'range setting.elements',
       'range setting.spacing',
       'step setting.steer.phase',
       'step setting.frequency',
       'range setting.edge',
+      'range setting.focus',
       'range tick',
     ]);
   });

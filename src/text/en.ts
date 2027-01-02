@@ -320,6 +320,7 @@ export const en: Text = {
     why: {
       switching: 'A switch is under way. When it ends, you can start the next one.',
       frequency: 'The frequency is not the original one, so it cannot start. First, press “Back to 0%”.',
+      focus: 'The waves are focused nearby, so it cannot start. First, press “Back to far”.',
       'not-all-active': 'Only some of the elements are sending, so it cannot start. First, press “Send from all”.',
       'same-phase': 'The phase step would be the same as now, so switching would change nothing. Choose another angle.',
     },

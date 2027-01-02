@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STANDARD, type State, type Steer } from '../src/engine';
+import { atFar, STANDARD, type State, type Steer } from '../src/engine';
 import { advance, isSameState, switchTo, withActive, withSetting } from '../src/engine/state';
 
 const angle = (value: number): Steer => ({ by: 'angle', angle: value });
@@ -105,6 +105,27 @@ describe('設定と素子の数を変える（DEF-04、PHY-07・08）', () => {
     expect(tapered).toEqual({ ...middle, setting: { ...middle.setting, edge: 40 } });
   });
 
+  it('集める距離を変えると、切り替えは 1 回で終わり、時刻・素子・ほかの設定は変わらない。外すと、書いていない形になる（DEF-07、PHY-08、P109）', () => {
+    const middle = advance(switchTo({ ...STANDARD, setting: setting({ edge: 40 }) }, angle(30)), 100);
+    const changed = withSetting(middle, { ...middle.setting, focus: 8 });
+    expect(changed).toEqual({ setting: { ...middle.setting, focus: 8 }, active: 8, tick: 36, switching: null });
+    const returned = withSetting(changed, atFar(changed.setting));
+    expect(returned).toEqual({ setting: middle.setting, active: 8, tick: 36, switching: null });
+    expect(Object.hasOwn(returned.setting, 'focus')).toBe(false);
+    expect([withSetting(changed, { ...changed.setting }), withSetting(middle, atFar(middle.setting))]).toEqual([changed, middle]);
+    expect(withSetting(changed, { ...changed.setting })).toBe(changed);
+    // ほかの設定を変えても、集める距離は、そのまま残る
+    for (const change of [{ spacing: 0.6 }, { steer: angle(-5) }, { edge: 20 }, { elements: 12 }]) expect(withSetting(changed, { ...changed.setting, ...change }).setting).toEqual({ ...changed.setting, ...change });
+    expect([withActive(changed, 3).setting.focus, advance(changed, 9).setting.focus]).toEqual([8, 8]);
+  });
+
+  it('集められない設定と一緒に渡すのは、呼ぶ側の誤りなので例外（P91）', () => {
+    for (const [focus, kind] of [[3, 'range'], [21, 'range'], [8.5, 'step']] as const) expect(() => withSetting(STANDARD, setting({ focus }))).toThrow(`setting.focus ${kind}`);
+    expect(() => withSetting(STANDARD, setting({ steer: phase(90), focus: 8 }))).toThrow('setting.focus conflict');
+    expect(() => withSetting(STANDARD, setting({ frequency: 1, focus: 8 }))).toThrow('setting.focus conflict');
+    expect(() => switchTo({ ...STANDARD, setting: setting({ focus: 8 }) }, angle(30))).toThrow('switching conflict');
+  });
+
   it('範囲の外や、刻みに合わない値は、呼ぶ側の誤りなので例外（DEF-01）', () => {
     for (const [edge, kind] of [[19, 'range'], [101, 'range'], [40.5, 'step']] as const) expect(() => withSetting(STANDARD, setting({ edge }))).toThrow(`setting.edge ${kind}`);
     for (const [frequency, kind] of [[21, 'range'], [-21, 'range'], [0.5, 'step']] as const) expect(() => withSetting(STANDARD, setting({ frequency }))).toThrow(`setting.frequency ${kind}`);
@@ -136,13 +157,16 @@ describe('状態の比べと、変わらないこと（ENG-05、STP-02）', () =
     expect(others.map((other) => [isSameState(middle, other), isSameState(other, middle)])).toEqual(others.map(() => [false, false]));
     expect(isSameState(middle, structuredClone(middle))).toBe(true);
     expect(isSameState(STANDARD, structuredClone(STANDARD))).toBe(true);
+    // 集める距離だけの違いも、違う状態（DEF-07）
+    const focused = withSetting(STANDARD, { ...STANDARD.setting, focus: 8 });
+    expect([STANDARD, withSetting(STANDARD, { ...STANDARD.setting, focus: 9 }), structuredClone(focused)].map((other) => [isSameState(focused, other), isSameState(other, focused)])).toEqual([[false, false], [false, false], [true, true]]);
     const byPhase = withSetting(STANDARD, setting90());
     expect([isSameState(byPhase, structuredClone(byPhase)), isSameState(byPhase, { ...byPhase, setting: { ...byPhase.setting, steer: phase(91) } })]).toEqual([true, false]);
   });
 
   it('どの動きも、元の状態を変えず、中まで凍結した値を返す', () => {
     const before = structuredClone(SWITCHING);
-    const results = [advance(SWITCHING, 4), withSetting(SWITCHING, STANDARD.setting), withActive(SWITCHING, 2), switchTo(STANDARD, angle(5))];
+    const results = [advance(SWITCHING, 4), withSetting(SWITCHING, STANDARD.setting), withActive(SWITCHING, 2), switchTo(STANDARD, angle(5)), withSetting(SWITCHING, { ...SWITCHING.setting, focus: 8 })];
     expect(SWITCHING).toEqual(before);
     for (const state of results) expect([state, state.setting, state.setting.steer].every(Object.isFrozen)).toBe(true);
     expect([results[0]?.switching, results[3]?.switching?.from].every((part) => part !== null && Object.isFrozen(part))).toBe(true);

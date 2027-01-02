@@ -1,7 +1,8 @@
 // 波の図の全部の点を、速く計算する（設計書 3.7、ENG-03）。1 点ずつの `fieldAt` との差は、波がすべてそろった振れ幅の 10⁻⁴ 倍まで。
-import { phaseOf, RANGES, ratioOf, type State, strengthsOf } from './setting';
+import { RANGES, ratioOf, type State, strengthsOf } from './setting';
+import { distanceTo, positionOf, shiftsOf } from './shift';
 import { ticksOver, VIEW } from './units';
-import { amplitudeAt, distanceTo, positionOf } from './wave';
+import { amplitudeAt } from './wave';
 
 /**
  * 図の範囲の、格子の点の波。書き換わる作業場で、`State` には入れない（設計書 AD-12）。
@@ -50,9 +51,9 @@ interface ElementWave {
   readonly delay: Uint16Array;
 }
 
-/** 位相を phase 度だけ、番号ごとに積み重ねてずらし、素子の強さを掛ける重み */
-function turnOf(n: number, phase: number, strength: number): readonly [cos: number, sin: number] {
-  const angle = (n * phase * Math.PI) / 180;
+/** 位相を shift 度だけずらし、素子の強さを掛ける重み */
+function turnOf(shift: number, strength: number): readonly [cos: number, sin: number] {
+  const angle = (shift * Math.PI) / 180;
   return [strength * Math.cos(angle), strength * Math.sin(angle)];
 }
 
@@ -103,8 +104,8 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
   }
 
   /** 落ち着いた波を足す */
-  function addSteady(wave: ElementWave, n: number, strength: number, phase: number): void {
-    const [turnCos, turnSin] = turnOf(n, phase, strength);
+  function addSteady(wave: ElementWave, strength: number, shift: number): void {
+    const [turnCos, turnSin] = turnOf(shift, strength);
     for (let index = 0; index < size; index += 1) {
       const a = wave.cos[index] as number;
       const b = wave.sin[index] as number;
@@ -113,10 +114,10 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
     }
   }
 
-  /** 切り替えの途中の波を足す。届いた所だけが、新しい位相差になる（PHY-08） */
-  function addSwitching(wave: ElementWave, n: number, strength: number, before: number, now: number, elapsed: number): void {
-    const [oldCos, oldSin] = turnOf(n, before, strength);
-    const [newCos, newSin] = turnOf(n, now, strength);
+  /** 切り替えの途中の波を足す。届いた所だけが、新しいずらし方になる（PHY-08） */
+  function addSwitching(wave: ElementWave, strength: number, before: number, now: number, elapsed: number): void {
+    const [oldCos, oldSin] = turnOf(before, strength);
+    const [newCos, newSin] = turnOf(now, strength);
     for (let index = 0; index < size; index += 1) {
       const isNew = (wave.delay[index] as number) < elapsed;
       const a = wave.cos[index] as number;
@@ -136,7 +137,7 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
     first,
     last,
     update({ setting, active, switching }) {
-      const { elements, spacing, steer } = setting;
+      const { elements, spacing } = setting;
       const ratio = ratioOf(setting);
       const nextWaveKey = `${elements} ${spacing} ${ratio}`;
       if (nextWaveKey !== waveKey) {
@@ -151,17 +152,17 @@ export function createFieldGrid(columns: number, rows: number): FieldGrid {
         arrivalKey = waveKey;
       }
 
-      const now = phaseOf(spacing, steer);
-      const before = switching === null ? null : phaseOf(spacing, switching.from);
-      const nextSumKey = [waveKey, active, setting.edge, now, before, switching?.elapsed].join(' ');
+      const now = shiftsOf(setting);
+      const before = switching === null ? null : shiftsOf(setting, switching.from);
+      const nextSumKey = [waveKey, active, setting.edge, now, before, switching?.elapsed].join(' '); // ずらした分を、素子ごとに全部入れるので、集める距離と角度の違いも分かる
       if (nextSumKey === sumKey) return; // 時刻だけが変わった
       cos.fill(0);
       sin.fill(0);
       const strengths = strengthsOf(setting);
       waves.slice(0, active).forEach((wave, n) => {
         const strength = strengths[n] as number;
-        if (switching === null || before === null) addSteady(wave, n, strength, now);
-        else addSwitching(wave, n, strength, before, now, switching.elapsed);
+        if (switching === null || before === null) addSteady(wave, strength, now[n] as number);
+        else addSwitching(wave, strength, before[n] as number, now[n] as number, switching.elapsed);
       });
       sumKey = nextSumKey;
     },
