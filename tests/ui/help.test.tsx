@@ -124,6 +124,14 @@ describe('`?` のボタンと中身（HLP-01・02）', () => {
     press(t.gaze.open);
     look();
     fireEvent.click(within(dialog()).getByRole('button'));
+    // 集める点の印。図の中と、図の外
+    choose('focus-1');
+    for (const [angle, distance] of [[0, 8], [60, 20]] as const) {
+      slide(t.sliders.angle, angle);
+      slide(t.focus.slider, distance);
+      pass(1); // 図は、次の描き替えで替わる
+      look();
+    }
     const names = new Set(JSON.stringify(HELP_TEXTS[language]).match(/\[[^[\]"{}]+\]/g)!.map(plain));
     expect(names.size).toBeGreaterThan(60);
     expect([...names].filter((name) => !seen.has(name))).toEqual([]);
@@ -607,8 +615,21 @@ describe('「使われる所」の、試す実験（HLP-04・07、TST-07、設�
         expect([meter(M.beam), meter(M.grating)]).toEqual([written(sliders.angle), T.none]);
         return written(sliders.angle);
       });
-      tells(n, [experiments['front-1'], sliders.angle], ...ends);
+      if (n === 2) tells(n, [experiments['front-1'], sliders.angle], ...ends);
+      else for (const end of ends) expect(attempts[n]).toContain(end);
     }
+    // 続けて、近くに集める。右の端の「遠く」から左へ動かすと、集める点で強くなり、横に細くなっていく
+    choose('focus-1');
+    expect([written(T.focus.slider), slider(T.focus.slider).value, slider(T.focus.slider).max]).toEqual([T.far, '21', '21']);
+    const rows = (): readonly (readonly string[])[] => within(region(T.values.title)).getAllByRole('row').slice(1).map((row) => [...row.children].map((cell) => cell.textContent!.replaceAll('\u00a0', ' ')));
+    const sizes = [16, 12, 8, 4].map((distance) => {
+      slide(T.focus.slider, distance);
+      const [spot, , across] = rows() as [string[], string[], string[]];
+      expect([spot[0], parseFloat(spot[1]!.replace('−', '-')) < -1, spot[2]]).toEqual([T.focus.spot, true, '0.0 dB']);
+      return parseFloat(across[1]!);
+    });
+    expect(sizes.every((each, i) => i === 0 || each < sizes[i - 1]!)).toBe(true);
+    tells(3, [experiments['front-1'], sliders.angle, experiments['focus-1'], T.focus.slider, T.far]);
 
     // 困ること。実験を選ぶだけのものは、その先を、画面の見どころが言う
     for (const [n, id] of [[4, 'wide-1'], [5, 'taper-1'], [7, 'squint-1'], [8, 'cancel-1']] as const) {

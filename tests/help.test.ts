@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arrowsAt, currentOf, decibelsOf, emissionsOf, endOfSwitch, fieldAt, openSession, play, phaseOf, RANGES, type Reading, readingOf, type Setting, shiftsOf, spotAt, type State, step as stepIn, strengthsOf, TICKS_PER_PERIOD, VIEW } from '../src/engine';
-import { explain, gapOf, isAlmostZero, seenOf } from '../src/explain';
+import { arrowsAt, currentOf, decibelsOf, emissionsOf, endOfSwitch, fieldAt, leadsOf, openSession, play, phaseOf, RANGES, type Reading, readingOf, type Setting, shiftsOf, spotAt, type State, step as stepIn, strengthsOf, TICKS_PER_PERIOD, VIEW } from '../src/engine';
+import { explain, gapOf, gatherOf, isAlmostZero, seenOf } from '../src/explain';
 import { type ExperimentId, EXPERIMENTS } from '../src/samples';
 import { openingOf } from '../src/share/experiments';
 import { FIGURES } from '../src/share/view';
@@ -9,6 +9,7 @@ import * as f from '../src/text/format';
 import { HELP_TABS, HELP_TEXTS, helpParts, type HelpSection, type HelpTexts, README_URLS } from '../src/text/help';
 import { gazeAt } from '../src/ui/model/gaze';
 import { createPlayer, type Player } from '../src/ui/model/player';
+import { focusMarkOf } from '../src/ui/model/plot';
 import { RINGS } from '../src/ui/model/polar';
 import { GUIDES } from './guides';
 import { type NaiveArray, naiveSpotStrength } from './naive';
@@ -161,8 +162,8 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
   it('実物の設計に使えないことを、前文に書く。対象外（要件 2.2）を、漏れなく書く', () => {
     expect([HELP_TEXTS.ja.start.intro, HELP_TEXTS.en.start.intro]).toEqual([expect.stringContaining('実物のアンテナの設計には使えません'), expect.stringContaining('cannot be used to design a real antenna')]);
     const all = (language: Language): string => allOf(HELP_TEXTS[language].about[1]);
-    for (const word of ['実在のアンテナや衛星', '設計する道具', '素子どうしの影響', '偏波', '地面や建物', '受信', 'どの向きにも同じ強さ', '素子を 1 つずつ、別の強さにすること', '真ん中へ向かって、なだらかに強くなるように、決まった式で求めます', '同時に出すのは、1 つの周波数だけ', '縦にも並べたアレイ']) expect(all('ja')).toContain(word);
-    for (const word of ['real antenna or satellite', 'tool for designing', 'Elements affecting each other', 'Polarization', 'ground or buildings', 'Receiving', 'equally in all directions', 'Setting each element on its own', 'comes from a fixed formula. They get smoothly stronger toward the middle', 'only 1 frequency is sent at a time', 'several rows']) expect(all('en')).toContain(word);
+    for (const word of ['実在のアンテナや衛星', '設計する道具', '素子どうしの影響', '偏波', '地面や建物', '受信', 'どの向きにも同じ強さ', '素子を 1 つずつ、別の強さにすること', '真ん中へ向かって、なだらかに強くなるように、決まった式で求めます', '同時に出すのは、1 つの周波数だけ', '集める点は、1 つだけです。集める点を替えたときに、新しい波が広がっていくようすも、集めたまま周波数を変えたときのことも、計算しません', '縦にも並べたアレイ']) expect(all('ja')).toContain(word);
+    for (const word of ['real antenna or satellite', 'tool for designing', 'Elements affecting each other', 'Polarization', 'ground or buildings', 'Receiving', 'equally in all directions', 'Setting each element on its own', 'comes from a fixed formula. They get smoothly stronger toward the middle', 'only 1 frequency is sent at a time', 'There is only one focus. How new waves spread when you change the focus is not calculated, and neither is a change of frequency while the waves are focused', 'several rows']) expect(all('en')).toContain(word);
   });
 
   it('実物との違い（設計書 4.14 の表）を、1 行ずつ、すべて書く（PHY-01・05〜08・10、UI-07、HLP-05・06）', () => {
@@ -200,6 +201,37 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
     for (const [pick, ja, en] of SAID) for (const [language, words] of [['ja', ja], ['en', en]] as const) for (const word of words) expect(pick(HELP_TEXTS[language])).toContain(word);
   });
 
+  // 強いか弱いか、遠いか近いかが逆になると、誤りになるので、文のまま比べる
+  it('近くに集めている間の、図の意味と、単純にした点を書く。集めていないときだけ正しい文には、そう書く（HLP-10、P92・P93・P99・P108、5A-11）', () => {
+    const SAID: readonly (readonly [pick: (texts: HelpTexts) => string, ja: readonly string[], en: readonly string[]])[] = [
+      [rowOf('screen', 0, 1), ['近くに集めている間は、[集める点] に輪の印が付きます。細い半円は、アレイの真ん中から、集める点と同じだけ離れた所です。集める点が図の外なら、その向きに [集める点は、この先] と出ます。'], ['While the waves are focused nearby, a ring marks the [focus]. The thin half circle is as far from the middle of the array as the focus is. If the focus is outside the figure, you see [focus is out this way] in that direction.']],
+      [rowOf('screen', 0, 2), ['近くに集めていないときは、十分に遠い所での、向きごとの強さです。', '近くに集めている間は、[集める距離] だけ離れた所での、向きごとの強さに替わります。このときの破線は、ほかの設定を変えずに、集めるのをやめたときの、同じ距離での強さです。'], ['When the waves are not focused nearby, this is the strength in each direction, far enough away.', 'While the waves are focused nearby, the figure shows the strength in each direction at the [Focus distance] instead. The dashed line then shows the strength at the same distance with focusing turned off and the other settings unchanged.']],
+      [rowOf('screen', 0, 3), ['近くに集めている間は、[集める距離] だけ離れた所に届く波の矢印です。', 'ずらした分が素子ごとに違うので、隣との差は、[素子ごと] の欄で見ます。'], ['While the waves are focused nearby, these are the arrows of the waves that arrive at the [Focus distance].', 'the phase step varies from element to element, so see the differences under [Elements].']],
+      [rowOf('moving', 5, 0), ['集めている間は、隣とのずれが素子ごとに違うので、[位相差] と [周波数] は変えられず、切り替えも始められません。'], ['While the waves are focused, the shift between neighbors varies from element to element, so you cannot change [Phase step] or [Frequency], or start a switch.']],
+      [rowOf('moving', 6, 0), ['近くに集めていても、眺めている間は、遠くへ向けたビームです。'], ['Even if the waves are focused nearby, the beam is aimed far away.']],
+      [rowOf('words', 2, 2), ['近くに集めている間は、間隔が広すぎて別の向きに出る強い波も、ここに数えます。'], ['While the waves are focused nearby, strong waves that go in other directions because the spacing is too wide are counted here, too.']],
+      [rowOf('words', 2, 7), ['集める点・集める距離\n', '波の山をそろえる 1 点が、集める点。アレイの真ん中から、その点までの長さが、集める距離です。', 'でも、強い所には広がりがあり、ふつうは、横よりも奥に長くなります。'], ['Focus, focus distance\n', 'The focus is the one spot where the crests are made to line up. The focus distance is how far it is from the middle of the array,', 'but the strong area has a size, and it is usually longer away from the array than across.']],
+      [rowOf('about', 0, 6), ['近くの 1 点に集めるとき\n', 'その点から遠い素子ほど、先に波を出します。ずらす量は、集める点までの道のりから、素子ごとに求めます。', '[集めるために先に出す分] は、遠くへ向けるときより、どれだけ先に出すかです。'], ['Focusing on a nearby spot\n', 'the farther an element is from it, the earlier the element sends its wave. How much to shift is worked out for each element from its path to the focus,', 'What is [Sent earlier to focus] is how much earlier that is than when aiming far away.']],
+      [rowOf('about', 2, 3), ['近くに集めていないとき、[放射パターン] は、十分に遠い所での強さです。'], ['When the waves are not focused nearby, [Pattern] shows the strength far enough away.']],
+      [(texts) => texts.about[3]!.heading, ['近くの 1 点に集めるときのこと'], ['When the waves are focused nearby']],
+      [rowOf('about', 3, 0), ['で 8 波長先に集めたときは、この教材の弱まり方なら、', '遠いほど弱まる分を戻して、くらべています。戻さずにくらべると、いちばん強い所は、ふつう、集める点より手前になります。'], ['The loss with distance is made up for before comparing. Without that, the strongest place is usually nearer than the focus.']],
+      [rowOf('about', 3, 1), ['集められるのは、近くだけ\n', 'dB しか変わりません。', '十分に遠い点に集めようとしても、遠くへ向けたときと、ほとんど同じになります。アレイの幅が大きいほど、遠くまで集められます。'], ['Only nearby spots\n', 'Focusing on a spot that is far enough away is almost the same as aiming far away. The wider the array, the farther away it can focus.']],
+      [rowOf('about', 3, 2), ['図に垂直な方向\n素子は一列なので、波が細く集まるのは、図の横の方向だけです。図に垂直な方向には、集まりません。'], ['The elements stand in a single row, so the waves are squeezed only across the figure. They do not gather in the direction perpendicular to the figure.']],
+      [rowOf('about', 3, 3), ['この違いを入れて計算しても、いちばん強い [サイドローブ] は、約', 'dB しか変わりません。', '素子ごとの弱まり方\n道のりが素子ごとに違うので、弱まり方も、少しずつ違います。[放射パターン] と [矢印の足し算] には、この違いを入れていません。', '[集める距離] を短くするほど、差は大きくなります。'], ['including it changes the strongest [Side lobe] by only about', 'How each wave weakens\nThe paths differ from element to element, so each wave weakens by a slightly different amount. [Pattern] and [Arrow sum] leave this out.', 'The shorter the [Focus distance], the larger the difference.']],
+      [rowOf('about', 3, 4), ['波の図に残る、弱い波\n[波の図] には、素子ごとの弱まり方の違いも入っています。だから、[矢印の足し算] で波が消える向きでも、[波の図] には、弱い波が残ることがあります。'], ['Weak waves left in the wave figure\nThe [Wave figure] does include how each wave weakens. So even in a direction where [Arrow sum] shows that the waves cancel out, weak waves may be left in the [Wave figure].']],
+      [(texts) => texts.uses[0]!.rows[3]![4]!, ['次に [近くの 1 点に集める] を選び、[集める距離] を、右の端の [遠く] から左へ動かします。'], ['Then choose [Focus on a nearby spot], and move [Focus distance] to the left from [Far] at the right end.']],
+      // 心臓の超音波診断。集めることは同じ所、時間でずらすことは違う所（P99）
+      [(texts) => texts.uses[0]!.rows[3]![2]!, ['同じ所: ', '近くの 1 点に、波を集めることもします。'], ['The same: ', 'The waves can also be focused on a nearby spot.']],
+      [(texts) => texts.uses[0]!.rows[3]![3]!, ['違う所: 電波でなく、音を使います。向きを変えるときも、集めるときも、波は、決まった角度でなく、決まった時間だけ遅らせます。'], ['Different: it uses sound, not radio waves. Both to steer and to focus, the waves are delayed by a set time, not shifted by a set angle.']],
+    ];
+    for (const [pick, ja, en] of SAID) for (const [language, words] of [['ja', ja], ['en', en]] as const) for (const word of words) expect(pick(HELP_TEXTS[language])).toContain(word);
+    for (const language of BOTH) {
+      const { about, uses } = HELP_TEXTS[language];
+      expect(about[3]!.rows).toHaveLength(5);
+      expect(uses[0]!.rows[3]![3]).not.toMatch(/近くの 1 点|nearby/);
+    }
+  });
+
   // いまの波長で読むと、誤りになる（2A-08）
   it('もとの周波数で数えるものと、いまの周波数で数えるものに、そう書く（HLP-05、設計書 6.10）', () => {
     const ORIGINAL: readonly (readonly [pick: (texts: HelpTexts) => string, ja: string, en: string])[] = [
@@ -216,8 +248,9 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
       [rowOf('screen', 0, 2), '両方なら、もとの周波数で、どの素子も 100% のとき', 'When you do both, it shows the pattern at the original frequency with every element at 100%'],
       [rowOf('moving', 6, 0), '眺めている間は、もとの周波数で、どの素子も 100% です', 'it runs at the original frequency with every element at 100%'],
       [rowOf('about', 0, 2), 'もとの周波数の波長で数えて、間隔 × sin（目標の角度）', 'spacing × sin(target angle), in wavelengths at the original frequency'],
-      [rowOf('about', 4, 1), '（もとの周波数の波長）', '(wavelengths at the original frequency)'],
-      [noteOf('about', 3), 'もとの周波数が何 Hz でも、図は同じ', 'the same whatever the original frequency is'],
+      [rowOf('words', 2, 7), 'もとの周波数の波長で数えます', 'in wavelengths at the original frequency'],
+      [rowOf('about', 5, 1), '（もとの周波数の波長）', '(wavelengths at the original frequency)'],
+      [noteOf('about', 4), 'もとの周波数が何 Hz でも、図は同じ', 'the same whatever the original frequency is'],
       // いまの周波数で数えるもの
       [rowOf('screen', 2, 0), 'いまの周波数での値', 'values at the current frequency'],
       [rowOf('screen', 2, 1), 'ほかは、いまの周波数での値', 'The rest are values at the current frequency'],
@@ -228,7 +261,7 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
 
   it('出典のある値と、仮の値を、見分けられるように書く', () => {
     for (const [language, mark] of [['ja', '（仮の値）'], ['en', '(placeholder)']] as const) {
-      const { rows } = HELP_TEXTS[language].about[4]!;
+      const { rows } = HELP_TEXTS[language].about[5]!;
       expect(rows.map(([name]) => name.includes(mark))).toEqual([false, true]);
       expect(rows[0]![1]).toMatch(language === 'ja' ? /国際度量衡局「国際単位系（SI）」/ : /“The International System of Units \(SI\)” by the BIPM/);
       expect(rows[1]![1]).toMatch(language === 'ja' ? /実物を測ったものではありません/ : /not measured on a real antenna/);
@@ -244,7 +277,7 @@ describe('「使われる所」の形と書き方（HLP-07・08、TST-07、設�
       const { uses, tabs } = HELP_TEXTS[language];
       expect([tabs.uses, uses.length]).toEqual([{ ja: '使われる所', en: 'Uses' }[language], 3]);
       const [real, problems, sources] = uses as readonly [HelpSection, HelpSection, HelpSection];
-      expect([real, problems, sources].map(({ rows }) => rows.length)).toEqual([4, 5, 5]);
+      expect([real, problems, sources].map(({ rows }) => rows.length)).toEqual([4, 5, 6]);
       const [same, different, attempt] = MARKS[language] as readonly [string, string, string];
       /** 名札の後ろに、文がある */
       const isTold = (text: string, mark: string): boolean => text.startsWith(mark) && text.length > mark.length + 5;
@@ -254,6 +287,7 @@ describe('「使われる所」の形と書き方（HLP-07・08、TST-07、設�
       // 試す実験は、名前を初めに書く。どれも、いまある実験
       const chosen = (section: HelpSection): readonly string[] => section.rows.map((row) => namesIn(row.at(-1)!)[0]!);
       expect(chosen(real)).toEqual((['switch-1', 'steer-30-1', 'front-1', 'front-1'] as const).map((id) => TEXTS[language].experiments[id]));
+      expect(namesIn(real.rows[3]!.at(-1)!)).toEqual([TEXTS[language].experiments['front-1'], TEXTS[language].sliders.angle, TEXTS[language].experiments['focus-1'], TEXTS[language].focus.slider, TEXTS[language].far]);
       expect(chosen(problems)).toEqual((['wide-1', 'taper-1', 'steer-30-1', 'squint-1', 'cancel-1'] as const).map((id) => TEXTS[language].experiments[id]));
     }
   });
@@ -289,6 +323,7 @@ describe('「使われる所」の形と書き方（HLP-07・08、TST-07、設�
   });
 });
 
+const range = (from: number, to: number): readonly number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const stateOf = (id: ExperimentId): State => EXPERIMENTS.find((each) => each.id === id)!.state;
 const readingIn = (state: State) => readingOf(emissionsOf(state).now);
 const widthIn = (state: State): string => f.plainDegrees(readingIn(state).width!);
@@ -483,6 +518,18 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect([beamOf({}), beamOf({ edge: 40 }), beamOf({ edge: 20 })]).toEqual([expect.closeTo(0, 9), expect.closeTo(-3.576, 3), expect.closeTo(-5.193, 3)]);
     expectWords(rowOf('screen', 0, 2), ['素子を弱くしているときの破線は、どの素子も 100% のとき', '両方なら、もとの周波数で、どの素子も 100% のとき'], ['with every element at 100%. When you do both', 'at the original frequency with every element at 100%']);
     expectWords(rowOf('screen', 0, 3), ['この 2 つが'], ['When these two']);
+    // 集める点の輪と、同じだけ離れた半円。集める点が図の外なら、輪は無い（UI-24）
+    const markOf = (angle: number, focus: number) => focusMarkOf(withSetting(stateOf('focus-1'), { steer: { by: 'angle', angle }, focus }))!;
+    const { radius, spot } = markOf(30, 8);
+    expect([radius, Math.hypot(spot!.x, spot!.y), markOf(60, 20).spot, markOf(60, 20).exit.x > 0]).toEqual([8, expect.closeTo(8, 12), null, true]);
+    expectWords(rowOf('screen', 0, 1), ['細い半円は'], ['thin half circle']);
+    // 集めている間の、隣との差。3 個以上なら、ずらした分が素子ごとに違い、2 個なら、差は 1 つ（UI-24、P107）
+    for (const active of [2, 3, 8, 12]) for (const angle of [0, 30]) {
+      const { arrows } = arrowsAt(emissionsOf({ ...withSetting(stateOf('focus-1'), { steer: { by: 'angle', angle }, focus: 8 }), active }).now, 20);
+      const steps = arrows.slice(1).map(({ shift }, n) => (shift - arrows[n]!.shift).toFixed(6));
+      expect(new Set(steps).size).toBe(active - 1);
+    }
+    expectWords(rowOf('screen', 0, 3), ['3 個以上の素子'], ['If 3 or more elements']);
     expectWords(noteOf('screen', 0), ['1 つ選びます。ほかの 2 つは'], ['Choose one figure', 'The other two']);
     expectWords(rowOf('screen', 2, 0), ['初めの 3 つを'], ['the first three', 'both before and after']);
     expect([RANGES.phase.min, RANGES.phase.max]).toEqual([-180, 180]);
@@ -644,6 +691,13 @@ const CHECKS: Readonly<Record<string, () => void>> = {
       for (const [i, { side: lobe, width: wide }] of all.entries()) if (i > 0) expect([(lobe?.strength ?? 0) < (all[i - 1]!.side?.strength ?? 1e-9), wide! > all[i - 1]!.width!]).toEqual([true, true]);
     }
     expectWords(rowOf('words', 2, 2), [], ['the ones at both ends']);
+    // 集める点。ふつうは、横より奥に長い。別の向きの強い波も、サイドローブに数える（PHY-15）
+    const shapes = range(2, 12).flatMap((elements) => [0.25, 0.5, 0.75, 1, 1.25, 1.5].flatMap((spacing) => [0, 30, 60].flatMap((angle) => [4, 8, 14, 20].map((focus) => gatherOf(emissionsOf({ ...single, active: elements, setting: { elements, spacing, steer: { by: 'angle', angle }, focus } }).now)!)))).filter(({ across, depth }) => across !== null && depth !== null);
+    expect(shapes.length).toBeGreaterThan(600);
+    expect(shapes.filter(({ across, depth }) => (depth!.far ?? Infinity) - depth!.near > across!).length / shapes.length).toBeGreaterThan(0.98);
+    expectWords(rowOf('words', 2, 7), ['波の山をそろえる 1 点が', 'ねらうのは 1 点でも'], ['the one spot', 'aim at one spot']);
+    const strong = readingIn(withSetting(stateOf('wide-1'), { focus: 8 })).side!;
+    expect([f.decibels(decibelsOf(strong.strength)), readingIn(stateOf('wide-1')).side!.strength < strong.strength / 10]).toEqual(['−0.7 dB', true]);
     const nulls = sumIn(stateOf('front-1'), 'zero');
     expect(isAlmostZero(nulls.strength)).toBe(true);
     expectWords(rowOf('words', 2, 4), ['強さが 0 になる向き'], ['the strength is 0']);
@@ -696,24 +750,67 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect(shaken.reduce((total, each) => total + each, 0) / shaken.length).toBeGreaterThan(ideal * 1.5);
     expectWords(rowOf('about', 2, 11), ['目安の 1 つ'], []);
     expectWords(rowOf('about', 1, 6), ['素子を 1 つずつ、別の強さに'], []);
-    expectWords(rowOf('about', 0, 6), ['1 周期に 1 波長ずつ'], ['1 wavelength per period']);
-    expectWords(noteOf('about', 3), ['10 GHz は、目安'], ['10 GHz is only an example']);
+    // 近くの 1 点に集めるとき。遠い素子ほど先に出す。先に出す分は、遠くへ向けるときとの違い（PHY-14）
+    const near = stateOf('focus-1');
+    const aimed = (focus: number | undefined, angle = 0): State => withSetting(near, { steer: { by: 'angle', angle }, ...(focus === undefined ? {} : { focus }) });
+    for (const angle of [0, 30]) {
+      const { setting } = aimed(8, angle);
+      const { x, y } = spotAt(8, angle);
+      const [paths, shifts, leads] = [Array.from({ length: 12 }, (_, n) => Math.hypot(x - (n - 5.5) * 0.6, y)), shiftsOf(setting), leadsOf(setting)];
+      shifts.forEach((shift, n) => {
+        expect(shift - shifts[0]!).toBeCloseTo(-360 * (paths[n]! - paths[0]!), 9); // 道のりが長いほど、遅れが小さい
+        expect(leads[n]).toBeCloseTo(n * 360 * 0.6 * Math.sin((angle * Math.PI) / 180) - shift, 9);
+        expect(leads[n]).toBeGreaterThanOrEqual(0);
+      });
+    }
+    expectWords(rowOf('about', 0, 6), ['近くの 1 点に', '1 波長を 360° とするのは、同じ'], ['again with 1 wavelength as 360°']);
+    expectWords(rowOf('about', 1, 8), ['集める点は、1 つだけです'], ['More than one focus, or one that keeps', 'There is only one focus']);
+    // 弱まる分を戻さないと、集める点より手前が、いちばん強い。波の場の強さは、戻していない値
+    const peakOf = (state: State): number => {
+      const means = range(100, 2400).map((i) => fieldAt(state, 0, i / 100).mean);
+      return (means.indexOf(Math.max(...means)) + 100) / 100;
+    };
+    for (const focus of [4, 8, 12, 20]) expect(peakOf(aimed(focus))).toBeLessThan(focus);
+    expect(peakOf(aimed(8)).toFixed(1)).toBe('6.5');
+    expectWords((texts) => texts.about[3]!.heading, ['近くの 1 点に'], []);
+    expectWords(rowOf('about', 3, 0), ['で 8 波長先に集めたとき', '約 6.5 波長の所です'], ['focused 8 wavelengths away, it is about 6.5 wavelengths away']);
+    // 集めると 1 dB 以上変わる、いちばん遠い距離は、アレイの幅が大きいほど遠い。十分に遠い点なら、遠くへ向けたときと、ほとんど同じ
+    const gain = (elements: number, spacing: number, distance: number): number => -decibelsOf(naiveSpotStrength({ elements, spacing, steer: { by: 'angle', angle: 0 }, active: elements }, 0, distance));
+    const reaches = ([[8, 0.5], [12, 0.5], [12, 0.6], [12, 1]] as const).map(([elements, spacing]) => range(1, 400).filter((i) => gain(elements, spacing, i / 4) >= 1).at(-1)! / 4);
+    expect(reaches).toEqual([7.25, 17.25, 24.75, 69.5]);
+    expect(gain(12, 0.6, 1000)).toBeLessThan(0.001);
+    expectWords(rowOf('about', 3, 1), ['8 波長先に集めても', `${f.decibels(gain(8, 0.5, 8))} しか`], ['8 wavelengths away', `by only ${f.decibels(gain(8, 0.5, 8))}`]);
+    expect([stateOf('front-1').setting.elements, stateOf('front-1').setting.spacing]).toEqual([8, 0.5]);
+    // 素子ごとの弱まり方の違い。波の場は、それを入れた計算なので、円の上でいちばん強いサイドローブをくらべる（P92）
+    const lobeIn = (state: State): number => {
+      const { focus } = state.setting;
+      const means = range(0, 900).map((i) => fieldAt(state, focus! * Math.sin((i * Math.PI) / 1800), focus! * Math.cos((i * Math.PI) / 1800)).mean);
+      return decibelsOf(Math.max(...means.filter((mean, i) => i > 0 && mean > means[i - 1]! && mean >= (means[i + 1] ?? Infinity))) / means[0]!);
+    };
+    const apart = [4, 6, 8, 12, 20].map((focus) => Math.abs(lobeIn(aimed(focus)) - decibelsOf(readingIn(aimed(focus)).side!.strength)));
+    expect(apart.every((each, i) => i === 0 || each < apart[i - 1]!)).toBe(true);
+    expectWords(rowOf('about', 3, 3), ['で 8 波長先に集めたとき', `約 ${f.decibels(apart[2]!)} しか`], ['8 wavelengths away', `only about ${f.decibels(apart[2]!)}`]);
+    // 矢印では消えても、波の図には残る（P108）
+    const pair = withSetting({ ...near, active: 2 }, { elements: 2, spacing: 0.5, focus: 4 });
+    expect([isAlmostZero(arrowsAt(emissionsOf(pair).now, 90).strength), fieldAt(pair, 4, 0).mean / fieldAt(pair, 0, 4).mean]).toEqual([true, expect.closeTo(0.00095, 4)]);
+    expectWords(rowOf('about', 0, 7), ['1 周期に 1 波長ずつ'], ['1 wavelength per period']);
+    expectWords(noteOf('about', 4), ['10 GHz は、目安'], ['10 GHz is only an example']);
     expectWords(rowOf('about', 1, 7), ['1 つの周波数だけ'], ['only 1 frequency']);
     // 時間の目安。光の速さは、国際単位系（SI）の定義の値
     const [light, hertz, giga] = [299_792_458, 10e9, 1e-9];
     const slow = 10_000_000_000;
     expect([1 / hertz / giga, hertz, Math.round((light / hertz) * 100)]).toEqual([expect.closeTo(0.1, 12), slow, 3]);
-    expectWords(rowOf('about', 3, 0), ['10 GHz の電波', '1 周期は 0.1 ナノ秒（100 億分の 1 秒）、1 波長は約 3 cm'], ['waves at 10 GHz', `1 period is 0.1 nanoseconds (1/${slow.toLocaleString('en-US')} of a second), and 1 wavelength is about 3 cm`]);
-    expectWords(rowOf('about', 3, 1), ['10 GHz の電波を、100 億分の 1 の速さ'], [`waves of 10 GHz at 1/${slow.toLocaleString('en-US')} of their real speed`]);
+    expectWords(rowOf('about', 4, 0), ['10 GHz の電波', '1 周期は 0.1 ナノ秒（100 億分の 1 秒）、1 波長は約 3 cm'], ['waves at 10 GHz', `1 period is 0.1 nanoseconds (1/${slow.toLocaleString('en-US')} of a second), and 1 wavelength is about 3 cm`]);
+    expectWords(rowOf('about', 4, 1), ['10 GHz の電波を、100 億分の 1 の速さ'], [`waves of 10 GHz at 1/${slow.toLocaleString('en-US')} of their real speed`]);
     expect([(8 / hertz / giga).toFixed(1), Math.round(((8 * light) / hertz) * 100)]).toEqual(['0.8', 24]);
-    expectWords(rowOf('about', 3, 2), ['8 周期後', '0.8 ナノ秒しか', '約 24 cm'], ['8 periods after', 'Only 0.8 nanoseconds', 'about 24 cm']);
+    expectWords(rowOf('about', 4, 2), ['8 周期後', '0.8 ナノ秒しか', '約 24 cm'], ['8 periods after', 'Only 0.8 nanoseconds', 'about 24 cm']);
     const speed = light.toLocaleString('en-US');
-    expectWords(rowOf('about', 4, 0), [`${speed} m/s`, '第 9 版'], [`${speed} m/s`, 'the 9th edition']);
+    expectWords(rowOf('about', 5, 0), [`${speed} m/s`, '第 9 版'], [`${speed} m/s`, 'the 9th edition']);
     // 素子の真上での振れ幅は 1 / √(0 + 仮の値)、平均した強さは、その 2 乗の半分
     const single: State = { ...stateOf('front-1'), active: 1 };
     const softening = 1 / (2 * fieldAt(single, -1.75, 0).mean);
     expect(softening).toBeCloseTo(0.05, 12);
-    expectWords(rowOf('about', 4, 1), ['距離に 0.05 波長を足します'], ['0.05 wavelengths are added to the distance']);
+    expectWords(rowOf('about', 5, 1), ['距離に 0.05 波長を足します'], ['0.05 wavelengths are added to the distance']);
     expectWords(rowOf('about', 2, 4), ['前の半分だけ'], []);
     expectWords(rowOf('about', 2, 7), ['直前の 1 周期'], []);
     // 切り替えは、図のすべてに届くと終わる
@@ -736,7 +833,6 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expectWords(rowOf('uses', 0, 0), ['5G の高い周波数'], ['high 5G frequencies']);
 
     // 衛星。曲げるほど、幅は広がる一方で、強さは変わらない。書いた範囲では、別の向きのビームは出ない（P86）
-    const range = (from: number, to: number): readonly number[] => Array.from({ length: to - from + 1 }, (_, i) => from + i);
     let last = 0;
     for (const angle of range(30, 45)) {
       const { width } = readingIn(toward(steer, angle));
@@ -765,7 +861,15 @@ const CHECKS: Readonly<Record<string, () => void>> = {
     expect(readingIn(toward(front, 60)).grating).toBe('spilling'); // +60° まで動かすと、文に無いことが起きる
     for (const angle of [-45, 45]) expect(Math.abs(strongestAt(toward(front, angle), 16) - angle)).toBeLessThan(2);
     expectWords(rowOf('uses', 0, 2), ['を 0° から +45° まで'], ['from 0° to +45°']);
-    expectWords(rowOf('uses', 0, 3), ['近くの 1 点に', 'を −45° から +45° まで'], ['from −45° to +45°']);
+    // 集める距離を、遠くから左へ動かす。集める点の強さは、いつも 0 dB で、近いほど、横に細くなる（P99）
+    player.open('focus-1');
+    expect([openingOf('focus-1').view.tab, player.state.setting.focus]).toEqual(['focus', undefined]);
+    const spots = [...range(RANGES.focus.min, RANGES.focus.max)].reverse().map((distance) => {
+      player.slide('focus', distance);
+      return gatherOf(emissionsOf(player.state).now)!;
+    });
+    spots.forEach(({ now, before, across }, i) => expect([now, before < -1, i === 0 || across! < spots[i - 1]!.across!]).toEqual([expect.closeTo(0, 9), true, true]));
+    expectWords(rowOf('uses', 0, 3), ['近くの 1 点に、波を', 'を −45° から +45° まで'], ['Both to steer and to focus', 'from −45° to +45°']);
 
     // ねらっていない向きにも、同じ強さで出る。間隔を狭くすると、出ない
     const wide = stateOf('wide-1');
@@ -805,10 +909,11 @@ const CHECKS: Readonly<Record<string, () => void>> = {
 
     // 出典の年と版。資料の名前は、tests/readme.test.ts で、README と要件にくらべる
     expectWords(rowOf('uses', 2, 0), ['2022 年 1 月版'], ['January 2022 version']);
-    expectWords(rowOf('uses', 2, 1), ['3GPP NR', '2019 年'], ['3GPP NR', '(2019)']);
-    expectWords(rowOf('uses', 2, 2), ['2023 年'], ['(2023)']);
-    expectWords(rowOf('uses', 2, 3), ['2019 年'], ['(2019, in Japanese)']);
-    expectWords(rowOf('uses', 2, 4), ['1977 年'], ['(1977)']);
+    expectWords(rowOf('uses', 2, 1), ['近くの 1 点に', '6G Wireless', '2022 年 12 月の第 3 版'], ['6G Wireless', 'version 3, December 2022']);
+    expectWords(rowOf('uses', 2, 2), ['3GPP NR', '2019 年'], ['3GPP NR', '(2019)']);
+    expectWords(rowOf('uses', 2, 3), ['2023 年'], ['(2023)']);
+    expectWords(rowOf('uses', 2, 4), ['2019 年'], ['(2019, in Japanese)']);
+    expectWords(rowOf('uses', 2, 5), ['1977 年'], ['(1977)']);
   },
 };
 /** 計算や決まりと関わらない、数の入った言い回し */

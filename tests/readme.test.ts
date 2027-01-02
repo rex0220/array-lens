@@ -27,6 +27,9 @@ const sectionOf = (language: Language, index: number): string => readme(language
 /** 画面の文字。関数の文は入れない */
 const stringsOf = (value: unknown): readonly string[] => (typeof value === 'string' ? [value] : typeof value === 'object' && value !== null ? Object.values(value).flatMap(stringsOf) : []);
 
+/** 近くに集めることの資料（PHY-14・15） */
+const NEARBY = '6G Wireless Communications: From Far-field Beam Steering to Near-field Beam Focusing';
+
 describe('README（GEN-04）', () => {
   it('2 つの言語で、組み立てと、リンクの先がそろう', () => {
     expect(shapeOf(readme('ja'))).toEqual(shapeOf(readme('en')));
@@ -60,26 +63,43 @@ describe('README（GEN-04）', () => {
     }
   });
 
-  it('実物との違いと、仮の値があることを書く（GEN-04、PHY-01・05〜08・10、HLP-05・06）', () => {
+  it('実物との違いと、仮の値があることを書く（GEN-04、PHY-01・05〜08・10、HLP-05・06・10）', () => {
     expect([sectionOf('ja', 1), sectionOf('en', 1)]).toEqual([expect.stringContaining('もとの周波数のときの形を、破線で'), expect.stringContaining('its shape at the original frequency')]);
     // もとの周波数の波長で数えるもの（2A-08）
     expect([sectionOf('ja', 2), sectionOf('en', 2)]).toEqual([expect.stringContaining('間隔は、もとの周波数の波長を 1 とした長さ'), expect.stringContaining('wavelengths at the original frequency')]);
     expect([sectionOf('ja', 5), sectionOf('en', 5)]).toEqual([expect.stringContaining('0.05 波長（もとの周波数の波長）'), expect.stringContaining('0.05 wavelengths (at the original frequency)')]);
     for (const word of ['距離の平方根に反比例', '弱まる分を戻して', '色で止めています', '素子どうしの影響、偏波、反射、受信は計算しません', '裏側にも', '位相を変える部品にも、少し時間', '図の全体がすぐに変わります', '位相差と素子の強さは、周波数を変えても同じとします。実物では、少し変わります', '素子は、どの向きにも同じ強さで波を出します', '素子ごとの強さも位相差も、決めた値のとおりに、ぴったり付けられるものとします。実物では、わずかにばらつくので、サイドローブは、計算ほどには弱まりません', '別の強さにすることはできません。選べるのは `端の強さ` だけで、ほかの素子の強さは、真ん中へ向かって、なだらかに強くなるように決まります', '`端の強さ` を下げると、素子に送る力の合計も減ります', 'ビームが弱くなるのは、ほとんど、このためです。送る力の合計を同じにしてくらべると、弱くなるのは約', '通信の信号には周波数の幅がある', '決まった時間だけ遅らせる方式なら、向きは周波数によりません。この方式は計算していません', 'とても遅くしています', 'アンテナを設計する道具でもありません', '同じ 1 つの計算', 'サーバーに送りません']) expect(sectionOf('ja', 4)).toContain(word);
     for (const word of ['falls with the square root of the distance', 'the loss with distance is made up for', 'the color stops', 'The effect of elements on each other, polarization, reflection and receiving are left out', 'also goes out behind', 'the parts that shift the phase also take a little time', 'changes the whole figure at once', 'stay the same when the frequency changes. In a real antenna, they change a little', 'Every element sends equally in all directions', 'taken to be set exactly as chosen. In a real antenna, there are small errors, so the side lobes do not get as weak as calculated', 'cannot set the strength of the elements one at a time. You choose only the `Edge strength`, and the other elements get smoothly stronger toward the middle', 'Lowering the `Edge strength` also lowers the total power sent to the elements', 'most of the reason why the beam gets weaker. Compared at the same total power, the beam gets only about', 'covers a range of frequencies', 'delayed by a set time, instead of being shifted by a set angle, the direction does not depend on the frequency. That method is not calculated', 'slowed down enormously', 'not a tool for designing antennas', 'one and the same calculation', 'not sent to a server']) expect(sectionOf('en', 4)).toContain(word);
+    // 近くに集めること（HLP-10、P92・P99・P108）。遠いか近いか、強いか弱いかが逆になると、誤りになる
+    for (const [index, ja, en] of [
+      [5, '| 近くでは、向きだけでなく距離も選んで、1 点に波を集められること |', '| That nearby, you can choose the distance as well as the direction, and focus the waves on one spot |'],
+      [5, 'アレイの幅が大きいほど遠くまで集められることは、上と同じ教科書の式 2.4 による |', 'That a wider array can focus farther away follows from formula 2.4 of the same textbook as above |'],
+      [1, '- **近くの 1 点に集める。** ', '- **Focus on a nearby spot.** '],
+      [1, '選んだ距離の 1 点で波の山がそろい、そこで強くなります。その代わり、ずっと遠くでは弱くなります', 'the crests line up at one spot at the distance you choose. The waves get stronger there. In return, they get weaker very far away'],
+      [3, '心臓の超音波診断では、近くの 1 点に波を集めるところも同じです', 'In ultrasound of the heart, focusing the waves on a nearby spot is the same, too'],
+      [3, '向きを変えるときも、集めるときも、波は、決まった角度でなく、決まった時間だけ遅らせる', 'Both to steer and to focus, the waves are delayed by a set time, not shifted by a set angle'],
+      [4, '近くの 1 点に集めた強さも、遠いほど弱まる分を戻して、くらべています。戻さずにくらべると、いちばん強い所は、ふつう、集める点より手前になります', 'When the waves are focused nearby, too, the loss with distance is made up for before comparing strengths. Without that, the strongest place is usually nearer than the focus'],
+      [4, '集められるのは、近くだけです。アレイの幅が大きいほど、遠くまで集められます。素子は一列なので、図に垂直な方向には、集まりません', 'Only nearby spots can be focused on. The wider the array, the farther away it can focus. The elements stand in a single row, so the waves do not gather in the direction perpendicular to the figure'],
+      [4, '集めている間の放射パターンと矢印の足し算には、素子ごとの弱まり方の違いを入れていません。波の図には入っているので、矢印の足し算で波が消える向きにも、弱い波が残ることがあります', 'the pattern and the arrow sum leave out that each wave weakens by a slightly different amount. The wave figure includes it, so weak waves may be left even in a direction where the arrow sum shows that they cancel out'],
+    ] as const) expect([sectionOf('ja', index), sectionOf('en', index)]).toEqual([expect.stringContaining(ja), expect.stringContaining(en)]);
     // 端の強さの話の出典。どれも、上の行と同じ教科書（HLP-06）
     for (const word of ['| 両端の素子を弱くするときの、素子ごとの強さの決め方と、サイドローブが弱まる代わりに、ビームが太くなること | 上と同じ教科書の 6.1.5 節。', '| 送る力の合計を同じにしたくらべ方、強さと位相がばらつくときのサイドローブ、サイドローブの強さが設計の目安になること | 上と同じ教科書の 6.1.6 節、']) expect(sectionOf('ja', 5)).toContain(word);
     for (const word of ['| How the strength of each element is set when the ones at both ends are weakened, and that the beam gets wider as the side lobes get weaker | The same textbook as above, section 6.1.5.', '| How to compare at the same total power, what small errors in strength and phase do to the side lobes, and why the strength of the side lobes guides a design | The same textbook as above, sections 6.1.6,']) expect(sectionOf('en', 5)).toContain(word);
     for (const [language, mark] of [['ja', '**仮の値**'], ['en', '**placeholder value**']] as const) {
       expect(sectionOf(language, 5)).toContain(mark);
-      expect(links(sectionOf(language, 5))).toEqual(['https://www.bipm.org/en/publications/si-brochure', 'https://arxiv.org/abs/1911.08484v5']);
+      expect(links(sectionOf(language, 5))).toEqual(['https://www.bipm.org/en/publications/si-brochure', 'https://arxiv.org/abs/1911.08484v5', 'https://arxiv.org/abs/2203.13035v3']);
       // 要件の PHY-10・11 の出典と、同じ版の、同じ節
       const requirements = readFileSync(place('docs/requirements.md'), 'utf8');
       for (const word of ['Modern Antennas and Microwave Circuits', '6.5.2', '6.1.5', '6.1.6', '6.5.3', '2.4', '6.18']) for (const text of [sectionOf(language, 5), requirements]) expect(text).toContain(word);
       expect(requirements).toContain('arXiv:1911.08484v5');
+      // 近くに集めることの出典。要件の PHY-14・15 の出典と、同じ版の、同じ節（HLP-10）
+      const nearby = requirements.split('\n').find((line) => line.startsWith('PHY-14・15 の出典'))!;
+      for (const word of [NEARBY, 'H. Zhang', 'III-A']) for (const text of [sectionOf(language, 5), nearby]) expect(text).toContain(word);
+      expect([sectionOf(language, 5), nearby]).toEqual([expect.stringContaining(`[${NEARBY}](https://arxiv.org/abs/2203.13035v3)`), expect.stringContaining('[arXiv:2203.13035v3]')]);
+      expect([sectionOf(language, 5), nearby]).toEqual([expect.stringContaining({ ja: '式 2.4', en: 'formula 2.4' }[language]), expect.stringContaining('式 2.4')]);
       // 案内の出典と、同じ文書
       const title = { ja: '国際単位系（SI）', en: 'The International System of Units (SI)' }[language];
-      for (const text of [sectionOf(language, 5), stringsOf(HELP_TEXTS[language].about[4]).join()]) expect(text).toContain(title);
+      for (const text of [sectionOf(language, 5), stringsOf(HELP_TEXTS[language].about[5]).join()]) expect(text).toContain(title);
     }
   });
 
@@ -125,7 +145,8 @@ describe('README（GEN-04）', () => {
       // 案内の出典は、1 行ずつ、どこの話の資料かを、題名と組でくらべる（4A-04）。README の表の行とも、同じ組になる
       const titled = (each: string): readonly string[] => [...each.matchAll(/「([^」]+)」|“([^”]+)”/g)].map(([, ja, en]) => (ja ?? en)!);
       const pairs = PLACES.map(([names, from, to]) => [names[language], SOURCES.slice(from, to).map(([titles]) => titles[language])]);
-      expect(sources!.rows.map(([name, ...rest]) => [name, titled(rest.join())])).toEqual(pairs);
+      // 近くに集めることの資料だけは、README では「値の出典」にある（HLP-10）
+      expect(sources!.rows.map(([name, ...rest]) => [name, titled(rest.join())])).toEqual([pairs[0], [{ ja: '近くの 1 点に集めること', en: 'Focusing nearby' }[language], [NEARBY]], ...pairs.slice(1)]);
       expect(titled(sources!.note!)).toEqual([HELP_TEXTS[language].readme]);
       expect(rows.map(([, , , source]) => [...source!.matchAll(/\[([^\]]+)\]\(/g)].map(([, title]) => title))).toEqual(pairs.slice(1).map(([, titles]) => titles));
     }
@@ -202,7 +223,7 @@ describe('README に書いた数（HLP-04）', () => {
         `| ${count(squint)} 素子、間隔 ${gap(squint)}、ビームは ${from}。位相差を変えずに周波数を ${most}% 上げると、ビームは ${to} へずれる |`,
         `| 「正面」と同じ ${count(taper)} 素子。両端の素子の強さを 40% まで下げると、いちばん強いサイドローブは ${lobes[0]} から ${lobes[1]} に弱まる。その代わり、ビームの幅は ${width(taper)} から ${width(weak)} に広がり、${f.decibels(full - left)} 弱くなる |`,
         `| ${count(gathering)} 素子、間隔 ${gap(gathering)}、ビームは 0°。アンテナから 8 波長先に集めると、その点の強さは ${spot[0]} から ${spot[1]} へ、約 10 倍になる。その代わり、ずっと遠くでは、${spot[1]} から ${spot[0]} に弱まる |`,
-        '3GPP NR', '（2019 年）', '（2023 年）', '（1977 年）', '（2022 年 1 月版）によります', '近くの 1 点に集める',
+        '3GPP NR', '（2019 年）', '（2023 年）', '（1977 年）', '（2022 年 1 月版）によります', '近くの 1 点に集める', '選んだ距離の 1 点で', '近くの 1 点に集めた強さも', '近くの 1 点に波を集める', '素子は一列なので', '距離も選んで、1 点に波を', '6G Wireless Communications', '（2022 年 12 月の第 3 版）', '同じ教科書の式 2.4 による',
         '「30° に曲げる」', `左に、${f.degrees(seen)} の向き`, `8 本の矢印が ${turn} ずつ回って`, '10 GHz の電波なら、1 周期は 0.1 ナノ秒、1 波長は約 3 cm', '同じ 1 つの計算', `光の速さ ${light.toLocaleString('en-US')} m/s`, '第 9 版。10 GHz の電波の、1 波長の長さ', '距離に足す 0.05 波長', 'Node.js 22.12 以上（23 と 25 を除く）', 'Node.js 24 で動かせます',
       ],
       en: [
@@ -211,7 +232,7 @@ describe('README に書いた数（HLP-04）', () => {
         `| ${count(squint)} elements, spacing ${gap(squint)}, beam at ${from}. Raise the frequency by ${most}% without changing the phase step, and the beam shifts to ${to} |`,
         `| The same ${count(taper)} elements as “Straight ahead”. Lower the strength of the elements at both ends to 40%, and the strongest side lobes drop from ${lobes[0]} to ${lobes[1]}. In return, the beam widens from ${width(taper)} to ${width(weak)} and gets ${f.decibels(full - left)} weaker |`,
         `| ${count(gathering)} elements, spacing ${gap(gathering)}, beam at 0°. Focus the waves 8 wavelengths from the antenna, and the strength there rises from ${spot[0]} to ${spot[1]}, about 10 times. In return, very far away, it drops from ${spot[1]} to ${spot[0]} |`,
-        '3GPP NR', '(2019)', '(2023)', '(2019, in Japanese)', '(1977)', '(January 2022 version)', 'the two methods together',
+        '3GPP NR', '(2019)', '(2023)', '(2019, in Japanese)', '(1977)', '(January 2022 version)', 'the two methods together', 'Both to steer and to focus', 'line up at one spot', 'focus the waves on one spot', '6G Wireless Communications', '(version 3, December 2022)', 'follows from formula 2.4',
         '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths (at the original frequency) added', 'Only 1 frequency is sent', 'January 2022 version, section 6.5.2', `With ${count(weak)} elements and an edge strength of 40%, it is ${share} of what it is with every element at 100%`, `only about ${rest} weaker (for radio waves that spread in all directions of space, at a spacing of ${gap(weak)})`, 'the ones at both ends are weakened', 'section 6.1.5. The cosine-squared form (m = 2) of formula 6.18', 'sections 6.1.6, 6.5.3 and 2.4', 'Node.js 22.12 or later (except 23 and 25)', 'run it with Node.js 24.',
       ],
     };

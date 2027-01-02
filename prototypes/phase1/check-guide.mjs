@@ -229,8 +229,13 @@ async function followUses(language) {
   { const [, to, narrow, wide] = angles(1), from = await meter(M.width), level = await meter(M.look); same(`${at(1)}: 文の値まで動かすと、文の幅になり、強さは同じで、別の向きには出ない`, [from, await slideTo(to), await meter(M.width), await meter(M.beam), await meter(M.look), await meter(M.grating)], [narrow, to, wide, to, level, T.none]); }
 
   for (const i of [2, 3]) {
-    names(i, [N['front-1'], S.angle]); await pick(N['switch-1']); await pick(N['front-1']);
+    names(i, [N['front-1'], S.angle, ...(i === 3 ? [N['focus-1'], T.focus.slider, T.far] : [])]); await pick(N['switch-1']); await pick(N['front-1']);
     for (const to of angles(i)) same(`${at(i)}: ${to} へ付いてくる`, [await slideTo(to), await meter(M.beam), await meter(M.grating)], [to, to, T.none]);
+  }
+  { // 超音波診断の続き。「集める距離」を、右の端の「遠く」から左へ、キーで動かす
+    await pick(N['focus-1']); await reach(T.focus.slider); const first = await value(), steps = [];
+    for (let i = 0; i < 17; i += 1) { await key('ArrowLeft', { ms: 60 }); steps.push(await see(`const [spot, , across] = [...document.querySelectorAll('.is-focus tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent.replaceAll('\\u00a0', ' '))); return [spot[0], spot[2], parseFloat(across[1])]`)); }
+    same(`${at(3)}: 右の端の「遠く」から左へ動かすと、集める点はいつも 0.0 dB で、横に細くなっていく`, [first, steps.every(([name, strength]) => name === T.focus.spot && strength === '0.0 dB'), steps.every(([, , across], i) => i === 0 || across <= steps[i - 1][2]), steps.at(-1)[2] < steps[0][2] / 2], [T.far, true, true, true]);
   }
   const told = () => see(`return document.querySelector('.story [data-part=guide]')?.innerText.replaceAll('\\u00a0', ' ').replaceAll('\\u2060', '') ?? null`);
   for (const [i, id] of [[4, 'wide-1'], [5, 'taper-1'], [7, 'squint-1'], [8, 'cancel-1']]) { names(i, [N[id]]); await pick(N[id]); same(`${at(i)}: 選ぶと、見どころが続きを言う`, (await told())?.startsWith(GUIDES[id][language]), true); }

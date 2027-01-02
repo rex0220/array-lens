@@ -16,6 +16,7 @@ Array Lens is a browser teaching tool about antennas. You step the waves from a 
 - **Watch the waves travel.** Press `Switch and run`, and the waves that have already left keep going the old way. The new beam grows outward from the antenna, 1 wavelength per period.
 - **Change the frequency.** Move the `Frequency` slider, and the beam shifts although the phase step stays the same. A dashed line on the pattern shows its shape at the original frequency.
 - **Weaken the side lobes.** Use the `Edge strength` slider to make the elements at both ends weaker, and the waves that go out in directions other than the beam get weaker. In return, the beam gets wider and weaker.
+- **Focus on a nearby spot.** Move the `Focus distance` slider away from `Far`, and the crests line up at one spot at the distance you choose. The waves get stronger there. In return, they get weaker very far away.
 - **Read why it points that way.** The calculated values are turned into sentences that say why the crests line up, or why the waves cancel. The wave of each element is also shown as an arrow. Joined together, the arrows form a straight line where the waves are strong, and close into a loop where they cancel.
 - **Compare three figures.** `Wave figure`, `Pattern` and `Arrow sum` always show the same settings at the same time.
 - **Just watch.** Press `⛶ Just watch`, and the wave figure fills the whole page while the beam keeps changing direction.
@@ -43,14 +44,14 @@ When you choose an experiment, the figure that shows it best opens, and the expl
 
 ## Where it is used
 
-Steering a beam by shifting waves is used in real equipment, too. What is the same is that shifting the waves, not moving the antenna, turns the beam. Real equipment is far more complex than this tool.
+Steering a beam by shifting waves is used in real equipment, too. What is the same is that shifting the waves, not moving the antenna, turns the beam. In ultrasound of the heart, focusing the waves on a nearby spot is the same, too. Real equipment is far more complex than this tool.
 
 | Where it is used | What it does | How it differs from this tool | Source |
 |---|---|---|---|
 | Mobile phone base stations (high 5G frequencies) | Send narrow beams toward set directions in turn, to find which direction gets through well | The elements are placed in rows and columns. Reflections from buildings and so on are not calculated here | M. Giordani et al., “[A Tutorial on Beam Management for 3GPP NR at mmWave Frequencies](https://arxiv.org/abs/1804.01908v2)” (2019) |
 | Ground antennas for satellites | Keep a beam on a satellite as it moves across the sky | When a real flat antenna stays still, the farther the beam is steered from straight ahead, the weaker it gets, even at the same total power. Here, it only gets wider, not weaker. Some antennas are moved mechanically instead, and some use the two methods together | G. Amendola et al., “[Low-Earth Orbit User Segment in the Ku and Ka-Band](https://doi.org/10.1109/MMM.2022.3217961)”, IEEE Microwave Magazine (2023) |
 | Weather radar | Scans rain clouds from bottom to top in a short time | To face left or right, the radar in the source is turned mechanically. From the waves it receives, many narrow beams are worked out by calculation | H. Hanado et al., “[Development of Multi-Parameter Phased Array Weather Radar (MP-PAWR)](https://www.nict.go.jp/publication/shuppan/kihou-journal/houkoku65-1_HTML/2019R-02-01%2803%29.pdf)”, NICT (2019, in Japanese) |
-| Ultrasound of the heart | Looks at a wide, fan-shaped area through the narrow gap between the ribs | It uses sound, not radio waves. The waves are delayed by a set time, not shifted by a set angle. They can also be focused at a nearby point. The picture is made from the sound that comes back | “[Sector scan](https://studmed.uio.no/elaring/fag/ultralyd/en/teknologi/org/sektorskan.html)”, a teaching page of the University of Oslo, and J. A. Kisslo et al., “[Dynamic cardiac imaging using a focused, phased-array ultrasound system](https://pubmed.ncbi.nlm.nih.gov/879196/)”, The American Journal of Medicine (1977) |
+| Ultrasound of the heart | Looks at a wide, fan-shaped area through the narrow gap between the ribs | It uses sound, not radio waves. Both to steer and to focus, the waves are delayed by a set time, not shifted by a set angle. The picture is made from the sound that comes back | “[Sector scan](https://studmed.uio.no/elaring/fag/ultralyd/en/teknologi/org/sektorskan.html)”, a teaching page of the University of Oslo, and J. A. Kisslo et al., “[Dynamic cardiac imaging using a focused, phased-array ultrasound system](https://pubmed.ncbi.nlm.nih.gov/879196/)”, The American Journal of Medicine (1977) |
 
 Receiving is not calculated here. For the same antenna with no electronics in it, the directions where it sends strongly are also the directions where it is sensitive when receiving. This, and placing elements in rows and columns, are from A. B. Smolders et al., “[Modern Antennas and Microwave Circuits](https://arxiv.org/abs/1911.08484v5)” (January 2022 version).
 
@@ -69,6 +70,9 @@ The guide behind the `?` at the top right also says which experiment to try for 
 - The strength and the phase step of each element are taken to be set exactly as chosen. In a real antenna, there are small errors, so the side lobes do not get as weak as calculated.
 - You cannot set the strength of the elements one at a time. You choose only the `Edge strength`, and the other elements get smoothly stronger toward the middle.
 - Lowering the `Edge strength` also lowers the total power sent to the elements. With 8 elements and an edge strength of 40%, it is 49% of what it is with every element at 100%. This is most of the reason why the beam gets weaker. Compared at the same total power, the beam gets only about 0.5 dB weaker (for radio waves that spread in all directions of space, at a spacing of 0.50).
+- When the waves are focused nearby, too, the loss with distance is made up for before comparing strengths. Without that, the strongest place is usually nearer than the focus.
+- Only nearby spots can be focused on. The wider the array, the farther away it can focus. The elements stand in a single row, so the waves do not gather in the direction perpendicular to the figure.
+- While the waves are focused, the pattern and the arrow sum leave out that each wave weakens by a slightly different amount. The wave figure includes it, so weak waves may be left even in a direction where the arrow sum shows that they cancel out.
 - The screen is slowed down enormously. For radio waves at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm.
 
 It does not reproduce a real product, and it is not a tool for designing antennas. Everything that moves on the screen and every value comes from one and the same calculation.
@@ -83,6 +87,7 @@ Everything runs in your browser, and your settings are not sent to a server. Onl
 | That the phase step does not depend on the frequency, and how the beam shifts when the frequency changes | A. B. Smolders, H. J. Visser and U. Johannsen, [Modern Antennas and Microwave Circuits](https://arxiv.org/abs/1911.08484v5), January 2022 version, section 6.5.2. The same formula is used here |
 | How the strength of each element is set when the ones at both ends are weakened, and that the beam gets wider as the side lobes get weaker | The same textbook as above, section 6.1.5. The cosine-squared form (m = 2) of formula 6.18 is used here |
 | How to compare at the same total power, what small errors in strength and phase do to the side lobes, and why the strength of the side lobes guides a design | The same textbook as above, sections 6.1.6, 6.5.3 and 2.4 |
+| That nearby, you can choose the distance as well as the direction, and focus the waves on one spot | H. Zhang et al., “[6G Wireless Communications: From Far-field Beam Steering to Near-field Beam Focusing](https://arxiv.org/abs/2203.13035v3)” (version 3, December 2022), section III-A. That a wider array can focus farther away follows from formula 2.4 of the same textbook as above |
 | 0.05 wavelengths (at the original frequency) added to the distance on top of an element | A **placeholder value**, chosen for the look of the figure and not measured on a real antenna |
 
 ## Development
