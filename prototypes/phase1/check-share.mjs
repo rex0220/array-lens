@@ -36,6 +36,12 @@ try {
   // コピー
   await visit(`?from=note#${SWITCHING}`);
   same('コピーする文字と、「コピーしました」', await run(`const written = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => void written.push(text) } }); const b = named('URL をコピー'), width = b.getBoundingClientRect().width; b.click(); await rest(); const said = [document.querySelector('header [role=status]').textContent, b.getBoundingClientRect().width === width]; await rest(3200); return [written, ...said, document.querySelector('header [role=status]').textContent, location.href]`), [[`${url}#${SWITCHING}`], 'コピーしました', true, '', `${url}?from=note#${SWITCHING}`]);
+  // 集めたまま（版 4、v1.5.0）: 開く、角度を替えてからコピーする、そのコピーを開く
+  const NEAR = 'v=4&e=focus-1&n=12&d=0.6&r=8&a=0&on=12&t=0&show=mean&tab=focus', TURNED = NEAR.replace('a=0', 'a=-25');
+  await visit(`#${NEAR}`); const spot = `return [slider('集める距離').nextElementSibling.textContent.replaceAll('\\u00a0', ' '), seen().angle, seen().hash, seen().notice]`;
+  same('集めた URL を開く', await run(spot), ['8 波長', '0°', NEAR, null]);
+  same('集めたまま角度を替えて、コピーする', await run(`const written = []; Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => void written.push(text) } }); const s = slider('目標の角度'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(s, '-25'); s.dispatchEvent(new Event('input', { bubbles: true })); await rest(); named('URL をコピー').click(); await rest(); return written`), [`${url}#${TURNED}`]);
+  await visit(`#${TURNED}`); same('コピーした URL を開く', await run(spot), ['8 波長', '−25°', TURNED, null]);
   await visit(); const { origin } = new URL(url); await page.send('Browser.setPermission', { origin, permission: { name: 'clipboard-write' }, setting: 'denied' });
   const denied = await run(`named('URL をコピー').click(); await rest(300); const field = document.querySelector('.notice input'); return field && [field.value, document.activeElement === field, getSelection().toString() === field.value, field.scrollLeft, document.querySelector('.notice p').textContent.length > 0]`);
   same('Chrome が断ると、URL の欄が出て、全部を選んである', denied, [`${url}#v=1&e=front-1&n=8&d=0.5&a=0&on=8&t=0`, true, true, 0, true]);

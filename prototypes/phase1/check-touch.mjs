@@ -36,6 +36,13 @@ try {
     await rest(3300); const out = await see(`const b = all('dialog button')[0]; return middle(b)`); await tap(out); same(`${at} 消えている「戻る」に触れると、初めは出すだけ`, await see(`return document.querySelector('dialog') !== null`), true); await tap(out); same(`${at} もう 1 回で、戻る`, await see(`return document.querySelector('dialog') === null`), true);
     await press('使い方'); const scrolled = await see(`const p = document.querySelector('[role=tabpanel]'); return middle(p)`); await drag(scrolled, [0, -100]); same(`${at} 案内の中身を、指で送れる`, await see(`return document.querySelector('[role=tabpanel]').scrollTop > 20`), true);
     await press('閉じる'); same(`${at} 案内が閉じる`, await see(`return document.querySelector('dialog') === null`), true);
+    // 近くに集める。「集める」の欄のつまみを、指で左へ。1 回で「遠く」に戻る。もう 1 度集めて、ボタンで戻す（v1.5.0）
+    await press('集める'); const pull = async () => { await see(`slider('集める距離').scrollIntoView({ block: 'center' })`); await rest(50); await drag(await see(`const b = slider('集める距離').getBoundingClientRect(); return [b.right - 12, b.top + b.height / 2]`), [-60, 0]); };
+    const held = () => see(`return [value('集める距離'), value('位相差'), slider('位相差').disabled]`), afar = await held();
+    await pull(); const near = await held(), waves = parseInt(near[0]);
+    same(`${at} 集める距離のつまみが、指に付いてくる。位相差は止まる`, [afar[0], waves >= 4 && waves < 20, near[1], near[2]], ['遠く', true, '素子ごと', true]);
+    await press('◀ Step Back'); same(`${at} 1 回で「遠く」に戻る`, await held(), afar);
+    await pull(); await press('遠くに戻す'); same(`${at} [遠くに戻す] で戻る`, await held(), afar); await press('値');
     console.log(`${at} まで: 合ったもの ${good}、違ったもの ${bad}`);
   }
   console.log(page.errors);

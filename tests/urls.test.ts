@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { emissionsOf, readingOf, reset } from '../src/engine';
-import { explain, FOLLOWS } from '../src/explain';
+import { explain, FOLLOWS, gatherOf } from '../src/explain';
 import { EXPERIMENTS } from '../src/samples';
 import { decodeShare, encodeShare, type Shared } from '../src/share/url';
 import { FIGURES, SHOWS } from '../src/share/view';
@@ -19,7 +19,7 @@ interface Line {
   readonly readings: Readings;
 }
 /** 一覧のある版と、行の数。URL の書き方を足した版だけにある */
-const COUNTS = { 'v1.0.0': 160, 'v1.2.0': 223, 'v1.3.0': 336 } as const;
+const COUNTS = { 'v1.0.0': 160, 'v1.2.0': 223, 'v1.3.0': 336, 'v1.5.0': 427 } as const;
 const listOf = (version: keyof typeof COUNTS): { readonly head: string; readonly lines: readonly Line[] } => {
   const [head = '', ...rows] = readFileSync(fileURLToPath(new URL(`urls/${version}.txt`, import.meta.url)), 'utf8').trimEnd().split('\n');
   const lines = rows.map((row): Line => {
@@ -33,6 +33,8 @@ const { lines: LINES } = listOf('v1.0.0');
 const ADDED = listOf('v1.2.0').lines.slice(LINES.length);
 /** v1.3.0 で足した書き方（版 3）の分 */
 const WEAKENED = listOf('v1.3.0').lines.slice(LINES.length + ADDED.length);
+/** v1.5.0 で足した書き方（版 4）の分 */
+const FOCUSED = listOf('v1.5.0').lines.slice(LINES.length + ADDED.length + WEAKENED.length);
 const read = (text: string): Shared => {
   const result = decodeShare(text);
   if (!result.ok) throw new Error(`${result.problem}: ${text}`);
@@ -54,11 +56,12 @@ function gapBetween(one: Readings, other: Readings): number {
 }
 
 describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () => {
-  it('一覧は、決めた版の分だけ。前の版の一覧と、読み出しの数まで同じ行で始まり、後ろは、足した版（SHR-04・05、DEF-06）', () => {
+  it('一覧は、決めた版の分だけ。前の版の一覧と、読み出しの数まで同じ行で始まり、後ろは、足した版（SHR-04〜06、DEF-06・07）', () => {
     expect(readdirSync(fileURLToPath(new URL('urls/', import.meta.url)))).toEqual(Object.keys(COUNTS).map((version) => `${version}.txt`));
     expect(listOf('v1.2.0').lines.slice(0, LINES.length)).toEqual(LINES);
     expect(listOf('v1.3.0').lines.slice(0, LINES.length + ADDED.length)).toEqual([...LINES, ...ADDED]);
-    expect([LINES, ADDED, WEAKENED].map((lines) => new Set(lines.map(({ text }) => text.split('&')[0])))).toEqual([new Set(['v=1']), new Set(['v=2']), new Set(['v=3'])]);
+    expect(listOf('v1.5.0').lines.slice(0, LINES.length + ADDED.length + WEAKENED.length)).toEqual([...LINES, ...ADDED, ...WEAKENED]);
+    expect([LINES, ADDED, WEAKENED, FOCUSED].map((lines) => new Set(lines.map(({ text }) => text.split('&')[0])))).toEqual([new Set(['v=1']), new Set(['v=2']), new Set(['v=3']), new Set(['v=4'])]);
   });
 
   it.each(Object.keys(COUNTS) as (keyof typeof COUNTS)[])('%s: すべて開ける。同じ状態の、同じ読み出しになり、書き直しても同じ文字になる。Reset で、実験の初めに戻る', (version) => {
@@ -160,6 +163,38 @@ describe('公開した共有 URL の一覧（SHR-01・SHR-03、TST-03）', () =>
     });
     has('場面', new Set(scenes), ['弱まる', '弱まる、別の向き', '無くなる', '2 個', 'ビーム無し', '一部', '一部、別の向き', 'single、端', 'drifted、端', 'switched、端', 'spreading、端']);
     has('強くなったわけ', new Set(told.map(({ toward }) => toward?.against?.why)), ['skirt', 'other', null]);
+  });
+
+  it('集める距離、8 つめの実験、「集める」の欄と、集めて起きることが、ひととおり入っている（SHR-06、PHY-14・15、UI-23・25）', () => {
+    const all = FOCUSED.map(({ text, readings }) => ({ ...read(text), readings }));
+    const seen = <T,>(pick: (shared: (typeof all)[number]) => T): Set<T> => new Set(all.map(pick));
+    const gathered = all.filter(({ state }) => state.setting.focus !== undefined);
+    const told = gathered.map(({ state, view }) => ({ state, view, ...explain(state, view.look) }));
+    expect(new Set(FOCUSED.map(({ text }) => text)).size).toBe(FOCUSED.length);
+    // v1.5.0 にある 8 つの実験と、6 つの欄
+    expect(seen(({ experiment }) => experiment)).toEqual(new Set(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1', 'squint-1', 'taper-1', 'focus-1']));
+    const tabs = ['values', 'each', 'change', 'freq', 'edge', 'focus'];
+    const has = (name: string, set: Set<unknown>, wanted: readonly unknown[]): void => expect([name, wanted.filter((each) => !set.has(each))]).toEqual([name, []]);
+    has('集める距離', seen(({ state }) => state.setting.focus ?? '遠く'), ['遠く', 4, 5, 7, 8, 11, 13, 14, 20]);
+    has('集めたときの端の強さ', new Set(gathered.map(({ state }) => state.setting.edge ?? 100)), [20, 40, 51, 65, 99, 100]);
+    has('集めたときの素子の数と間隔', new Set(gathered.map(({ state: { setting } }) => `${setting.elements} ${setting.spacing}`)), ['2 0.25', '2 1', '3 0.6', '12 0.6', '12 1.5']);
+    has('集めたときの目標の角度', new Set(gathered.map(({ state: { setting } }) => (setting.steer.by === 'angle' ? Math.sign(setting.steer.angle) * (Math.abs(setting.steer.angle) === 60 ? 2 : 1) : null))), [-2, -1, 0, 1, 2]);
+    has('図と欄', new Set(gathered.map(({ view }) => `${view.figure} ${view.tab}`)), FIGURES.flatMap((figure) => tabs.map((tab) => `${figure} ${tab}`)));
+    has('見る向き', new Set(gathered.map(({ view }) => view.look)), [...FOLLOWS, -90, 0, 90]);
+    has('波の見せ方', new Set(gathered.map(({ view }) => view.show)), SHOWS);
+    has('出す素子', new Set(gathered.map(({ state: { setting, active } }) => (active === setting.elements ? '全部' : active === 1 ? '1 個' : '途中'))), ['全部', '1 個', '途中']);
+    has('「遠く」のまま、「集める」の欄', seen(({ state: { setting, switching }, view: { tab } }) => (setting.focus !== undefined || tab !== 'focus' ? '' : switching !== null ? '切り替え' : setting.steer.by === 'phase' ? '位相差' : setting.frequency !== undefined ? '周波数' : setting.edge !== undefined ? '端の強さ' : 'そのまま')), ['切り替え', '位相差', '周波数', '端の強さ', 'そのまま']);
+    // 9.7 の 3 つの場面と、奥の端の 3 つの書き方、横の幅が決まらないもの
+    const scenes = told.map(({ scene }) => {
+      if (scene.kind !== 'focused') return scene.kind;
+      const { active, elements, before, now, depth, across } = scene;
+      return `${active < elements ? '一部' : now - before < 1 ? 'ほとんど変わらない' : 'ふつう'}、${depth!.far === null ? 'ずっと' : depth!.isBeyond ? '100 波長以上' : '奥の端'}${across === null ? '、幅なし' : ''}`;
+    });
+    has('場面', new Set(scenes), ['single', '一部、奥の端', '一部、ずっと', 'ほとんど変わらない、ずっと', 'ほとんど変わらない、ずっと、幅なし', 'ふつう、奥の端', 'ふつう、ずっと', 'ふつう、100 波長以上']);
+    has('別の向きの強い波', new Set(told.map(({ state }) => gatherOf(emissionsOf(state).now)!.others?.angles.map((angle) => (Math.abs(angle) === 90 ? '端' : '中')).join() ?? null)), ['中', '中,中', '端', '端,端', null]);
+    has('矢印の並び方', new Set(told.map(({ toward }) => toward?.focused?.kind)), ['spot', 'straight', 'gone', 'pair', 'varies']);
+    // 集めたときの値も、照らし合わせに入っている。「遠く」の行には無い
+    for (const { state, readings } of all) expect(readings.gather !== undefined).toBe(state.setting.focus !== undefined);
   });
 
   it('値の違いも、無くなった値も、区分の違いも、見のがさない', () => {

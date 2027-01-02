@@ -4,12 +4,13 @@ import { clock, isOff, isPressed, meters, press, show, written } from './page';
 import { isBooked } from './setup';
 
 // 公開した URL を、文字のまま持っておき、画面で開く（SHR-01・SHR-03、docs/architecture.md 4.16）。
-// v1.0.0 で作られる URL と、v1.2.0 で足した書き方（版 2）、v1.3.0 で足した書き方（版 3）の URL。公開した後は、URL も、期待する値も書き直さない。
+// v1.0.0 で作られる URL と、v1.2.0 で足した書き方（版 2）、v1.3.0 で足した書き方（版 3）、v1.5.0 で足した書き方（版 4）の URL。公開した後は、URL も、期待する値も書き直さない。
 // 期待する値は、URL の中の値から、製品を通さずに求めたもの:
 //   位相差は 360° × 間隔 × sin(目標の角度)。位相差で操作しているときの向きは asin(位相差 ÷ 360° ÷ 間隔)。
 //   消える向きは asin((90° ± 360° ÷ 8) ÷ 180°) の 14.5° と 48.6° のうち、ビームに近いほう、サイドローブの向きは、矢印の和を 0.001° ごとに求めた総当たり。
 //   時刻と、切り替えてからの時間は、`t` と `k` を 64 で割ったもの。
 //   周波数を f% 変えたビームの向きは asin(sin(目標の角度) ÷ (1 + f ÷ 100))。位相差は、f によらない。
+//   集めている間は、位相差の数を出さない（UI-23）。集める距離 r の値は、素子から集める点までの道のりだけ先に出す波を足した矢印の和。横の幅と奥行きは、頂上の半分になる所を 0.001 波長（度）ごとに探したもの。
 //   端の強さ h の素子の強さは h + (1 − h) cos²(π x ÷ アレイの長さ)。表の値は、それを掛けた矢印の和を、0.001〜0.01° ごとに求めた総当たり。
 // 鍵ごとに違う値を書き、読み書きの両方で鍵を取り違えても、気づけるようにする。
 
@@ -33,6 +34,8 @@ interface Published {
   readonly frequency?: readonly string[];
   /** 「強さ」の欄を開いているときの、つまみの横の値と、くらべる表の 4 行（どの素子も 100% のとき、いま） */
   readonly edge?: readonly string[];
+  /** 「集める」の欄を開いているときの、つまみの横の値と、表の 4 行（集める点と、ずっと遠くでの強さの、集めないとき・いま。横の幅。奥行き） */
+  readonly focus?: readonly string[];
 }
 const PUBLISHED: Readonly<Record<string, Published>> = {
   '初めの画面': {
@@ -82,11 +85,23 @@ const PUBLISHED: Readonly<Record<string, Published>> = {
     chosen: ['矢印の足し算', '強さ', '素子を足す'], look: 'ビーム', show: '平均の強さ', start: ['+45°', '+114.6°', '0.45', '12', '12/12'],
     edge: ['70%', '−0.9 dB', '−2.3 dB', '11.1°', '11.8°', '−13.8 dB', '−18.3 dB', '−12.9 dB', '−16.0 dB'],
   },
+  '版 4: 8 つめの実験を、見どころのとおりにした所': {
+    url: `${HOST}#v=4&e=focus-1&n=12&d=0.6&r=8&a=0&on=12&t=0&show=mean&tab=focus`,
+    experiment: 'focus-1', at: '時刻 0.00 周期', sliders: ['0°', '素子ごと', '0.60', '12', '12/12', '0°'], phase: '素子ごとに違う',
+    chosen: ['波の図', '集める', '1/16 周期'], look: 'ビーム', show: '平均の強さ', start: ['0°', '0°', '0.60', '12', '12/12'],
+    focus: ['8 波長', '−10.0 dB', '0.0 dB', '0.0 dB', '−10.0 dB', '1.0 波長', '4.8〜18.9 波長'],
+  },
+  '版 4: 端を弱め、左の近くに集めた、素子を足す途中': {
+    url: `${HOST}#v=4&e=taper-1&n=10&d=0.7&h=60&r=6&a=-25&on=9&t=40&look=35&fig=arrows&show=mean&tab=focus&unit=element`,
+    experiment: 'taper-1', at: '時刻 0.63 周期', sliders: ['−25°', '素子ごと', '0.70', '10', '9/10', '+35°'], phase: '素子ごとに違う',
+    chosen: ['矢印の足し算', '集める', '素子を足す'], look: null, show: '平均の強さ', start: ['0°', '0°', '0.50', '8', '8/8'],
+    focus: ['6 波長', '−7.9 dB', '−2.9 dB', '−2.9 dB', '−7.9 dB', '1.0 波長', '3.8〜14.9 波長'],
+  },
 };
 const SLIDERS = ['目標の角度', '位相差', '間隔', '素子の数', '出す素子', '見る向き'] as const;
 
 describe('公開した URL を、文字のまま開く（SHR-01・SHR-03、STP-04）', () => {
-  it.each(Object.entries(PUBLISHED))('%s', (_, { url, experiment, at, sliders, phase, chosen, look, show: way, start, frequency, edge }) => {
+  it.each(Object.entries(PUBLISHED))('%s', (_, { url, experiment, at, sliders, phase, chosen, look, show: way, start, frequency, edge, focus }) => {
     history.replaceState(null, '', url.slice(HOST.length - 1));
     show();
     const pressed = (group: string): string | null => within(screen.getByRole('group', { name: group })).queryByRole('button', { pressed: true })?.textContent ?? null;
@@ -95,6 +110,7 @@ describe('公開した URL を、文字のまま開く（SHR-01・SHR-03、STP-0
     expect([opened, screen.queryByRole('alert'), isBooked(), isOff('◀ Step Back')]).toEqual([{ experiment, at, sliders, phase, chosen }, null, false, true]);
     if (frequency !== undefined) expect([written('周波数'), ...within(screen.getByRole('region', { name: '詳しい値' })).getAllByRole('term').slice(0, 3).map((term) => term.nextElementSibling!.textContent)]).toEqual(frequency);
     if (edge !== undefined) expect([written('端の強さ'), ...within(screen.getByRole('region', { name: '詳しい値' })).getAllByRole('row').slice(1).flatMap((row) => within(row).getAllByRole('cell')).map((cell) => cell.textContent!.replaceAll('\u00a0', ' '))]).toEqual(edge);
+    if (focus !== undefined) expect([written('集める距離'), ...within(screen.getByRole('region', { name: '詳しい値' })).getAllByRole('row').slice(1).flatMap((row) => within(row).getAllByRole('cell')).map((cell) => cell.textContent!.replaceAll('\u00a0', ' '))]).toEqual(focus);
     // 見る向きの決め方と、「波」か「平均の強さ」かは、その図を大きく見ているときだけ選べる
     if (chosen[0] === '波の図') press('放射パターン');
     expect(pressed('見る向き')).toBe(look);

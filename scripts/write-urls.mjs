@@ -1,10 +1,11 @@
 // @ts-check
 // 共有 URL と、開いたときの読み出しの一覧を作る（docs/architecture.md 4.16、TST-03）。
 //
-// 使い方: node scripts/write-urls.mjs tests/urls/v1.3.0.txt
+// 使い方: node scripts/write-urls.mjs tests/urls/v1.5.0.txt
 // 公開した版の一覧は書き直さない（SHR-01）。あるファイルには書かないので、公開の前に作り直すときは、先に消す。
 // v1.2.0 の一覧は、v1.0.0 と同じ設定の URL（版 1）の後ろに、周波数・6 つめの実験・「周波数」の欄を使う URL（版 2）を足したもの。
-// v1.3.0 の一覧は、さらにその後ろに、端の強さ・7 つめの実験・「強さ」の欄を使う URL（版 3）を足したもの。前の一覧にある行は、同じ文字になる。
+// v1.3.0 の一覧は、さらにその後ろに、端の強さ・7 つめの実験・「強さ」の欄を使う URL（版 3）を足したもの。
+// v1.5.0 の一覧は、さらにその後ろに、集める距離・8 つめの実験・「集める」の欄を使う URL（版 4）を足したもの。前の一覧にある行は、どれも同じ文字になる。
 import { writeFileSync } from 'node:fs';
 import { createServer } from 'vite';
 
@@ -129,6 +130,57 @@ const WEIGHED = /** @type {const} */ ([
   ['squint-1', { elements: 12, spacing: 0.45, steer: a(45), frequency: 10 }, null, 45, 'wave'],
 ]);
 
+/**
+ * 近くの 1 点に集めた設定（版 4）: 実験の名前、素子の数、間隔、目標の角度、集める距離（波長）、端の強さ（%）、途中まで出す数。
+ * 集める点の強さの変わり方（ふつう・ほとんど変わらない）と、その境目、奥の端（ある・どこまでも・100 波長以上と、その境目）、横の幅が決まらないもの、
+ * 別の向きの強い波（1 つ・2 つ・±90°・無し）、範囲の端、円が素子の並びを横切るものが、どれも入るようにする。
+ */
+const GATHERED = /** @type {const} */ ([
+  // 8 つめの実験を、見どころのとおり、いちばん近く、いちばん遠く
+  ['focus-1', 12, 0.6, 0, 8, 100, 5],
+  ['focus-1', 12, 0.6, 0, 4, 100, 7],
+  ['focus-1', 12, 0.6, 30, 20, 100, 9],
+  // 範囲の端。初めの 1 つは、円が素子の並びを横切る
+  ['front-1', 12, 1.5, 0, 4, 100, 3],
+  ['front-1', 12, 1.5, -60, 4, 20, 11],
+  ['wide-1', 2, 0.25, 60, 20, 100, 2],
+  // 2 素子: 横の幅が決まらない、±90° にもそろう、別の向きが 2 つ
+  ['cancel-1', 2, 0.25, -60, 4, 100, 2],
+  ['cancel-1', 2, 1, 0, 4, 100, 2],
+  ['cancel-1', 2, 1.2, 0, 13, 100, 2],
+  // ほとんど変わらないかの境目の両側（1.00 と 0.98 dB）
+  ['steer-30-1', 12, 0.29, 30, 4, 40, 6],
+  ['steer-30-1', 7, 0.5, -17, 4, 20, 4],
+  // 奥の端: 100 波長の境目の手前、越える、半分をわずかに下回る谷
+  ['steer-30-1', 5, 1.47, 42, 8, 100, 3],
+  ['taper-1', 12, 0.6, -41, 7, 40, 8],
+  ['taper-1', 11, 1.25, 60, 5, 51, 10],
+  // 別の向きの強い波: いちばん強い山がふつうのサイドローブ（5B-01）、±90°、左右対称の向きにもそろう、3 素子
+  ['wide-1', 12, 0.7, 0, 4, 100, 6],
+  ['wide-1', 7, 0.83, 5, 8, 99, 4],
+  ['switch-1', 3, 1.34, 22, 14, 100, 2],
+  ['switch-1', 3, 0.6, 30, 8, 100, 2],
+  // 2 進数で割り切れない間隔と、半端な値
+  ['squint-1', 9, 1.07, 23, 20, 100, 5],
+  ['squint-1', 10, 0.57, -37, 11, 65, 7],
+]);
+/**
+ * 見え方まで決めた URL（版 4）: 実験の名前、設定、切り替えの前の向き、見る向き、見せ方、欄。
+ * 「遠く」のまま、8 つめの実験か「集める」の欄を使うもの（切り替えの途中、位相差、周波数、端の強さも）と、集めても、ほかの向きで、まっすぐ並ぶもの・消えるもの。
+ */
+const CHOSEN = /** @type {const} */ ([
+  ['focus-1', { elements: 12, spacing: 0.6, steer: a(0) }, null, 'beam', 'mean', 'focus'],
+  ['focus-1', { elements: 12, spacing: 0.6, steer: a(0) }, null, 'side', 'wave', 'values'],
+  ['focus-1', { elements: 12, spacing: 0.6, steer: p(-77), frequency: -7, edge: 57 }, null, 'zero', 'wave', 'edge'],
+  ['front-1', { elements: 8, spacing: 0.5, steer: a(0) }, null, 'beam', 'wave', 'focus'],
+  ['cancel-1', { elements: 2, spacing: 0.5, steer: p(180) }, null, 0, 'wave', 'focus'],
+  ['switch-1', { elements: 8, spacing: 0.5, steer: a(30) }, a(0), 'beam', 'wave', 'focus'],
+  ['squint-1', { elements: 12, spacing: 0.45, steer: a(45), frequency: 20 }, null, 45, 'wave', 'focus'],
+  ['taper-1', { elements: 8, spacing: 0.5, steer: a(0), edge: 40 }, null, 21, 'mean', 'focus'],
+  ['cancel-1', { elements: 2, spacing: 1, steer: a(0), focus: 4 }, null, 90, 'wave', 'focus'],
+  ['cancel-1', { elements: 2, spacing: 0.5, steer: a(0), focus: 4 }, null, -90, 'mean', 'focus'],
+]);
+
 const [, , file] = process.argv;
 if (file === undefined) throw new Error('書き出すファイルを書いてください');
 
@@ -175,8 +227,9 @@ for (const [experiment, elements, spacing, steer, from] of OPENED) {
   lines.push(`${encodeShare({ experiment, state, view, unit: 'sixteenth' })}\t${JSON.stringify(readingsOf(state, view.look))}`);
 }
 const third = lines.length;
-/** @param {number} at */
-const viewAt = (at) => ({ figure: FIGURES[at % 3], show: SHOWS[(at >> 1) % 2], look: LOOKS[(at + (at >> 3)) % LOOKS.length], tab: TABS[at % TABS.length] });
+/** 欄は、版 3 までの 5 つ
+ * @param {number} at */
+const viewAt = (at) => ({ figure: FIGURES[at % 3], show: SHOWS[(at >> 1) % 2], look: LOOKS[(at + (at >> 3)) % LOOKS.length], tab: TABS[at % 5] });
 for (const [experiment, elements, spacing, steer, edge, frequency, some] of TAPERED) {
   const setting = { elements, spacing, steer, ...(frequency === 0 ? {} : { frequency }), edge };
   for (const its of [{ active: elements, tick: 0 }, { active: elements, tick: 63 }, { active: 1, tick: 5 }, { active: some, tick: 16 }]) {
@@ -200,6 +253,24 @@ for (const [experiment, setting, from, look, show] of WEIGHED) {
   const state = { setting, active: setting.elements, tick: from === null ? 0 : 9, switching: from === null ? null : { from, elapsed: 300 } };
   lines.push(`${encodeShare({ experiment, state, view: { figure: 'wave', show, look, tab: 'edge' }, unit: 'sixteenth' })}\t${JSON.stringify(readingsOf(state, look))}`);
 }
+const fourth = lines.length;
+for (const [experiment, elements, spacing, angle, focus, edge, some] of GATHERED) {
+  const setting = { elements, spacing, steer: a(angle), ...(edge === 100 ? {} : { edge }), focus };
+  for (const its of [{ active: elements, tick: 0 }, { active: elements, tick: 63 }, { active: 1, tick: 5 }, { active: some, tick: 16 }]) {
+    const at = lines.length - fourth;
+    const state = { setting, ...its, switching: null };
+    // 図は 3 つ、欄は 6 つなので、6 行ごとに 1 つずらして、どの組も入れる
+    const view = { ...viewAt(at), tab: TABS[(at + Math.floor(at / 6)) % TABS.length] };
+    lines.push(`${encodeShare({ experiment, state, view, unit: at % 3 === 0 ? 'element' : 'sixteenth' })}\t${JSON.stringify(readingsOf(state, view.look))}`);
+  }
+}
+for (const [experiment, setting, from, look, show, tab] of CHOSEN) {
+  const state = { setting, active: setting.elements, tick: from === null ? 0 : 9, switching: from === null ? null : { from, elapsed: 300 } };
+  lines.push(`${encodeShare({ experiment, state, view: { figure: 'wave', show, look, tab }, unit: 'sixteenth' })}\t${JSON.stringify(readingsOf(state, look))}`);
+}
+// 集めたときの、いちばん長い URL（設計書 9.9）
+const longest = { experiment: 'steer-30-1', state: { setting: { elements: 12, spacing: 1.25, steer: a(-60), edge: 20, focus: 20 }, active: 12, tick: 63, switching: null }, view: { figure: 'pattern', show: 'mean', look: 'zero', tab: 'change' }, unit: 'element' };
+lines.push(`${encodeShare(longest)}\t${JSON.stringify(readingsOf(longest.state, longest.view.look))}`);
 await server.close();
 writeFileSync(file, `${lines.join('\n')}\n`, { flag: 'wx' });
 console.log(`${file} に、${lines.length - 1} 行を書きました（${process.arch}）`);
