@@ -1,5 +1,5 @@
 import { phaseOf, type Range, RANGES, TICKS_PER_PERIOD } from '../../engine';
-import { type Look, LOOK_RANGE, seenOf, targetOf } from '../../explain';
+import { type Look, LOOK_RANGE, seenOf, stepOf, targetOf } from '../../explain';
 import type { Text } from '../../text';
 import { degrees, fixed } from '../../text/format';
 import type { PlayerHandle } from '../hooks/use-player';
@@ -24,13 +24,15 @@ interface Row {
   readonly written: string;
   readonly spoken?: string;
   readonly isDerived?: boolean;
+  readonly isBlocked?: boolean;
 }
 
 /** 操作の欄の、設定を変える 5 本のスライダーに出すもの（DEF-01・02・04・05） */
 function rowsOf({ player: { state }, text }: Pick<ControlPanelProps, 'player' | 'text'>): Readonly<Record<(typeof SLIDERS)[number], Row>> {
   const { setting, active } = state;
   const { elements, spacing, steer } = setting;
-  const phase = phaseOf(spacing, steer);
+  const step = stepOf(setting); // 集めている間は、素子ごとに違う
+  const phase = step ?? phaseOf(spacing, steer);
   const angle = targetOf(setting);
   const { min, max } = RANGES.angle;
   const isByAngle = steer.by === 'angle';
@@ -41,7 +43,7 @@ function rowsOf({ player: { state }, text }: Pick<ControlPanelProps, 'player' | 
       written: angle === null ? text.none : degrees(angle),
       isDerived: !isByAngle,
     },
-    phase: { range: RANGES.phase, value: Math.round(phase), written: degrees(phase), isDerived: isByAngle },
+    phase: { range: RANGES.phase, value: Math.round(phase), ...(step === null ? { written: text.variesShort, spoken: text.varies } : { written: degrees(phase) }), isDerived: isByAngle, isBlocked: setting.focus !== undefined },
     spacing: { range: RANGES.spacing, value: spacing, written: fixed(spacing, 2), spoken: text.wavelengths(fixed(spacing, 2)) },
     elements: { range: RANGES.elements, value: elements, written: String(elements) },
     active: { range: { min: 1, max: elements, step: 1 }, value: active, written: text.outOf(active, elements) },

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createFieldGrid, phaseOf, type State, type Steer } from '../src/engine';
 import { advance, switchTo } from '../src/engine/state';
-import { type Arc, dialsOf, frameOf, frontOf, lookLineOf, placesOf } from '../src/ui/model/plot';
+import { type Arc, dialsOf, focusMarkOf, frameOf, frontOf, lookLineOf, placesOf } from '../src/ui/model/plot';
+import { naiveFocusTurn } from './naive';
 
 // 波の図に重ねる線とダイヤル（UI-05・07、設計書 4.6）
 
@@ -79,6 +80,58 @@ describe('見る向きの線（UI-04）', () => {
     expect([to.x, to.y].map((each) => Math.round(each * 1e6) / 1e6)).toEqual([Math.round((20 * Math.tan(Math.PI / 6) - 1.5) * 1e6) / 1e6, 20]);
     for (const [degrees, edge] of [[80, 13.5], [-80, -13.5], [90, 13.5], [-90, -13.5]] as const) expect(lookLineOf(make(8, 0.5), degrees)[1].x).toBeCloseTo(edge, 9);
     expect(lookLineOf(make(8, 0.5), 90)[1].y).toBeCloseTo(0, 9);
+  });
+});
+
+describe('近くの 1 点に集めているとき（UI-24、PHY-14、設計書 9.4・9.5）', () => {
+  const focused = (elements: number, spacing: number, degrees: number, focus: number, active = elements): State => {
+    const state = make(elements, spacing, angle(degrees), active);
+    return { ...state, setting: { ...state.setting, focus } };
+  };
+
+  it('円は集めた距離、印は、目標の角度の向きの、その距離の点。図の端ちょうどまでは印を出し、外なら、ビームの線が図から出る所を返す', () => {
+    const counts = { inside: 0, outside: 0 };
+    for (let degrees = -60; degrees <= 60; degrees += 1) for (let focus = 4; focus <= 20; focus += 1) {
+      const mark = focusMarkOf(focused(12, 0.6, degrees, focus))!;
+      const [x, y] = [focus * Math.sin((degrees * Math.PI) / 180), focus * Math.cos((degrees * Math.PI) / 180)];
+      const isInside = Math.abs(x) <= 13.5 && y <= 20;
+      const where = `${degrees}° ${focus}`;
+      expect(mark.radius, where).toBe(focus);
+      if (isInside) expect([mark.spot!.x, mark.spot!.y], where).toEqual([expect.closeTo(x, 9), expect.closeTo(y, 9)]);
+      else {
+        expect(mark.spot, where).toBeNull();
+        // 図の縁の上で、集める点と同じ向き。点は、その先にある
+        expect(Math.max(Math.abs(mark.exit.x) / 13.5, mark.exit.y / 20), where).toBeCloseTo(1, 9);
+        expect(mark.exit.x * y - mark.exit.y * x, where).toBeCloseTo(0, 9);
+        expect(Math.hypot(mark.exit.x, mark.exit.y), where).toBeLessThan(focus);
+      }
+      counts[isInside ? 'inside' : 'outside'] += 1;
+    }
+    expect([focusMarkOf(focused(8, 0.5, 42, 20))!.spot === null, focusMarkOf(focused(8, 0.5, 43, 20))!.spot === null]).toEqual([false, true]); // 9.5 の、43° から
+    expect([counts.inside > 1500, counts.outside > 100], JSON.stringify(counts)).toEqual([true, true]);
+  });
+
+  it('集めていなければ、無い', () => {
+    expect([make(12, 0.6), make(8, 0.5, { by: 'phase', phase: 30 }), switched(8, 0.5, 90)].map(focusMarkOf)).toEqual([null, null, null]);
+  });
+
+  it('見る向きの線は、一部だけ出していても、円の真ん中（アレイの真ん中）から。集めないときは、出している素子の中心から', () => {
+    for (const degrees of [0, 30, -75]) {
+      expect(lookLineOf(focused(8, 0.5, 10, 9, 3), degrees)[0]).toEqual({ x: 0, y: 0 });
+      expect(lookLineOf(make(8, 0.5, angle(10), 3), degrees)[0]).toEqual({ x: -1.25, y: 0 });
+    }
+  });
+
+  it('針の角度は、ずらした分そのもの。左右を入れ替えた向きでも、どの素子にも同じ分まで合う（5A-01）', () => {
+    for (const degrees of [30, -30, 0, 60]) for (const tick of [0, 21]) {
+      const state = { ...focused(12, 0.6, degrees, 8, 9), tick };
+      const dials = dialsOf(state);
+      expect(dials.slice(9)).toEqual([null, null, null]);
+      for (const [n, dial] of dials.slice(0, 9).entries()) {
+        const wanted = (tick / 64) * 360 - 360 * naiveFocusTurn({ elements: 12, spacing: 0.6, active: 9, steer: { by: 'angle', angle: degrees }, focus: 8 }, n);
+        expect((dial! - wanted) / 360 - Math.round((dial! - wanted) / 360), `${degrees}° ${n}`).toBeCloseTo(0, 9);
+      }
+    }
   });
 });
 

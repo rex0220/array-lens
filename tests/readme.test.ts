@@ -9,6 +9,7 @@ import { FIGURES } from '../src/share/view';
 import { LANGUAGES, type Language, TEXTS } from '../src/text';
 import * as f from '../src/text/format';
 import { HELP_TEXTS } from '../src/text/help';
+import { type NaiveArray, naiveSpotStrength } from './naive';
 
 // README と LICENSE（REL-02、GEN-04、HLP-04）。docs/architecture.md 4.14。
 
@@ -145,7 +146,7 @@ describe('README に書いた数（HLP-04）', () => {
   };
 
   it('どれも、計算と決まりから求めた値と同じで、確かめていない数が無い', () => {
-    const [front, steer, wide, cancel, turning, squint, taper] = (['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1', 'squint-1', 'taper-1'] as const).map(stateOf) as [State, State, State, State, State, State, State];
+    const [front, steer, wide, cancel, turning, squint, taper, gathering] = (['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'switch-1', 'squint-1', 'taper-1', 'focus-1'] as const).map(stateOf) as [State, State, State, State, State, State, State, State];
     const width = (state: State): string => f.plainDegrees(readingIn(state).width!);
     const gap = (state: State): string => f.fixed(state.setting.spacing, 2);
     const count = (state: State): number => state.setting.elements;
@@ -169,7 +170,7 @@ describe('README に書いた数（HLP-04）', () => {
     expect(moved.ok && currentOf(moved.session).tick).toBe(TICKS_PER_PERIOD / 16);
     const { elements, spacing } = RANGES;
     const most = RANGES.frequency.max;
-    expect([FIGURES.length, EXPERIMENTS.length]).toEqual([3, 7]);
+    expect([FIGURES.length, EXPERIMENTS.length]).toEqual([3, 8]);
     // 周波数を上げると、位相差は同じまま、正面の側へずれる（7.3）
     const raised: State = { ...squint, setting: { ...squint.setting, frequency: most } };
     expect(readingIn(raised).phase).toBe(readingIn(squint).phase);
@@ -179,6 +180,12 @@ describe('README に書いた数（HLP-04）', () => {
     const weak: State = { ...taper, setting: { ...taper.setting, edge: 40 } };
     const lobes = [taper, weak].map((state) => f.decibels(decibelsOf(readingIn(state).side!.strength))) as [string, string];
     const [full, left] = [taper, weak].map((state) => decibelsOf(arrowsAt(emissionsOf(state).now, 0).strength)) as [number, number];
+    // 8 波長先に集めると、その点で強くなり、ずっと遠くでは、ちょうど逆に弱まる（7.5）
+    const plain: NaiveArray = { elements: count(gathering), spacing: gathering.setting.spacing, steer: { by: 'angle', angle: 0 }, active: gathering.active };
+    const [far, near] = [plain, { ...plain, focus: 8 }] as const;
+    const spot = [far, near].map((array) => f.decibels(decibelsOf(naiveSpotStrength(array, 0, 8)))) as [string, string];
+    expect([naiveSpotStrength(near, 0, 8) / naiveSpotStrength(far, 0, 8), gathering.setting.steer, gathering.setting.focus]).toEqual([expect.closeTo(10, 0), plain.steer, undefined]);
+    expect([near, far].map((array) => f.decibels(decibelsOf(naiveSpotStrength(array, 0, 1e7))))).toEqual(spot);
     // 素子に送る力の合計と、それを同じにしたときの分（HLP-06。式は tests/help.test.ts）
     const weights = strengthsOf(weak.setting);
     const power = weights.reduce((sum_, w) => sum_ + w * w, 0) / count(weak);
@@ -190,18 +197,20 @@ describe('README に書いた数（HLP-04）', () => {
 
     const words: Readonly<Record<Language, readonly string[]>> = {
       ja: [
-        '8.00 周期後の画面', '新しい波が +30° へ', '（1/16 周期など）ずつ進め', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '7 つの実験', '波長を 1 とした', '同時に出す周波数は、1 つだけ', '（2022 年 1 月版）の 6.5.2 節', '素子を 1 つずつ、別の強さに', `${count(weak)} 素子で 40% なら、どの素子も 100% のときの ${share} です`, `約 ${rest} です（立体に広がる電波で、間隔 ${gap(weak)} のとき）`, '教科書の 6.1.5 節。式 6.18 の、コサインの 2 乗の形（m = 2）', '教科書の 6.1.6 節、6.5.3 節、2.4 節', '正面が 0° です',
+        '8.00 周期後の画面', '新しい波が +30° へ', '（1/16 周期など）ずつ進め', `素子は ${elements.min}〜${elements.max} 個、間隔は ${f.fixed(spacing.min, 2)}〜${f.fixed(spacing.max, 2)} 波長`, '1 周期に 1 波長ずつ', '3 つの図', '8 つの実験', '波長を 1 とした', '同時に出す周波数は、1 つだけ', '（2022 年 1 月版）の 6.5.2 節', '素子を 1 つずつ、別の強さに', `${count(weak)} 素子で 40% なら、どの素子も 100% のときの ${share} です`, `約 ${rest} です（立体に広がる電波で、間隔 ${gap(weak)} のとき）`, '教科書の 6.1.5 節。式 6.18 の、コサインの 2 乗の形（m = 2）', '教科書の 6.1.6 節、6.5.3 節、2.4 節', '正面が 0° です',
         `| ${count(front)} 素子、間隔 ${gap(front)}、ずらさない。ビームは 0° を向き、幅は ${width(front)}。いちばん強いサイドローブは ${side} |`, `| 30° に曲げる | 同じアンテナで、隣どうしを ${shift} ずつずらす。ビームは +30° を向き、幅は ${width(steer)}。`, `| ${count(wide)} 素子、間隔 ${gap(wide)}。±${f.sizeDegrees(away!)} にも`, `| ${count(cancel)} 素子、間隔 ${gap(cancel)}、ずれは 180°。正面では打ち消し合って 0 になり、±90° で`, `| ${count(turning)} 素子を、0° から 30° へ切り替える。8 周期の後、アンテナから 5 波長の所のビームは曲がっているが、16 波長の所は`,
         `| ${count(squint)} 素子、間隔 ${gap(squint)}、ビームは ${from}。位相差を変えずに周波数を ${most}% 上げると、ビームは ${to} へずれる |`,
         `| 「正面」と同じ ${count(taper)} 素子。両端の素子の強さを 40% まで下げると、いちばん強いサイドローブは ${lobes[0]} から ${lobes[1]} に弱まる。その代わり、ビームの幅は ${width(taper)} から ${width(weak)} に広がり、${f.decibels(full - left)} 弱くなる |`,
+        `| ${count(gathering)} 素子、間隔 ${gap(gathering)}、ビームは 0°。アンテナから 8 波長先に集めると、その点の強さは ${spot[0]} から ${spot[1]} へ、約 10 倍になる。その代わり、ずっと遠くでは、${spot[1]} から ${spot[0]} に弱まる |`,
         '3GPP NR', '（2019 年）', '（2023 年）', '（1977 年）', '（2022 年 1 月版）によります', '近くの 1 点に集める',
         '「30° に曲げる」', `左に、${f.degrees(seen)} の向き`, `8 本の矢印が ${turn} ずつ回って`, '10 GHz の電波なら、1 周期は 0.1 ナノ秒、1 波長は約 3 cm', '同じ 1 つの計算', `光の速さ ${light.toLocaleString('en-US')} m/s`, '第 9 版。10 GHz の電波の、1 波長の長さ', '距離に足す 0.05 波長', 'Node.js 22.12 以上（23 と 25 を除く）', 'Node.js 24 で動かせます',
       ],
       en: [
-        'The screen 8.00 periods after', 'head toward +30°', 'such as 1/16 of a period', `choose ${elements.min} to ${elements.max} elements, ${f.fixed(spacing.min, 2)} to ${f.fixed(spacing.max, 2)} wavelengths apart`, '1 wavelength per period', 'Compare three figures', 'Seven experiments', 'the seven experiments', 'the elements at both ends weaker', '0° is straight ahead.',
+        'The screen 8.00 periods after', 'head toward +30°', 'such as 1/16 of a period', `choose ${elements.min} to ${elements.max} elements, ${f.fixed(spacing.min, 2)} to ${f.fixed(spacing.max, 2)} wavelengths apart`, '1 wavelength per period', 'Compare three figures', 'Eight experiments', 'the eight experiments', 'the elements at both ends weaker', '0° is straight ahead.',
         `| ${count(front)} elements, spacing ${gap(front)}, no shift. The beam points to 0° and is ${width(front)} wide. The strongest side lobes are at ${side} |`, `| Steer to 30° | The same antenna with a shift of ${shift} between neighbors. The beam points to +30° and is ${width(steer)} wide.`, `| ${count(wide)} elements, spacing ${gap(wide)}. Beams of the same strength also appear at ±${f.sizeDegrees(away!)} |`, `| ${count(cancel)} elements, spacing ${gap(cancel)}, shift 180°. The waves cancel to 0 straight ahead and are strongest at ±90° |`, `| ${count(turning)} elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths`,
         `| ${count(squint)} elements, spacing ${gap(squint)}, beam at ${from}. Raise the frequency by ${most}% without changing the phase step, and the beam shifts to ${to} |`,
         `| The same ${count(taper)} elements as “Straight ahead”. Lower the strength of the elements at both ends to 40%, and the strongest side lobes drop from ${lobes[0]} to ${lobes[1]}. In return, the beam widens from ${width(taper)} to ${width(weak)} and gets ${f.decibels(full - left)} weaker |`,
+        `| ${count(gathering)} elements, spacing ${gap(gathering)}, beam at 0°. Focus the waves 8 wavelengths from the antenna, and the strength there rises from ${spot[0]} to ${spot[1]}, about 10 times. In return, very far away, it drops from ${spot[1]} to ${spot[0]} |`,
         '3GPP NR', '(2019)', '(2023)', '(2019, in Japanese)', '(1977)', '(January 2022 version)', 'the two methods together',
         '“Steer to 30°”', `the arrow sum toward ${f.degrees(seen)}`, `8 arrows each turn by ${turn}`, 'at 10 GHz, 1 period is 0.1 nanoseconds and 1 wavelength is about 3 cm', 'one and the same calculation', `Speed of light, ${light.toLocaleString('en-US')} m/s`, '9th edition', 'the length of 1 wavelength at 10 GHz', '0.05 wavelengths (at the original frequency) added', 'Only 1 frequency is sent', 'January 2022 version, section 6.5.2', `With ${count(weak)} elements and an edge strength of 40%, it is ${share} of what it is with every element at 100%`, `only about ${rest} weaker (for radio waves that spread in all directions of space, at a spacing of ${gap(weak)})`, 'the ones at both ends are weakened', 'section 6.1.5. The cosine-squared form (m = 2) of formula 6.18', 'sections 6.1.6, 6.5.3 and 2.4', 'Node.js 22.12 or later (except 23 and 25)', 'run it with Node.js 24.',
       ],

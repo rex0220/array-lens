@@ -29,8 +29,8 @@ describe('開いたとき（UI-06・09）', () => {
     show();
     expect(['操作', '解説', '波の図', '詳しい値', '計測'].map((name) => region(name).tagName)).toEqual(Array(5).fill('SECTION'));
     expect([clock(), isBooked(), isShowing(FRONT)]).toEqual(['時刻 0.00 周期', false, true]);
-    expect(within(screen.getByRole('combobox')).getAllByRole('option').map((each) => each.textContent)).toEqual(['正面', '30° に曲げる', '間隔が広すぎる', '正面を消す', '向きを切り替えた瞬間', '周波数を変える', 'サイドローブを弱める']);
-    expect(within(screen.getByRole('group', { name: '詳しい値' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['値', '素子ごと', '切り替え', '周波数', '強さ']);
+    expect(within(screen.getByRole('combobox')).getAllByRole('option').map((each) => each.textContent)).toEqual(['正面', '30° に曲げる', '間隔が広すぎる', '正面を消す', '向きを切り替えた瞬間', '周波数を変える', 'サイドローブを弱める', '近くの 1 点に集める']);
+    expect(within(screen.getByRole('group', { name: '詳しい値' })).getAllByRole('button').map((each) => each.textContent)).toEqual(['値', '素子ごと', '切り替え', '周波数', '強さ', '集める']);
     expect(within(region('操作')).getAllByRole('button').map((each) => each.firstChild!.textContent)).toEqual(['▶ Run', '◀ Step Back', 'Step ▶', '素子を足す', '1/16 周期', '1 周期', 'ほかの操作', '1/4', '1/2', '1', 'Reset']);
     expect(screen.getAllByRole('slider').map((each) => each.parentElement!.firstChild!.textContent)).toEqual(['目標の角度', '位相差', '間隔', '素子の数', '出す素子', '見る向き']);
   });

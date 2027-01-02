@@ -1,5 +1,5 @@
 // 波の図に重ねる線と、素子のダイヤル（docs/architecture.md 4.6）。長さは波長、角度は度。React と DOM は使わない。
-import { phaseOf, type Setting, type State, TICKS_PER_PERIOD, VIEW } from '../../engine';
+import { type Setting, shiftsOf, spotAt, type State, TICKS_PER_PERIOD, VIEW } from '../../engine';
 
 export interface Point {
   readonly x: number;
@@ -33,16 +33,32 @@ export function frontOf({ setting, switching }: State): readonly Arc[] {
 
 /** 素子のダイヤル。turn は、真上から右回りの向きで、真上が山。出していなければ `null` */
 export function dialsOf({ setting, active, tick }: State): readonly (number | null)[] {
-  const phase = phaseOf(setting.spacing, setting.steer);
-  return Array.from({ length: setting.elements }, (_, n) => (n < active ? (tick / TICKS_PER_PERIOD) * 360 - n * phase : null));
+  const shifts = shiftsOf(setting);
+  return Array.from({ length: setting.elements }, (_, n) => (n < active ? (tick / TICKS_PER_PERIOD) * 360 - shifts[n]! : null));
 }
 
-/** 出している素子の中心から、angle の向きへ引いた線。図の端まで */
-export function lookLineOf({ setting, active }: State, angle: number): readonly [from: Point, to: Point] {
-  const root = ((active - setting.elements) / 2) * setting.spacing;
+/** 出している素子の中心から、angle の向きへ引いた線。図の端まで。集めている間は、円の真ん中に合わせて、アレイの真ん中から引く（9.5） */
+export function lookLineOf({ setting, active }: Pick<State, 'setting' | 'active'>, angle: number): readonly [from: Point, to: Point] {
+  const root = setting.focus === undefined ? ((active - setting.elements) / 2) * setting.spacing : 0;
   const [across, along] = [Math.sin((angle * Math.PI) / 180), Math.cos((angle * Math.PI) / 180)];
   const length = Math.min((VIEW.width / 2 - Math.sign(across) * root) / Math.abs(across), VIEW.depth / along); // 0 で割ると無限大になり、もう一方が選ばれる
   return [{ x: root, y: 0 }, { x: root + length * across, y: length * along }];
+}
+
+/** 集めた距離の円と、集める点（UI-24）。点が図の外なら、`spot` は `null` で、`exit` が、ビームの線の図から出る所 */
+export interface FocusMark {
+  readonly radius: number;
+  readonly spot: Point | null;
+  readonly exit: Point;
+}
+
+/** 集めていなければ `null` */
+export function focusMarkOf(state: Pick<State, 'setting' | 'active'>): FocusMark | null {
+  const { focus, steer } = state.setting;
+  if (focus === undefined || steer.by === 'phase') return null;
+  const spot = spotAt(focus, steer.angle);
+  const isInside = Math.abs(spot.x) <= VIEW.width / 2 && spot.y <= VIEW.depth;
+  return { radius: focus, spot: isInside ? spot : null, exit: lookLineOf(state, steer.angle)[1] };
 }
 
 /** 図の中を押した所の、origin から見た向き（度）。1° ごとに丸める。origin より下を押したら、真横とみなす。画面の座標なので、y は下が正 */

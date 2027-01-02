@@ -31,7 +31,7 @@ export const helpEn: HelpTexts = {
       'If your device is set to reduce motion, [⛶ Just watch] shows [Mean strength] instead of waves.',
     ],
     experiments: {
-      heading: 'What to look for in the 7 experiments',
+      heading: 'What to look for in the 8 experiments',
       rows: [
         ['[Straight ahead]', 'The 8 elements send their waves together, with no step between them.', 'Look for: straight ahead, the paths from all the elements are equally long, so crest falls on crest. Move [Target angle], and the beam turns while the antenna stays still. At the start, [Beam width] is 12.8°. There is also a weak [Side lobe] in other directions, −12.8 dB at the strongest.'],
         ['[Steer to 30°]', 'The same antenna, with a [Phase step] of 90°.', 'Look for: the beam goes where the difference in path and the phase step cancel out exactly. Add the elements from 1, and waves that spread in circles gather into a narrow beam. A beam steered to the side is wider: 14.8°.'],
@@ -40,6 +40,7 @@ export const helpEn: HelpTexts = {
         ['[The moment it switches]', 'While the waves are being sent, a beam straight ahead is switched to a beam toward 30°.', 'Look for: after 8 periods, you see the new beam toward 30° at 5 wavelengths from the antenna, but still the old beam straight ahead at 16 wavelengths. Waves that have already left cannot be bent. Nothing has to move, so the only wait is for the waves to travel.'],
         ['[Change the frequency]', '12 elements stand 0.45 wavelengths apart, and the beam points 45° to the right.', 'Look for: raise [Frequency] to +20%. The [Phase step] stays the same, but the beam moves from 45° to 36.1°, closer to straight ahead. The wavelength gets shorter, so the same difference in path shifts the waves more. [Strength now, original direction] drops to −10.9 dB.'],
         ['[Weaken the side lobes]', 'The same 8 elements as [Straight ahead], with the ones at both ends made weaker.', 'Look for: lower [Edge strength] to 40%, and the strongest [Side lobe] drops from −12.8 dB to −25.1 dB. In return, the beam widens from 12.8° to 15.3° and gets 3.6 dB weaker.'],
+        ['[Focus on a nearby spot]', '12 elements stand 0.60 wavelengths apart, aimed straight ahead.', 'Look for: set [Focus distance] to 8 wavelengths, and the crests line up at one spot 8 wavelengths away. The strength there rises from −10.0 dB to 0.0 dB, about 10 times. In return, very far away, it drops from 0.0 dB to −10.0 dB.'],
       ],
       note: 'Each experiment starts paused, and the large figure, [Look toward], the part of [Details] and [Section] all change to suit it.',
     },
@@ -69,8 +70,9 @@ export const helpEn: HelpTexts = {
         ['[Values]', '[Waves line up toward] (every such direction), [Strongest side lobe], [Strength edging in], [Forms a beam within the wave figure], [Array width] and [Target angle]. When the calculated phase step goes past ±180°, you also see [Phase step before wrapping].', '[Array width] is counted in wavelengths at the original frequency, and [Target angle] is the direction at the original frequency. The rest are values at the current frequency.'],
         ['[Elements]', 'Where the arrow of each element points, for [Look toward]. [Path] plus [Phase] gives [Arrow].'],
         ['[Switch]', 'This is where you switch the direction of the beam. The next tab, “Moving it”, tells you how.'],
-        ['[Frequency]', 'This is where you change the frequency. [Original direction], [Direction now], [Moved by] and [Strength now, original direction] show how the beam shifts.'],
+        ['[Freq.]', 'This is where you change the frequency. [Original direction], [Direction now], [Moved by] and [Strength now, original direction] show how the beam shifts.'],
         ['[Strength]', 'This is where you weaken the elements at both ends. Bars show the strength of each element. [Beam strength], [Beam width], [Side lobe] and [Below the beam] are compared between [All at 100%] and [Now].', '[Below the beam] is the strength of the side lobe compared with that of the beam.'],
+        ['[Focus]', 'This is where you focus the waves on a nearby spot. Bars for each element show what is [Sent earlier to focus]. The strengths [At the focus] and [Very far away] are compared between [Unfocused] and [Now]. Below them are the [Width across] and [Depth] of the spot.'],
       ],
     },
   ],
@@ -111,7 +113,7 @@ export const helpEn: HelpTexts = {
     {
       heading: 'Changing the frequency',
       rows: [
-        ['[Frequency]', 'This is under [Frequency] in [Details]. You can lower or raise the frequency by up to 20% of its original value. The [Phase step] stays the same, but a beam steered to the side shifts its direction.'],
+        ['[Frequency]', 'This is under [Freq.] in [Details]. You can lower or raise the frequency by up to 20% of its original value. The [Phase step] stays the same, but a beam steered to the side shifts its direction.'],
         ['[Back to 0%]', 'Goes back to the original frequency. If it is running, it keeps running. While the frequency is changed, this button is also under [Switch].'],
       ],
     },
@@ -120,6 +122,14 @@ export const helpEn: HelpTexts = {
       rows: [
         ['[Edge strength]', 'This is under [Strength] in [Details]. You can lower the amplitude of the elements at both ends from 100% to 20%. The other elements get smoothly stronger toward the middle. The [Phase step] and the direction of the beam stay the same.'],
         ['[Back to 100%]', 'Makes every element equally strong again. If it is running, it keeps running.'],
+      ],
+    },
+    {
+      heading: 'Focusing on a nearby spot',
+      rows: [
+        ['[Focus distance]', 'This is under [Focus] in [Details]. The crests line up at one spot toward [Target angle], 4 to 20 wavelengths from the middle of the array. The right end is [Far], the usual beam aimed far away. While the waves are focused, the shift between neighbors varies from element to element, so you cannot change [Phase step] or [Frequency], or start a switch.'],
+        ['[Back to far]', 'Stops focusing, and aims far away again. If it is running, it keeps running. While the waves are focused, this button is also under [Freq.] and [Switch].'],
+        ['[Use target angle]', 'The array cannot focus while [Phase step] sets the direction. This button appears then, and sets the direction again with the angle nearest to the beam. If there is no beam, or there is one on each side, the angle becomes 0°.'],
       ],
     },
     {

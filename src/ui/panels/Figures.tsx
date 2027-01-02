@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { arrowsAt, type Emission, ratioOf, readingOf } from '../../engine';
+import { arrowsAt, type Emission, type Emissions, ratioOf, readingOf } from '../../engine';
 import { type Follow, FOLLOWS, gapOf, lackOf, type Look, seenOf } from '../../explain';
 import { type FigureKey, FIGURES, SHOWS, type View } from '../../share/view';
 import type { Text } from '../../text';
@@ -24,11 +24,12 @@ interface FiguresProps {
 /** 大きい図の欄。図を選ぶボタンと、図と、単純にした点（GEN-04、UI-04・07） */
 export function FigurePanel({ handle, brush, view, onView, text }: FiguresProps) {
   const { figure, show, look } = view;
-  const { before, now } = useEmissions(handle);
+  const emissions = useEmissions(handle);
+  const { now } = emissions;
   const { titles } = text.figures;
   return (
     <Panel
-      title={titles[figure]}
+      title={titleOf(figure, now, text)}
       area="figure"
       tools={
         <>
@@ -52,19 +53,23 @@ export function FigurePanel({ handle, brush, view, onView, text }: FiguresProps)
         </div>
         {figure === 'arrows' ? <SumLines emission={now} look={look} text={text} /> : null}
         <p className="figure-note scroll-pane shrink-0 text-xs leading-4 text-muted">
-          <Notes view={view} isSwitching={before !== null} isShifted={ratioOf(now.setting) !== 1} isTapered={now.setting.edge !== undefined} text={text} />
+          <Notes view={view} emissions={emissions} text={text} />
         </p>
       </div>
     </Panel>
   );
 }
 
+/** 図の題。集めている間の放射パターンは、その距離での強さになるので、題を替える。図を選ぶボタンの名前は変えない（UI-24） */
+const titleOf = (figure: FigureKey, { setting: { focus } }: Emission, text: Text): string => (figure === 'pattern' && focus !== undefined ? text.pattern.around(String(focus)) : text.figures.titles[figure]);
+
 /** 選んでいない 2 つの図。広い窓だけに出る（layout.css） */
 export function MiniFigures(props: Omit<FiguresProps, 'onView'>) {
+  const { now } = useEmissions(props.handle);
   return (
     <div className="minis">
       {FIGURES.filter((key) => key !== props.view.figure).map((key) => (
-        <Panel key={key} title={props.text.figures.titles[key]}>
+        <Panel key={key} title={titleOf(key, now, props.text)}>
           <Figure figure={key} {...props} isSmall />
         </Panel>
       ))}
@@ -113,21 +118,26 @@ function SumLines({ emission, look, text }: Omit<LooksProps, 'onLook'>) {
   const seen = seenOf(emission, look);
   const sum = arrowsAt(emission, seen.angle);
   const gap = gapOf(sum);
+  const isVaried = emission.setting.focus !== undefined && sum.arrows.length > 2; // 2 本なら、差は 1 つの値（P107）
   return (
     <div className="sum-lines shrink-0 text-center tabular-nums">
       <p className="font-semibold">{lookText(text, emission, look, seen, sum)}</p>
-      <p>{gap === null ? t.alone : t.gap(degrees(gap.path), degrees(gap.shift), degrees(gap.total))}</p>
-      <p className="text-muted">{gap === null || gap.same === null ? null : t.same(degrees(gap.total), degrees(gap.same))}</p>
+      <p>{gap === null ? t.alone : isVaried ? t.varies : t.gap(degrees(gap.path), degrees(gap.shift), degrees(gap.total))}</p>
+      <p className="text-muted">{gap === null || gap.same === null || isVaried ? null : t.same(degrees(gap.total), degrees(gap.same))}</p>
     </div>
   );
 }
 
 /** 図の見かたと、単純にした点 */
-function Notes({ view: { figure, show }, isSwitching, isShifted, isTapered, text }: { readonly view: View; readonly isSwitching: boolean; readonly isShifted: boolean; readonly isTapered: boolean; readonly text: Text }): ReactNode {
+function Notes({ view: { figure, show }, emissions: { before, now }, text }: Pick<FiguresProps, 'view' | 'text'> & { readonly emissions: Emissions }): ReactNode {
+  const { edge, focus } = now.setting;
+  const isTapered = edge !== undefined;
   if (figure === 'pattern') {
-    const { before, both, even, original, note } = text.pattern;
-    const line = isSwitching ? before : isShifted && isTapered ? both : isShifted ? original : isTapered ? even : null;
-    return line === null ? note : line + text.gap + note;
+    const t = text.pattern;
+    if (focus !== undefined) return t.far + text.gap + t.aroundNote;
+    const isShifted = ratioOf(now.setting) !== 1;
+    const line = before !== null ? t.before : isShifted && isTapered ? t.both : isShifted ? t.original : isTapered ? t.even : null;
+    return line === null ? t.note : line + text.gap + t.note;
   }
   if (figure === 'arrows') {
     return (

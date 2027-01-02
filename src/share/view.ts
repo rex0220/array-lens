@@ -10,7 +10,7 @@ export const SHOWS = ['wave', 'mean'] as const;
 export type Show = (typeof SHOWS)[number];
 
 /** 詳しい値の欄 */
-export const TABS = ['values', 'each', 'change', 'freq', 'edge'] as const;
+export const TABS = ['values', 'each', 'change', 'freq', 'edge', 'focus'] as const;
 export type Tab = (typeof TABS)[number];
 
 export interface View {

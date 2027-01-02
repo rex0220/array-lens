@@ -5,7 +5,7 @@ import type { Text } from '../../text';
 import { type PlayerHandle, useShown } from '../hooks/use-player';
 import type { Size } from '../hooks/use-size';
 import { createPainter } from '../model/paint';
-import { dialsOf, type Frame, frameOf, frontOf, lookLineOf, placesOf, type Point } from '../model/plot';
+import { dialsOf, focusMarkOf, type FocusMark, type Frame, frameOf, frontOf, lookLineOf, placesOf, type Point } from '../model/plot';
 import { Stage } from './Stage';
 
 /** 計算する画素（AD-16）。欄の大きさに合わせて、CSS で引き伸ばす */
@@ -98,12 +98,19 @@ function Overlay({ state, isRunning, angle, isSmall, frame, size, text }: Overla
   const [root, far] = lookLineOf(state, angle);
   const front = isRunning ? [] : frontOf(state); // 動いている間は出さない（AD-19）
   const reach = front[0]?.radius ?? 0;
+  const mark = focusMarkOf(state);
   return (
     <svg width={size.width} height={size.height} fontSize={11.5 * zoom} className="absolute top-0 left-0">
       <clipPath id={clip}>
         <rect x={left} y={top} width={width} height={height} />
       </clipPath>
       <path data-part="look" d={`M${place(root)}L${place(far)}`} className="stroke-here" strokeWidth={isSmall ? 1.5 : 2} strokeDasharray="6 5" />
+      {mark === null ? null : (
+        <g clipPath={`url(#${clip})`}>
+          <path data-part="circle" d={`M${place({ x: -mark.radius, y: 0 })}A${mark.radius * scale} ${mark.radius * scale} 0 0 1 ${place({ x: mark.radius, y: 0 })}`} fill="none" className="stroke-ink" strokeOpacity={0.55} strokeWidth={isSmall ? 1 : 1.25} />
+        </g>
+      )}
+      {mark === null || mark.spot === null ? null : <Spot at={placed(mark.spot)} isSmall={isSmall} />}
       {front.length === 0 ? null : (
         <g clipPath={`url(#${clip})`}>
           <path data-part="front" d={front.map(({ radius, from, to }) => `M${place(from)}A${radius * scale} ${radius * scale} 0 0 1 ${place(to)}`).join('')} fill="none" className="stroke-ink" strokeWidth={1.5} strokeDasharray="2 4" />
@@ -117,6 +124,7 @@ function Overlay({ state, isRunning, angle, isSmall, frame, size, text }: Overla
               {text.wave.front}
             </Note>
           )}
+          {mark === null ? null : <MarkNote mark={mark} placed={placed} zoom={zoom} text={text} />}
           <Dials state={state} frame={frame} across={(x) => placed({ x, y: 0 }).x} />
           <path d={`M${place({ x: 8, y: 0.7 })}L${place({ x: 13, y: 0.7 })}M${place({ x: 8, y: 0.4 })}L${place({ x: 8, y: 1 })}M${place({ x: 13, y: 0.4 })}L${place({ x: 13, y: 1 })}`} className="stroke-ink" strokeWidth={1.5} />
           {width < 230 * zoom ? null : (
@@ -130,8 +138,37 @@ function Overlay({ state, isRunning, angle, isSmall, frame, size, text }: Overla
   );
 }
 
+/** 集める点の輪。どの色の上でも見えるように、縁を付ける */
+function Spot({ at: { x, y }, isSmall }: { readonly at: Point; readonly isSmall: boolean }) {
+  const [radius, line] = isSmall ? [4, 1.75] : [7, 2.25];
+  return (
+    <g data-part="spot" fill="none">
+      <circle cx={x} cy={y} r={radius} className="stroke-canvas" strokeWidth={line * 2} />
+      <circle cx={x} cy={y} r={radius} className="stroke-ink" strokeWidth={line} />
+    </g>
+  );
+}
+
+/** 集める点の横の字。点が図の外なら、ビームの線が図から出る所に、この先だと書く（UI-24） */
+function MarkNote({ mark: { spot, exit }, placed, zoom, text }: { readonly mark: FocusMark; readonly placed: (point: Point) => Point; readonly zoom: number; readonly text: Text }) {
+  if (spot === null) {
+    return (
+      <Note at={placed(exit)} anchor={exit.x > 0 ? 'end' : 'start'}>
+        {text.wave.beyond}
+      </Note>
+    );
+  }
+  const { x, y } = placed(spot);
+  const isRight = spot.x > 5; // 右に書くと、図からはみ出す
+  return (
+    <Note at={{ x: x + (isRight ? -12 : 12) * zoom, y: y + 9 * zoom }} anchor={isRight ? 'end' : 'start'}>
+      {text.wave.spot}
+    </Note>
+  );
+}
+
 /** 絵の上に書く字。点の少し上に置く。どの色の上でも読めるように縁を付ける */
-function Note({ at: { x, y }, anchor, children }: { readonly at: Point; readonly anchor: 'middle' | 'end'; readonly children: ReactNode }) {
+function Note({ at: { x, y }, anchor, children }: { readonly at: Point; readonly anchor: 'start' | 'middle' | 'end'; readonly children: ReactNode }) {
   return (
     <text x={x} y={y - 5} textAnchor={anchor} className="fill-ink stroke-canvas" strokeWidth={3} paintOrder="stroke">
       {children}

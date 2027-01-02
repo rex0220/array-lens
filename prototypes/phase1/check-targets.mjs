@@ -1,6 +1,6 @@
 // 指で使う機械として画面を開き、触れる所が、どれも縦横 24 ピクセル以上かを調べる（UI-13、設計書 4.5・4.16、付録 B.12）。その間に、ほかのサイトと通信しないことも見る（GEN-03）
 // 使い方: npx vite build && npx vite preview --port 4527 --strictPort --host 127.0.0.1 を動かしておき、 node prototypes/phase1/check-targets.mjs [何組目] [組の数]
-// 見るもの: 2 つの言語、3 つの図、値の欄の 4 つ、切り替えの中で図が見せるもの、URL が読めないときの知らせ、手でコピーする欄、眺める画面、案内のすべての見出し
+// 見るもの: 2 つの言語、3 つの図、値の欄の 6 つ、切り替えの中で図が見せるもの、URL が読めないときの知らせ、手でコピーする欄、眺める画面、案内のすべての見出し
 // 道具そのものを確かめるには、BREAK に CSS を書く。例: '[role=group]>button{line-height:1.2rem!important}'
 import { launch } from './chrome.mjs';
 const SITE = process.env.SITE ?? 'http://127.0.0.1:4527/', LEAST = 24;
@@ -24,7 +24,7 @@ const probe = `(async () => {
   for (const n of wide.keys()) { all('button[aria-haspopup=dialog]')[n].click(); await rest(); look('窓 ' + n); scenes.push('窓'); await each(() => all('dialog[open] [role=tab]'), (i) => { look('案内 ' + i); scenes.push('案内'); }); document.querySelector('dialog[open]')?.close(); await rest(); }
   return { count, small, scenes };
 })()`;
-const [part, parts] = [process.argv[2] ?? 0, process.argv[3] ?? 1].map(Number), WANT = { 知らせ: 1, 図: 3, 図の中: 8, 値: 5, 手でコピー: 1, 窓: 2, 案内: 6 };
+const [part, parts] = [process.argv[2] ?? 0, process.argv[3] ?? 1].map(Number), WANT = { 知らせ: 1, 図: 3, 図の中: 8, 値: 6, 手でコピー: 1, 窓: 2, 案内: 6 };
 try { for (const [w, h] of PHONES.filter((_, i) => i % parts === part)) for (const language of ['ja', 'en']) {
   await page.size(w, h); await page.open(SITE); await page.run(`localStorage.setItem('array-lens-language', '${language}')`);
   await page.open('about:blank'); await page.open(`${SITE}#v=9`);

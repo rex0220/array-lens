@@ -1,7 +1,7 @@
 // エンジンの公開 API（docs/architecture.md 3.9）。
 //
 // 純粋な TypeScript だけを置く。React・DOM・ブラウザーの API・外部の部品・現在時刻・乱数を使わない（要件 ENG-01）。
-export { decibelsOf } from './angle';
+export { decibelsOf, wrapDegrees } from './angle';
 export { type Depth, depthOf } from './around';
 export { createFieldGrid, type FieldGrid } from './grid';
 export {

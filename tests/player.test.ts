@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { currentOf, endOfSwitch, type State } from '../src/engine';
+import { currentOf, endOfSwitch, phaseOf, type State } from '../src/engine';
 import { type ExperimentId, EXPERIMENTS } from '../src/samples';
-import { createPlayer, type Player, SLIDERS, type SliderKey, SPEEDS } from '../src/ui/model/player';
+import { createPlayer, FAR, type Player, SLIDERS, type SliderKey, SPEEDS } from '../src/ui/model/player';
 
 // 再生と操作（STP-01〜04、UI-06・16・18、AD-25・32、設計書 4.4・6.5・6.6）
 
@@ -16,9 +16,11 @@ const pass = (player: Player, ticks: number): void => {
 };
 /** 「記録の数、動いているか、1 区間」 */
 const shape = (player: Player): readonly [records: number, isRunning: boolean, unit: string] => [player.session.states.length, player.isRunning, player.unit];
-const SOME: Readonly<Record<SliderKey, readonly [number, number, number]>> = { angle: [5, 12, 40], phase: [-20, 7, 100], spacing: [0.6, 0.75, 1.2], elements: [7, 5, 4], active: [6, 3, 4], frequency: [-3, 11, 20], edge: [70, 41, 20] };
-/** 設定のつまみの全部。操作の欄の 5 本と、値の欄の「周波数」と「端の強さ」 */
-const KEYS: readonly SliderKey[] = [...SLIDERS, 'frequency', 'edge'];
+const SOME: Readonly<Record<SliderKey, readonly [number, number, number]>> = { angle: [5, 12, 40], phase: [-20, 7, 100], spacing: [0.6, 0.75, 1.2], elements: [7, 5, 4], active: [6, 3, 4], frequency: [-3, 11, 20], edge: [70, 41, 20], focus: [12, 5, 8] };
+/** 設定のつまみの全部。操作の欄の 5 本と、値の欄の「周波数」「端の強さ」「集める距離」 */
+const KEYS: readonly SliderKey[] = [...SLIDERS, 'frequency', 'edge', 'focus'];
+/** いまの設定では、動かせないはずのつまみ（DEF-07、UI-23） */
+const isStopped = ({ state: { setting: { focus, frequency, steer } } }: Player, key: SliderKey): boolean => (key === 'focus' ? frequency !== undefined || steer.by === 'phase' : focus !== undefined && (key === 'phase' || key === 'frequency'));
 
 describe('開いたとき（UI-06）', () => {
   it.each(EXPERIMENTS)('$id: 初めの状態で止まっている。切り替えの間なら、1 区間は「1 周期」', ({ id, state }) => {
@@ -36,8 +38,8 @@ describe('開いた回数と、設定が変わった回数（SHR-01、4.13）', 
       move();
       return player.changes - changes;
     };
-    for (const move of [() => player.slide('angle', 20), () => player.slide('angle', 0), () => player.slide('frequency', 20), () => player.restoreFrequency(), () => player.slide('edge', 20), () => player.restoreEdge(), () => player.stepBack(), () => player.reset(), () => player.switchTo(30), () => player.open('front-1'), () => player.open('front-1', { state: startOf('front-1'), unit: 'element' })]) expect(grown(move)).toBeGreaterThan(0);
-    for (const move of [() => player.slide('angle', 0), () => player.slide('frequency', 0), () => player.restoreFrequency(), () => player.slide('edge', 100), () => player.restoreEdge(), () => player.step(), () => player.slide('active', 3), () => player.startAll(), () => player.setUnit('element'), () => player.setSpeed(0.5), () => (player.run(), pass(player, 70)), () => player.pause(), () => player.stepBack()]) expect(grown(move)).toBe(0);
+    for (const move of [() => player.slide('angle', 20), () => player.slide('angle', 0), () => player.slide('frequency', 20), () => player.restoreFrequency(), () => player.slide('edge', 20), () => player.restoreEdge(), () => player.slide('focus', 8), () => player.restoreFar(), () => player.stepBack(), () => player.reset(), () => player.switchTo(30), () => player.open('front-1'), () => player.open('front-1', { state: startOf('front-1'), unit: 'element' })]) expect(grown(move)).toBeGreaterThan(0);
+    for (const move of [() => player.slide('angle', 0), () => player.slide('frequency', 0), () => player.restoreFrequency(), () => player.slide('edge', 100), () => player.restoreEdge(), () => player.slide('focus', FAR), () => player.restoreFar(), () => player.steerByAngle(), () => player.step(), () => player.slide('active', 3), () => player.startAll(), () => player.setUnit('element'), () => player.setSpeed(0.5), () => (player.run(), pass(player, 70)), () => player.pause(), () => player.stepBack()]) expect(grown(move)).toBe(0);
   });
 });
 
@@ -205,6 +207,7 @@ const PLACES: readonly (readonly [string, () => Player])[] = [
   ['切り替えの間', () => made('switch-1', (player) => { player.run(); pass(player, 70); })],
   ['素子を足している途中', () => made('front-1', (player) => { player.setUnit('element'); player.startAtOne(); player.step(); })],
   ['周波数がもとと違う', () => made('squint-1', (player) => { player.slide('frequency', -12); player.step(); })],
+  ['集めている', () => made('focus-1', (player) => { player.slide('focus', 9); player.step(); })],
 ];
 function made(id: ExperimentId, prepare: (player: Player) => void): Player {
   const player = createPlayer(id);
@@ -230,8 +233,18 @@ describe('どの操作も、4.4 の表のとおり（STP-01〜04）', () => {
       }
     });
 
-    it.each(KEYS)('スライダー「%s」: 押してから離すまでが 1 件。動きは変えない', (key) => {
+    it.each(KEYS)('スライダー「%s」: 押してから離すまでが 1 件。動きは変えない。止めているつまみは、何も変えない', (key) => {
       const player = begin();
+      if (isStopped(player, key)) {
+        const [{ session, changes }, wasRunning] = [player, player.isRunning];
+        for (const isHeld of [true, false]) {
+          if (isHeld) player.hold(key);
+          for (const value of SOME[key]) player.slide(key, value);
+          player.release(key);
+        }
+        expect([player.session === session, player.changes, player.isRunning]).toEqual([true, changes, wasRunning]);
+        return;
+      }
       const [before, position, isRunning] = [player.state, positionOf(player), player.isRunning];
       player.hold(key);
       expect([player.state, positionOf(player)]).toEqual([before, position]); // 押しただけでは、何も変えない
@@ -298,7 +311,9 @@ describe('向きの切り替え（UI-10、4.4・4.10）', () => {
       // 間隔 1 では、−30° と 30° の位相差は、どちらも ±180°
       [made('steer-30-1', (player) => player.slide('spacing', 1)), -30, 'same-phase'],
       [made('front-1', (player) => { player.slide('active', 3); player.run(); }), -30, 'not-all-active'],
-      // 周波数のわけは、素子と、同じ位相差のわけより先（6.6）
+      // 周波数と、集めているわけは、素子と、同じ位相差のわけより先（6.6・9.3）
+      [made('focus-1', (player) => player.slide('focus', 8)), -30, 'focus'],
+      [made('steer-30-1', (player) => { player.slide('active', 3); player.slide('focus', 20); player.run(); }), 30, 'focus'],
       [made('steer-30-1', (player) => player.slide('frequency', 5)), -30, 'frequency'],
       [made('steer-30-1', (player) => { player.slide('active', 3); player.slide('frequency', 5); player.run(); }), 30, 'frequency'],
     ];
@@ -393,7 +408,7 @@ describe('ドラッグ（AD-25、STP-02）', () => {
     expect(player.state.switching?.elapsed).toBe(64);
   });
 
-  const all = [...OPERATIONS.map(([name, operate]) => [name, operate] as const), ['「全部出す」', (player: Player) => player.startAll()] as const, ['「0% に戻す」', (player: Player) => player.restoreFrequency()] as const, ['「100% に戻す」', (player: Player) => player.restoreEdge()] as const, ['「切り替えて動かす」', (player: Player) => player.switchTo(-20)] as const];
+  const all = [...OPERATIONS.map(([name, operate]) => [name, operate] as const), ['「全部出す」', (player: Player) => player.startAll()] as const, ['「0% に戻す」', (player: Player) => player.restoreFrequency()] as const, ['「100% に戻す」', (player: Player) => player.restoreEdge()] as const, ['「遠くに戻す」', (player: Player) => player.restoreFar()] as const, ['「目標の角度で決める」', (player: Player) => player.steerByAngle()] as const, ['「切り替えて動かす」', (player: Player) => player.switchTo(-20)] as const];
   it.each(all)('ドラッグの途中で「%s」をすると、ドラッグは終わり、押さえたままのスライダーは、押し直すまで効かない', (_, operate) => {
     const player = createPlayer('steer-30-1');
     player.step();
@@ -594,30 +609,213 @@ describe('周波数のつまみと、「0% に戻す」（UI-16・18、STP-02、
   });
 });
 
+describe('「集める距離」と、「遠くに戻す」「目標の角度で決める」（UI-23、DEF-07、STP-02、設計書 9.3・9.6）', () => {
+  it('1 回のドラッグが 1 件。右の端は「遠く」で、項目ごと無くなる。「遠く」から始めて「遠く」に戻したら、記録は増えない', () => {
+    const player = createPlayer('focus-1');
+    player.hold('focus');
+    for (const value of [20, 12, 4, 8]) {
+      player.slide('focus', value);
+      expect(settingOf(player)).toEqual({ ...startOf('focus-1').setting, focus: value });
+    }
+    player.release('focus');
+    expect(positionOf(player)).toBe(1);
+    player.hold('focus');
+    player.slide('focus', FAR);
+    player.release('focus');
+    expect([FAR, player.state, positionOf(player)]).toEqual([21, startOf('focus-1'), 2]);
+    expect(settingOf(player)).not.toHaveProperty('focus');
+    player.hold('focus');
+    for (const value of [20, 4, FAR]) player.slide('focus', value);
+    player.release('focus');
+    expect(positionOf(player)).toBe(2);
+    player.stepBack();
+    expect(settingOf(player).focus).toBe(8);
+  });
+
+  it('「遠くに戻す」: 1 件で、ほかの設定と、動きと、1 区間は変えない。遠くなら、何も変えない', () => {
+    for (const isRunning of [false, true]) {
+      const player = createPlayer('steer-30-1');
+      player.setUnit('element');
+      for (const [key, value] of [['edge', 40], ['active', 5]] as const) player.slide(key, value);
+      const { setting } = player.state;
+      player.slide('focus', 6);
+      if (isRunning) player.run();
+      pass(player, 6);
+      const [before, position] = [player.state, positionOf(player)];
+      player.restoreFar();
+      expect([player.state, positionOf(player), player.isRunning, player.unit]).toEqual([{ ...before, setting }, position + 1, isRunning, 'element']);
+      const { session } = player;
+      player.restoreFar();
+      expect(player.session).toBe(session);
+      pass(player, 4);
+      player.pause();
+      for (let count = 0; count < (isRunning ? 2 : 1); count += 1) player.stepBack();
+      expect(player.state).toEqual(before);
+    }
+  });
+
+  it('集められないわけは、周波数と位相差の 2 つ。両方のこともある。直すと、集められる（UI-23）', () => {
+    const player = createPlayer('front-1');
+    const seen = [player.whyNotFocus()];
+    player.slide('frequency', 5);
+    seen.push(player.whyNotFocus());
+    player.slide('phase', 30);
+    seen.push(player.whyNotFocus());
+    player.restoreFrequency();
+    seen.push(player.whyNotFocus());
+    player.steerByAngle();
+    seen.push(player.whyNotFocus());
+    expect(seen).toEqual([[], ['frequency'], ['frequency', 'phase'], ['phase'], []]);
+    player.slide('focus', 8);
+    expect([settingOf(player).focus, player.whyNotFocus()]).toEqual([8, []]);
+    for (const [key, value] of [['phase', 30], ['frequency', 5]] as const) {
+      const { session } = player;
+      player.slide(key, value);
+      expect(player.session).toBe(session);
+    }
+    player.restoreFar(); // 遠くに戻すと、また動く
+    player.slide('frequency', 5);
+    expect(settingOf(player).frequency).toBe(5);
+  });
+
+  it('「目標の角度で決める」: ビームがあれば、いちばん近い 1° ごとの角度に替わる。無いか、左右に 2 つなら、0°。1 件で、動きは変えない', () => {
+    const sine = (degrees: number): number => Math.sin((degrees * Math.PI) / 180);
+    const counts = { beam: 0, none: 0, edge: 0 };
+    for (const spacing of [0.25, 0.5, 0.8, 1.2, 1.5]) for (const frequency of [0, -20, 20]) for (let phase = -180; phase <= 180; phase += 4) {
+      const player = createPlayer('front-1');
+      player.slide('spacing', spacing);
+      player.slide('phase', phase);
+      if (frequency !== 0) player.slide('frequency', frequency);
+      const [before, position] = [settingOf(player), positionOf(player)];
+      if (phase % 8 === 0) player.run();
+      player.steerByAngle();
+      const { steer, ...rest } = settingOf(player);
+      const where = `${spacing} ${frequency} ${phase}`;
+      expect([rest, positionOf(player), player.isRunning], where).toEqual([Object.fromEntries(Object.entries(before).filter(([key]) => key !== 'steer')), position + 1, phase % 8 === 0]);
+      const wanted = phase / 360 / spacing; // もとの周波数での、ビームの向き（sin）
+      const isOne = Math.abs(wanted) <= 1 + 1e-12 && !(Math.abs(phase) === 180 && spacing >= 0.5);
+      const exact = (Math.asin(Math.max(-1, Math.min(1, wanted))) * 180) / Math.PI;
+      // いちばん近い角度が、つまみの範囲（±60°）の外なら、端まで
+      const nearest = Array.from({ length: 121 }, (_, index) => index - 60).reduce((best, each) => (Math.abs(each - exact) < Math.abs(best - exact) ? each : best), 0);
+      if (!isOne) counts.none += 1;
+      else if (Math.abs(exact) > 60) counts.edge += 1;
+      else counts.beam += 1;
+      if (steer.by !== 'angle') throw new Error(where);
+      if (isOne) expect(Math.abs(steer.angle - exact), where).toBeCloseTo(Math.abs(nearest - exact), 9);
+      else expect(steer.angle, where).toBe(0);
+      expect(Object.is(steer.angle, -0), where).toBe(false);
+      // ビームは、ほとんど動かない。隣との位相差は、0.5° 動いた分までしか変わらない
+      if (isOne && Math.abs(exact) < 60) {
+        const moved = Math.abs(sine(steer.angle) - wanted) * 360 * spacing;
+        expect(moved, where).toBeLessThanOrEqual(2 * Math.PI * spacing * 0.5 + 1e-9);
+        expect(Math.abs(((phaseOf(spacing, steer) - phase + 540) % 360) - 180), where).toBeCloseTo(moved, 6);
+      }
+    }
+    expect([counts.beam > 800, counts.none > 50, counts.edge > 50], JSON.stringify(counts)).toEqual([true, true, true]);
+    const player = createPlayer('front-1');
+    player.steerByAngle(); // 目標の角度で決めていれば、何も変わらない
+    expect(positionOf(player)).toBe(0);
+  });
+
+  it('切り替えの途中でも集められる。1 件で、切り替えが終わって集まり、Step Back で、途中（進んだ目盛りも）に戻る（P109、5A-04）', () => {
+    for (const isRunning of [false, true]) {
+      const player = createPlayer('switch-1');
+      player.run();
+      pass(player, 100);
+      if (!isRunning) player.pause();
+      const [before, position] = [player.state, positionOf(player)];
+      expect([before.switching?.elapsed, player.whyNotFocus()]).toEqual([100, []]);
+      player.hold('focus');
+      player.slide('focus', 20);
+      player.slide('focus', 8);
+      player.release('focus');
+      expect([player.state, positionOf(player), player.isRunning, player.unit]).toEqual([{ ...before, setting: { ...before.setting, focus: 8 }, switching: null }, position + 1, isRunning, 'sixteenth']);
+      player.pause();
+      player.stepBack();
+      expect(player.state).toEqual(before);
+      // 「遠くに戻す」だけでは、切り替えは戻らない（P55 と同じ）
+      player.slide('focus', 8);
+      player.restoreFar();
+      expect([player.state.switching, settingOf(player)]).toEqual([null, startOf('switch-1').setting]);
+    }
+    // 切り替えた後が位相差なら、つまみは止まっている
+    const player = createPlayer('switch-1');
+    const { setting, switching } = startOf('switch-1');
+    player.open('switch-1', { state: { setting: { ...setting, steer: { by: 'phase', phase: 50 } }, active: setting.elements, tick: 0, switching }, unit: 'period' });
+    const { session } = player;
+    player.slide('focus', 8);
+    expect([player.whyNotFocus(), player.session === session]).toEqual([['phase'], true]);
+  });
+
+  it('集める距離のドラッグ中は、ほかの 7 本が動かない。動かせるどの 1 本のドラッグ中も、集める距離が動かない（UI-03、AD-25）', () => {
+    const others = KEYS.filter((key) => key !== 'focus');
+    for (const other of others) for (const [held, second] of [['focus', other], [other, 'focus']] as const) {
+      const player = createPlayer('front-1');
+      player.hold(held);
+      player.slide(held, SOME[held][0]);
+      const { state } = player;
+      player.hold(second);
+      player.slide(second, SOME[second][1]);
+      expect(player.state, `${held} → ${second}`).toBe(state);
+      player.release(second);
+      player.slide(held, SOME[held][2]);
+      expect(player.state).not.toEqual(state);
+      player.release(held);
+      player.slide(second, SOME[second][1]);
+      expect(positionOf(player), `${held} → ${second}`).toBe(other === 'phase' || other === 'frequency' ? 1 : 2); // 位相差・周波数とは、一緒に使えない
+    }
+  });
+
+  it('Step・Reset・実験を選ぶ。Step で素子を足しても、集める距離は残り、Reset で遠くに戻る（STP-01・04）', () => {
+    const player = createPlayer('focus-1');
+    player.slide('focus', 8);
+    player.setUnit('element');
+    player.startAtOne();
+    player.step();
+    player.step();
+    expect([player.state.active, settingOf(player).focus]).toEqual([3, 8]);
+    player.setUnit('sixteenth');
+    player.step();
+    expect([player.state.tick, settingOf(player).focus]).toEqual([4, 8]);
+    player.reset();
+    expect(player.state).toEqual(startOf('focus-1'));
+    player.slide('focus', 8);
+    player.open('front-1');
+    expect(player.state).toEqual(startOf('front-1'));
+  });
+});
+
 describe('どんな順の操作でも（STP-02・03、UI-06）', () => {
-  it('でたらめに 4,000 回操作しても、例外が出ず、「1 周期」は切り替えの間だけで、Step Back は 1 つ前の記録に戻る', () => {
+  it('でたらめに 8,000 回操作しても、例外が出ず、「1 周期」は切り替えの間だけで、Step Back は 1 つ前の記録に戻る。集めている間は、位相差・周波数・切り替えと一緒にならない', () => {
     let seed = 11;
     const pick = (count: number): number => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return Math.floor((seed / 2147483648) * count);
     };
     const player = createPlayer('switch-1');
-    for (let count = 0; count < 4000; count += 1) {
+    let focused = 0;
+    for (let count = 0; count < 8000; count += 1) {
       const key = KEYS[pick(KEYS.length)]!;
-      const chosen = pick(13);
+      const chosen = pick(15);
       if (chosen < 6) OPERATIONS[pick(OPERATIONS.length - 1)]![1](player);
       else if (chosen === 6) player.open(EXPERIMENTS[pick(EXPERIMENTS.length)]!.id);
       else if (chosen === 7) player.hold(key);
       else if (chosen === 8) player.release(key);
       else if (chosen === 12) player.restoreFrequency();
+      else if (chosen === 13) player.steerByAngle();
+      else if (chosen === 14 && pick(3) === 0) player.restoreFar();
       else if (chosen === 9) player.setUnit((['element', 'sixteenth', 'period'] as const)[pick(3)]!);
       else if (key === 'active') player.slide(key, 1 + pick(settingOf(player).elements));
       else player.slide(key, SOME[key][pick(3)]!);
       player.advance(pick(120));
       if (player.unit === 'period' && player.state.switching === null) throw new Error(`${count} 回めで、「1 周期」が残った`);
+      const { setting, switching } = player.state;
+      focused += Number(setting.focus !== undefined);
+      if (setting.focus !== undefined && (setting.steer.by === 'phase' || setting.frequency !== undefined || switching !== null)) throw new Error(`${count} 回めで、集められない設定になった`);
       const { session } = player;
       if (currentOf(session) !== session.states[session.position]) throw new Error('いまの状態が、記録と違う');
     }
+    expect(focused).toBeGreaterThan(300);
     const { session } = player;
     if (session.position > 0) {
       player.stepBack();

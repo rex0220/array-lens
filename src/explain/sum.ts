@@ -1,5 +1,5 @@
 // 矢印の足し算と、位相差の読み方（docs/architecture.md 4.8・4.10）。文字は含まない。
-import { arrowsAt, type ArrowSum, atOriginal, phaseOf, type Setting } from '../engine';
+import { arrowsAt, type ArrowSum, atOriginal, phaseOf, type Setting, shiftsOf, wrapDegrees } from '../engine';
 
 /** 丸めの誤差を同じとみなす幅（度） */
 const NEAR = 1e-9;
@@ -16,6 +16,9 @@ export interface Gap {
   /** 和が ±180° を越えたとき、同じ向きを表す、−180° より大きく 180° 以下の角度。越えなければ `null` */
   readonly same: number | null;
 }
+
+/** 隣どうしの矢印の、向きの差（度）。番号の順に、出している数より 1 つ少ない */
+export const gapsOf = ({ arrows }: ArrowSum): readonly number[] => arrows.slice(1).map(({ path, shift }, n) => path + shift - (arrows[n]!.path + arrows[n]!.shift));
 
 /** 出している素子が 1 個なら、隣が無いので `null` */
 export function gapOf({ arrows }: ArrowSum): Gap | null {
@@ -40,10 +43,19 @@ export function shapeOf(sum: ArrowSum, top: number): Shape {
   return 180 - Math.abs(gap.same ?? gap.total) <= 1 ? 'zigzag' : 'loop';
 }
 
+/** 隣との位相差として示す、1 つの値（度）。集めている間は素子ごとに違うので `null`。素子が 2 個なら、隣は 1 組だけなので、その差（PHY-14、P107） */
+export function stepOf(setting: Setting): number | null {
+  const { elements, spacing, steer, focus } = setting;
+  if (focus === undefined) return phaseOf(spacing, steer);
+  if (elements > 2) return null;
+  const [first, second] = shiftsOf(setting);
+  return wrapDegrees(second! - first!);
+}
+
 /** 目標の角度で操作しているときの、±180° に折り返す前の位相差（DEF-02）。折り返していなければ `null` */
 export function unwrappedPhaseOf(setting: Setting): number | null {
   const { elements, spacing, steer } = setting;
-  if (steer.by === 'phase') return null;
+  if (steer.by === 'phase' || setting.focus !== undefined) return null; // 集めている間は、隣との差が 1 つの値でない
   const { path } = gapOf(arrowsAt({ setting: atOriginal(setting), active: elements }, steer.angle))!; // 道のりの差を打ち消す分だけ、ずらす
   return Math.abs(path + phaseOf(spacing, steer)) < NEAR ? null : 0 - path;
 }

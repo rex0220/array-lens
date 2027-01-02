@@ -1,5 +1,5 @@
 // 使い方の案内を、本物の Chrome で、キーと、マウスと、指で使う（HLP-01〜04、REL-04、設計書 4.14・5.4・5.5、付録 B.11・B.16）。並びは check-help.mjs。
-// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。3. 7 つの実験の見どころを、画面から読み、書いてあるとおりに、キーだけで操作する。4. 「使われる所」の、9 つの「試す実験」も、同じように操作する。
+// 1. 開く・閉じる・タブ・後ろ。2. 「はじめに」の 10 の手順を、案内の文から押すものの名前を読み、Tab と Enter と矢印のキーだけで通す。3. 8 つの実験の見どころを、画面から読み、書いてあるとおりに、キーだけで操作する。4. 「使われる所」の、9 つの「試す実験」も、同じように操作する。
 // 使い方: check-screen.mjs と同じように配っておき、 node prototypes/phase1/check-guide.mjs [ja / en] [幅] [高さ]。つまみが畳まれる狭い窓（390 844）でも動かす
 import { existsSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -130,7 +130,7 @@ async function followSteps(language) {
   }
 }
 
-/** 7 つの実験の見どころ（5.4・6.8・7.8）。文を画面から読み、書いてある回数と値のとおりに、キーだけで操作して、結果を見る */
+/** 8 つの実験の見どころ（5.4・6.8・7.8・9.8）。文を画面から読み、書いてある回数と値のとおりに、キーだけで操作して、結果を見る */
 async function followGuides(language) {
   await start(language);
   const T = TEXTS[language], { controls: C, sliders: S, meters: M } = T, N = T.experiments;
@@ -191,7 +191,14 @@ async function followGuides(language) {
   same(`${at('taper-1')}: 40% まで下げると、サイドローブが弱まり、ビームは太くなる。向きは変わらない`, [await value(), await meter(M.side), await meter(M.width), await meter(M.beam), await told()], ['40%', '−25.1 dB', '15.3°', '0°', null]);
   same(`${at('taper-1')}: 欄に、ビームの強さが出る`, (await see(`return [...document.querySelectorAll('.strength-values tbody tr')].map((e) => e.textContent.replaceAll('\u00a0', ' ')).join()`)).includes('−3.6 dB'), true);
   await press(T.strength.restore); same(`${at('taper-1')}: 100% に戻すと、また出る`, [await told(), await meter(M.side)], [taper, '−12.8 dB']);
-  console.log(`${language}: 7 つの見どころのとおりに操作した${isFolded ? '（つまみが畳まれる窓）' : ''}`);
+
+  await choose(T.experiment, N['focus-1']);
+  const gather = GUIDES['focus-1'][language] + (isFolded ? T.gap + LACKS.below[language] : ''), spot = () => see(`return [...document.querySelectorAll('.strength-values tbody tr')].slice(0, 2).map((e) => [...e.querySelectorAll('td')].map((td) => td.textContent.replaceAll('\u00a0', ' ')))`);
+  same(`${at('focus-1')}: 出ている。まだ遠くで、値は無い`, [await told(), await spot()], [gather, [['—', '—'], ['—', '—']]]);
+  await reach(T.focus.slider); const far = await value(); await slide(T.focus.slider, 'ArrowLeft', 13);
+  same(`${at('focus-1')}: 8 波長にすると、その点の強さが、文の 2 つの値になり、遠くでは逆になる。輪が出て、見どころは消える`, [far, await value(), await spot(), await see(`return document.querySelectorAll('.figure [data-part=spot]').length`), await meter(M.beam), await told()], [T.far, T.wavelengths('8'), [['−10.0 dB', '0.0 dB'], ['0.0 dB', '−10.0 dB']], 1, '0°', null]);
+  await press(T.focus.restore); same(`${at('focus-1')}: 遠くに戻すと、また出る`, [await told(), await spot()], [gather, [['—', '—'], ['—', '—']]]);
+  console.log(`${language}: 8 つの見どころのとおりに操作した${isFolded ? '（つまみが畳まれる窓）' : ''}`);
 }
 
 /** 「使われる所」の「試す実験」（8.4）。動かすものと値を、画面の文から読み、キーだけで操作して、結果を見る */

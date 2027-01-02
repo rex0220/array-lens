@@ -3,7 +3,7 @@ import { arrowsAt, decibelsOf, emissionsOf, type Reading, readingOf, type State 
 import { type Look, seenOf } from '../../explain';
 import type { Text } from '../../text';
 import { chunks, decibels, degrees, plainDegrees } from '../../text/format';
-import { anglesText, gratingText, levelText } from '../model/words';
+import { anglesText, gratingText, levelText, phaseText } from '../model/words';
 
 /** 計測（UI-09、4.10）。切り替えの間、向き・位相差・幅は、前と後を並べる */
 export function MetersPanel({ state, look, text }: { readonly state: State; readonly look: Look; readonly text: Text }) {
@@ -14,7 +14,7 @@ export function MetersPanel({ state, look, text }: { readonly state: State; read
   const { strength } = arrowsAt(now, seenOf(now, look).angle);
   const rows: readonly (readonly [label: string, value: string])[] = [
     [t.beam, both(({ main }) => anglesText(text, main))],
-    [t.phase, both(({ phase }) => degrees(phase))],
+    [t.phase, before === null ? phaseText(text, now.setting) : both(({ phase }) => degrees(phase))],
     [t.width, both(({ width }) => (width === null ? text.unsure : plainDegrees(width)))],
     [t.side, reading.side === null ? text.none : decibels(decibelsOf(reading.side.strength))],
     gratingText(text, now, reading),

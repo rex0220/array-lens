@@ -299,7 +299,7 @@ describe('詳しい値（UI-09、PHY-03〜05・08、設計書 4.10）', () => {
   it.each(EXPERIMENTS)('$id: 「値」が、エンジンの読み出しと同じ', ({ id, state }) => {
     show();
     choose(id);
-    if (id === 'switch-1' || id === 'squint-1' || id === 'taper-1') press('値'); // 初めは「切り替え」か「周波数」か「強さ」の欄（UI-15）
+    if (id === 'switch-1' || id === 'squint-1' || id === 'taper-1' || id === 'focus-1') press('値'); // 初めは「切り替え」「周波数」「強さ」「集める」の欄（UI-15）
     const { now } = emissionsOf(state);
     const { aligned, side, spill, gathers } = readingOf(now);
     const peak = (each: typeof side): string => (each === null ? '無し' : `${each.angles.map(tilt).join(' と ')}　${minus(decibelsOf(each.strength).toFixed(1))} dB`);

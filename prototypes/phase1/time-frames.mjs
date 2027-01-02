@@ -1,5 +1,5 @@
 // 製品の画面の、1 コマの時間（PRF-01、設計書 4.16、付録 B.12）。ビルドしたものを、公開する形（/array-lens/ の下）で配り、測る仕掛けを足す。
-// ブラウザーで開くと、ひとりでに動いて測り、結果を画面とここに出す。1 回に 20 秒ほど。触らずに、窓を前に出したままにする。
+// ブラウザーで開くと、ひとりでに動いて測り、結果を画面とここに出す。1 回に 30 秒ほど。触らずに、窓を前に出したままにする。
 // 使い方: VITE_BASE_PATH=/array-lens/ npx vite build --outDir <フォルダー>/array-lens のあと
 //   node prototypes/phase1/time-frames.mjs <フォルダー>             配って待つ。出てくる URL を、測りたいブラウザーで開く（Ctrl+C で終わる）
 //   node prototypes/phase1/time-frames.mjs <フォルダー> --lan       同じ Wi-Fi のスマートフォンからも開ける
@@ -47,6 +47,13 @@ function measure() {
     button('強さ').click(); await rest(100);
     await drag('端の強さ', (n) => back(n, 20, 100));
     button('100% に戻す').click(); await rest(100);
+    button('集める').click(); put(slider('目標の角度'), 0); put(slider('間隔'), 0.6); await rest(100);
+    await drag('集める距離', (n) => back(n, 4, 21));
+    put(slider('集める距離'), 8); await rest(100);
+    const near = async (name, each) => { await drag(name, each); rows.at(-1).name = `集めたまま、${name}のドラッグ`; };
+    await near('目標の角度', (n) => back(n, -60, 60));
+    await near('間隔', (n) => Math.round(back(n, 25, 150)) / 100);
+    button('遠くに戻す').click(); await rest(100);
     put(slider('間隔'), 0.5); put(slider('位相差'), 0); await rest(100);
     button('切り替え').click(); await rest(100); button('切り替えて動かす').click(); await rest(50); clear(); await rest(5000); take('切り替えの途中');
     button('⏸ Pause')?.click(); // 窓が隠れると、製品が先に止めている。そのときは「途中で隠れた」と出る

@@ -7,6 +7,7 @@ import { degrees, fixed } from '../../text/format';
 import type { PlayerHandle } from '../hooks/use-player';
 import { anglesText, peakText, whenAll } from '../model/words';
 import { Segments } from './Button';
+import { FocusTab } from './FocusTab';
 import { FrequencyTab } from './FrequencyTab';
 import { Panel } from './Panel';
 import { StrengthTab } from './StrengthTab';
@@ -32,16 +33,19 @@ export function ValuesPanel({ player, act, view, onView, text }: ValuesPanelProp
     // つまみが画面から消えると、離したことが届かない（6.6・7.6）
     if (tab === 'freq' && key !== 'freq') act((p) => p.release('frequency'));
     if (tab === 'edge' && key !== 'edge') act((p) => p.release('edge'));
+    if (tab === 'focus' && key !== 'focus') act((p) => p.release('focus'));
     onView({ tab: key });
   };
   return (
     <Panel title={t.title} area="values" scrolls tools={<Segments label={t.title} current={tab} choices={TABS.map((key) => ({ key, label: t.tabs[key] }))} onChoose={choose} />}>
       <div className="text-[0.8125rem] leading-5">
-        {state.switching === null || tab === 'change' ? null : <p className="text-muted">{t.after}</p>}
+        {/* 切り替えの間は、集めていないので、「集める」の欄には、断る値が無い（9.6） */}
+        {state.switching === null || tab === 'change' || tab === 'focus' ? null : <p className="text-muted">{t.after}</p>}
         {tab === 'values' ? <Values state={state} text={text} /> : null}
         {tab === 'each' ? <EachElement state={state} view={view} text={text} /> : null}
         {tab === 'freq' ? <FrequencyTab player={player} act={act} text={text} /> : null}
         {tab === 'edge' ? <StrengthTab player={player} act={act} text={text} /> : null}
+        {tab === 'focus' ? <FocusTab player={player} act={act} text={text} /> : null}
         {tab === 'change' ? <SwitchTab player={player} act={act} target={target} onTarget={setTarget} text={text} /> : null}
       </div>
     </Panel>
@@ -67,7 +71,7 @@ function Values({ state, text }: TabProps) {
     [t.aligned, anglesText(text, aligned)],
     [t.side, peakText(text, side)],
     [t.spill, whenAll(text, now, peakText(text, spill))],
-    [t.gathers, lack !== null ? text.looks.lacks[lack] : gathers ? t.gathering.yes : t.gathering.no],
+    [t.gathers, lack !== null ? text.looks.lacks[lack] : now.setting.focus !== undefined ? t.gathering.focused : gathers ? t.gathering.yes : t.gathering.no],
     [t.width, text.wavelengths(fixed((elements - 1) * spacing, 2))],
     [t.target, steer.by === 'angle' ? degrees(steer.angle) : t.byPhase],
   ];

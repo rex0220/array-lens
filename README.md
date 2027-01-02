@@ -24,7 +24,7 @@ Array Lens is a browser teaching tool about antennas. You step the waves from a 
 
 You can switch the screen between English and Japanese.
 
-## Seven experiments
+## Eight experiments
 
 When you choose an experiment, the figure that shows it best opens, and the explanation tells you what to look for. Spacing is measured in wavelengths at the original frequency. 0° is straight ahead.
 
@@ -37,6 +37,7 @@ When you choose an experiment, the figure that shows it best opens, and the expl
 | The moment it switches | 8 elements turn from 0° to 30°. After 8 periods, the beam has turned at 5 wavelengths from the antenna, but at 16 wavelengths it still points straight ahead |
 | Change the frequency | 12 elements, spacing 0.45, beam at +45°. Raise the frequency by 20% without changing the phase step, and **the beam shifts to +36.1°** |
 | Weaken the side lobes | The same 8 elements as “Straight ahead”. Lower the strength of the elements at both ends to 40%, and **the strongest side lobes drop from −12.8 dB to −25.1 dB**. In return, the beam widens from 12.8° to 15.3° and gets 3.6 dB weaker |
+| Focus on a nearby spot | 12 elements, spacing 0.60, beam at 0°. Focus the waves 8 wavelengths from the antenna, and **the strength there rises from −10.0 dB to 0.0 dB, about 10 times**. In return, very far away, it drops from 0.0 dB to −10.0 dB |
 
 ![The screen of “Steer to 30°”, looking in a direction where the waves cancel out. On the left is the arrow sum toward +14.5°: 8 arrows each turn by 45° and make a loop back to where they started. On the right are an explanation that the waves cancel out in this direction, the wave figure, the pattern and the values](docs/images/arrows-en.png)
 
@@ -97,7 +98,7 @@ npm test
 npm run build
 ```
 
-The calculation in `src/engine/` is TypeScript that uses neither the DOM nor any outside library, so it also runs in Node.js. The settings of the seven experiments are in [`src/samples/`](src/samples/).
+The calculation in `src/engine/` is TypeScript that uses neither the DOM nor any outside library, so it also runs in Node.js. The settings of the eight experiments are in [`src/samples/`](src/samples/).
 
 ```ts
 import { currentOf, emissionsOf, fieldAt, openSession, play, readingOf, STANDARD, startSwitch } from './src/engine';

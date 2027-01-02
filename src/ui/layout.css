@@ -114,6 +114,13 @@
 .strength-values :is(th, td) {
   white-space: nowrap;
 }
+/* 「集める」の欄。表は、中の幅だけにして、棒に場所を渡す */
+.strength-values.is-focus {
+  align-items: start;
+}
+.strength-values.is-focus > table {
+  flex-grow: 0;
+}
 /* 素子ごとの強さの棒。高さは、下の数の分を除いた所の、強さの割合 */
 .strength-bars {
   display: grid;
@@ -139,6 +146,20 @@
 }
 .strength-bars [data-on='false'] i {
   background: var(--color-line);
+}
+/* 4 桁の数が入るとき（「集める」の欄で、長いアレイを近くに集めたとき）。棒の場所を、数の幅に合わせて分けると、1280 ピクセルの窓でも 1 段に入る */
+.strength-bars[data-long='true'] {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.1rem;
+}
+.strength-bars[data-long='true'] li {
+  flex: 1 1 auto;
+  max-width: 2.25rem; /* 2 段に折れたときに、下の段が横に広がらない */
+}
+.strength-bars[data-long='true'] i {
+  width: 0.625rem;
+  margin-inline: -0.125rem; /* 1 桁の数より太いので、場所の幅に数えない */
 }
 
 /* 矢印の図の下の 3 行。使わない行の場所も取る */
@@ -220,6 +241,10 @@
   .sliders label,
   .values label {
     flex-wrap: wrap;
+  }
+  /* 文字を大きくすると、長い名前のボタンは 1 行に入らない */
+  .values button {
+    white-space: normal;
   }
   /* 表の 1 行を、入るところで折り返す */
   .each-table tr {

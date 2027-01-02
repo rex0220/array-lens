@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react';
-import { atEven, atOriginal, type Emissions } from '../../engine';
+import { atEven, atFar, atOriginal, type Emissions } from '../../engine';
 import { fixed, signed } from '../../text/format';
 import type { Size } from '../hooks/use-size';
 import type { Point } from '../model/plot';
@@ -34,6 +34,8 @@ const Picture = memo(function Picture({ emissions: { before, now }, angle, isSma
   const old = useMemo(() => {
     const usual = atOriginal(atEven(now.setting));
     if (before !== null) return patternLineOf(before);
+    const { focus } = now.setting;
+    if (focus !== undefined) return patternLineOf({ setting: atFar(now.setting), active: now.active, distance: focus }); // 集めないときの、同じ距離での強さ（9.5）
     return usual === now.setting ? null : patternLineOf({ ...now, setting: usual });
   }, [before, now]);
   const line = useMemo(() => patternLineOf(now), [now]);

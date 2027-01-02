@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowsAt, emissionsOf, fieldAt, readingOf, type Setting, type State, type Steer } from '../src/engine';
+import { arrowsAt, emissionsOf, fieldAt, readingOf, type Setting, shiftsOf, type State, type Steer } from '../src/engine';
 import type { Look } from '../src/explain';
 import { type ExperimentId, EXPERIMENTS } from '../src/samples';
 import { openingOf } from '../src/share/experiments';
@@ -7,10 +7,11 @@ import { decodeShare, encodeShare } from '../src/share/url';
 import { FIGURES, FIRST_VIEW, SHOWS, TABS, type View } from '../src/share/view';
 import { type Language, TEXTS, tellGuide } from '../src/text';
 import { guideOf } from '../src/ui/model/guide';
-import { createPlayer, type Player, UNITS } from '../src/ui/model/player';
+import { createPlayer, FAR, type Player, UNITS } from '../src/ui/model/player';
 import { FRONT_RUNNING, guideOn, GUIDES, LACKS, OPENINGS, spaced } from './guides';
+import { naiveSpotStrength } from './naive';
 
-// 実験の初めの見え方と、見どころ（UI-14・15、TST-04〜06、設計書 5.3・5.4・6.8・7.8）
+// 実験の初めの見え方と、見どころ（UI-14・15、TST-04〜06・08、設計書 5.3・5.4・6.8・7.8・9.8）
 
 const LANGUAGES: readonly Language[] = ['ja', 'en'];
 const angle = (value: number): Steer => ({ by: 'angle', angle: value });
@@ -36,14 +37,14 @@ function toldNarrow(player: Seen, view: View, language: Language, isMoreOpen: bo
 const readingNow = (state: State) => readingOf(emissionsOf(state).now);
 const strengthAt = (state: State, toward: number): number => arrowsAt(emissionsOf(state).now, toward).strength;
 
-describe('実験を選んだときに開くもの（UI-15、7.2〜7.4）', () => {
+describe('実験を選んだときに開くもの（UI-15、7.2〜7.5）', () => {
   it.each(OPENINGS)('%s は、要件の表のとおりの見え方と 1 区間で、実験の初めの状態', (id, view, unit) => {
     const { state } = EXPERIMENTS.find((each) => each.id === id)!;
     expect(openingOf(id)).toEqual({ experiment: id, state, view, unit });
     const player = chosen(id);
     expect([player.experiment, player.state, player.unit, player.isRunning, player.isAtStart]).toEqual([id, state, unit, false, true]);
   });
-  it('7 つの実験の全部を、画面に出す順に確かめている', () => {
+  it('8 つの実験の全部を、画面に出す順に確かめている', () => {
     expect(OPENINGS.map(([id]) => id)).toEqual(EXPERIMENTS.map(({ id }) => id));
   });
 
@@ -72,7 +73,7 @@ describe('見どころを出すとき（UI-14、AD-27）', () => {
     expect(told(chosen(id), viewOf(id), language)).toBe(GUIDES[id][language]);
   });
 
-  it.each(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'squint-1', 'taper-1'] as const)('%s は、動かし続けても、1 目盛りごとに見て、一度も消えない', (id) => {
+  it.each(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'squint-1', 'taper-1', 'focus-1'] as const)('%s は、動かし続けても、1 目盛りごとに見て、一度も消えない', (id) => {
     const player = chosen(id);
     const still = told(player);
     player.run();
@@ -118,6 +119,12 @@ describe('見どころを出すとき（UI-14、AD-27）', () => {
     expect([player.state.switching, told(player)]).toEqual([{ from: angle(0), elapsed: 0 }, ja]);
   });
 
+  /** 集める。位相差で決めていれば、先に、目標の角度で決める */
+  function gathered(player: Player, distance: number): void {
+    if (player.whyNotFocus().length > 0) player.steerByAngle();
+    player.slide('focus', distance);
+    expect(player.state.setting.focus).toBe(distance);
+  }
   /** 実験ごとに、1 つずつ変える操作と、元に戻す操作 */
   const moves = ([id]: (typeof OPENINGS)[number]): readonly (readonly [string, (player: Player) => void, (player: Player) => void])[] => {
     const { setting } = EXPERIMENTS.find((each) => each.id === id)!.state;
@@ -134,6 +141,9 @@ describe('見どころを出すとき（UI-14、AD-27）', () => {
       ['周波数（戻すのはボタン）', (p) => p.slide('frequency', -20), (p) => p.restoreFrequency()],
       ['端の強さ', (p) => p.slide('edge', 99), (p) => p.slide('edge', 100)],
       ['端の強さ（戻すのはボタン）', (p) => p.slide('edge', 20), (p) => p.restoreEdge()],
+      // 「正面を消す」は、位相差で決めているので、集める前に「目標の角度で決める」を押す。「遠く」と、位相差も戻したときに出る（5A-08）
+      ['集める距離', (p) => gathered(p, 8), (p) => (p.slide('focus', FAR), back(p))],
+      ['集める距離（戻すのはボタン）', (p) => gathered(p, 20), (p) => (p.restoreFar(), back(p))],
       ['切り替え', (p) => p.switchTo(-20), (p) => p.stepBack()],
     ];
   };
@@ -222,10 +232,10 @@ describe('見どころを出すとき（UI-14、AD-27）', () => {
   });
 });
 
-describe('足りないものを足す文（UI-14、P29・P37・P52、7.4）', () => {
-  /** 設計書 5.4・6.8・7.8 の表を、条件ごとに書いたもの */
+describe('足りないものを足す文（UI-14、P29・P37・P52、7.4・7.5）', () => {
+  /** 設計書 5.4・6.8・7.8・9.8 の表を、条件ごとに書いたもの */
   function lacking(id: ExperimentId, unit: Player['unit'], { figure, show, tab }: View, isMoreOpen: boolean): readonly (keyof typeof LACKS)[] {
-    const sees = figure === 'wave' || id === 'wide-1' || id === 'squint-1' || id === 'taper-1';
+    const sees = figure === 'wave' || id === 'wide-1' || id === 'squint-1' || id === 'taper-1' || id === 'focus-1';
     const needsWaves = id === 'front-1' || id === 'steer-30-1';
     return [
       ...(id === 'steer-30-1' && unit !== 'element' ? (['element'] as const) : []),
@@ -233,8 +243,9 @@ describe('足りないものを足す文（UI-14、P29・P37・P52、7.4）', ()
       ...(needsWaves && show === 'mean' ? [sees ? ('waves' as const) : ('both' as const)] : sees ? [] : (['figure'] as const)),
       ...(id === 'squint-1' && tab !== 'freq' ? (['tab'] as const) : []),
       ...(id === 'taper-1' && tab !== 'edge' ? (['strength'] as const) : []),
+      ...(id === 'focus-1' && tab !== 'focus' ? (['gather'] as const) : []),
       ...(id === 'wide-1' && !isMoreOpen ? (['folded'] as const) : []),
-      ...(id === 'squint-1' || id === 'taper-1' ? (['below'] as const) : []),
+      ...(id === 'squint-1' || id === 'taper-1' || id === 'focus-1' ? (['below'] as const) : []),
     ];
   }
   it.each(LANGUAGES)('%s: すべての組み合わせで、足りないものだけが、決まった順に出る', (language) => {
@@ -249,10 +260,10 @@ describe('足りないものを足す文（UI-14、P29・P37・P52、7.4）', ()
       expect(toldNarrow(now, seen, language, isMoreOpen)).toBe(wanted(lacks));
       expect(told(now, seen, language, isMoreOpen)).toBe(wanted(lacks.filter((lack) => lack !== 'folded' && lack !== 'below'))); // 広い窓
     }
-    expect([...kinds].sort()).toEqual(['', 'below', 'both', 'element', 'element,both', 'element,figure', 'element,waves', 'figure', 'folded', 'period', 'period,figure', 'strength,below', 'tab,below', 'waves']);
+    expect([...kinds].sort()).toEqual(['', 'below', 'both', 'element', 'element,both', 'element,figure', 'element,waves', 'figure', 'folded', 'gather,below', 'period', 'period,figure', 'strength,below', 'tab,below', 'waves']);
   });
 
-  it.each([['wide-1', 'folded'], ['squint-1', 'below'], ['taper-1', 'below']] as const)('%s: つまみの場所の文だけを、分けて返す。狭い窓でだけ出すため（AD-28）', (id, lack) => {
+  it.each([['wide-1', 'folded'], ['squint-1', 'below'], ['taper-1', 'below'], ['focus-1', 'below']] as const)('%s: つまみの場所の文だけを、分けて返す。狭い窓でだけ出すため（AD-28）', (id, lack) => {
     const { body, inNarrow } = tellGuide(guideOf(chosen(id), viewOf(id), false)!, TEXTS.en);
     expect([spaced(body), spaced(inNarrow)]).toEqual([GUIDES[id].en, ` ${LACKS[lack].en}`]);
   });
@@ -264,7 +275,7 @@ describe('足りないものを足す文（UI-14、P29・P37・P52、7.4）', ()
         const names = body.match(/「[^」]*」|“[^”]*”/g)!;
         expect(names.filter((name) => name.includes(' '))).toEqual([]);
         // 名前の中に空白がある実験では、それも出ている
-        const isPlain = id === 'cancel-1' || id === 'wide-1' || id === 'squint-1' || (id === 'taper-1' && language === 'ja');
+        const isPlain = id === 'cancel-1' || id === 'wide-1' || id === 'squint-1' || ((id === 'taper-1' || id === 'focus-1') && language === 'ja');
         expect([id, names.map(spaced).some((name) => name.includes(' ')) || isPlain]).toEqual([id, true]);
       }
     }
@@ -402,6 +413,36 @@ describe('見どころのとおりになる（UI-14、TST-04）', () => {
     expect(strengthAt(player.state, 21)).toBeLessThan(strengthAt(before, 21) / 100);
     player.restoreEdge();
     expect([player.state, told(player)]).toEqual([before, GUIDES['taper-1'].ja]);
+  });
+
+  it('近くの 1 点に集める: 8 波長にすると、8 波長先の 1 点で山がそろい、約 10 倍になる。その先では弱くなる。「遠く」に戻すと、また出る（TST-08、7.5）', () => {
+    const player = chosen('focus-1');
+    const [distance, there, , from, to, times] = numbersIn('focus-1');
+    expect([distance, there, from, to, times]).toEqual(['8', '8', '10.0', '0.0', '10']);
+    const before = player.state;
+    /** 正面の線の上の、r 波長先での、そろい方（弱まり方を戻した、平均の強さ） */
+    const straight = (state: State, r: number): number => naiveSpotStrength({ elements: 12, active: 12, spacing: 0.6, steer: { by: 'angle', angle: 0 }, ...(state.setting.focus === undefined ? {} : { focus: state.setting.focus }) }, 0, r);
+    const dB = (strength: number): string => Math.abs(10 * Math.log10(strength)).toFixed(1);
+    player.hold('focus');
+    for (const value of [20, 14, 9, Number(distance)]) player.slide('focus', value);
+    player.release('focus');
+    expect([player.state.setting, told(player), player.session.position]).toEqual([{ ...before.setting, focus: 8 }, null, 1]);
+    expect([dB(straight(before, 8)), dB(straight(player.state, 8)), (straight(player.state, 8) / straight(before, 8)).toFixed(0)]).toEqual([from, to, times]);
+    // その点に届く波の山が、どの素子からも、同じ時に着く。集める前は、ばらばら
+    const peakAt = (state: State, n: number): number => {
+      const reach = Math.hypot((n - 5.5) * 0.6, 8);
+      return (((reach * 360 + shiftsOf(state.setting)[n]!) % 360) + 360) % 360;
+    };
+    const spread = (state: State): number => {
+      const turns = Array.from({ length: 12 }, (_, n) => peakAt(state, n));
+      return Math.max(...turns.map((turn) => Math.abs(((turn - turns[0]! + 540) % 360) - 180)));
+    };
+    expect([spread(player.state) < 1e-9, spread(before) > 90]).toEqual([true, true]);
+    // 波の図でも、その点は明るくなる。ずっと先では、集めないときより弱い
+    const mean = (state: State, r: number): number => fieldAt(state, 0, r).mean;
+    expect([mean(player.state, 8) > 2.5 * mean(before, 8), mean(player.state, 200) < 0.5 * mean(before, 200)]).toEqual([true, true]);
+    player.restoreFar();
+    expect([player.state, told(player)]).toEqual([before, GUIDES['focus-1'].ja]);
   });
 
   it('見どころに書く角度と回数は、状態から作る。違う設定を渡せば、違う数になる', () => {

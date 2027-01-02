@@ -1,6 +1,7 @@
 // 解説の場面と、書く値（UI-08、docs/architecture.md 4.11）。文字は含まない。文は src/text/story.ts が作る。
-import { arrowsAt, atEven, atOriginal, decibelsOf, type Emission, emissionsOf, phaseOf, type Reading, readingOf, type Setting, type State, TICKS_PER_PERIOD, topOf, valleyOf } from '../engine';
+import { arrowsAt, atEven, atFar, atOriginal, decibelsOf, type Emission, emissionsOf, phaseOf, type Reading, readingOf, type Setting, type State, TICKS_PER_PERIOD, topOf, valleyOf } from '../engine';
 import { type Drift, driftOf } from './drift';
+import { type Gather, gatherOf } from './gather';
 import { type BeamLack, type Follow, lackOf, type Look, seenOf } from './look';
 import { type Gap, gapOf, isAlmostZero, type Shape, shapeOf, unwrappedPhaseOf } from './sum';
 import { type Taper, taperOf, totalOf } from './taper';
@@ -9,9 +10,11 @@ import { type Taper, taperOf, totalOf } from './taper';
 export type Scene =
   /** 切り替えた瞬間と、途中。`periods` は、切り替えてからの周期の数で、波が進んだ波長の数と同じ。`before` と `now` は、ビームの向き */
   | { readonly kind: 'switched' | 'spreading'; readonly periods: number; readonly before: readonly number[]; readonly now: readonly number[] }
-  /** `frequency` は、周波数の増減（%） */
-  | { readonly kind: 'single'; readonly elements: number; readonly decibels: number; readonly frequency: number }
+  /** `frequency` は、周波数の増減（%）。`focus` は、集める距離（波長）で、「遠く」なら `null` */
+  | { readonly kind: 'single'; readonly elements: number; readonly decibels: number; readonly frequency: number; readonly focus: number | null }
   | ({ readonly kind: 'drifted' } & Drifted)
+  /** 近くの 1 点に集めている。`spacing` は、別の向きの強い波のわけに書く */
+  | ({ readonly kind: 'focused'; readonly elements: number; readonly active: number; readonly spacing: number } & Gather)
   /** 端を弱めている。`others` は、別の向きのビーム。`total` は、出している素子の強さの合計（100% の素子の、いくつ分か） */
   | ({ readonly kind: 'tapered'; readonly edge: Edge; readonly elements: number; readonly active: number; readonly main: readonly number[]; readonly others: readonly number[]; readonly total: number; readonly phase: number; readonly most: number } & Taper)
   /** 一部だけ出している。`width` と `fewer` は、いまの幅と、1 個少ないときの幅。決まらなければ `null` */
@@ -67,11 +70,19 @@ export interface Toward {
   readonly gap: Gap | null;
   /** 足した長さの、まっすぐ並んだときとの比 */
   readonly share: number;
+  /** 近くに集めている間の、並び方。隣との差が素子ごとに違うので、`shape` と `gap` では言い表せない。「遠く」なら `null` */
+  readonly focused: FocusedSum | null;
   /** 本当に 0 になる向きか。「輪」と「行って戻る」は、わずかに残る向きでも同じ形になる */
   readonly isGone: boolean;
   /** どの素子も 100% のときとのくらべ。端を弱めた場面で、ビームから外れた向きを見ているときだけ */
   readonly against: Against | null;
 }
+/** 近くに集めている間の、矢印の並び方（9.7 の 2 段落めの表）。上から順に見て、初めに当てはまったもの */
+export type FocusedSum =
+  /** 集める点の向き。`before` は、集めないときの、足した長さの比。初めからほとんどそろっていれば `null` */
+  | { readonly kind: 'spot'; readonly before: number | null }
+  /** ほかの向きで、ほぼまっすぐ並ぶ。本当に 0 になる。矢印が 2 本で、差は 1 つの値。ほか */
+  | { readonly kind: 'straight' | 'gone' | 'pair' | 'varies' };
 /** dB。ほぼ 0 なら `null` */
 export interface Against {
   readonly even: number | null;
@@ -94,6 +105,8 @@ export interface Story {
 
 /** 足した長さの比が、これより小さければ、残っているのは計算の誤差だけ（4.9） */
 const GONE = 1e-10;
+/** −1 dB のときの、足した長さの比。これより長ければ、集めなくても、ほとんどそろっている（9.7） */
+const NEARLY_ALL = 10 ** (-1 / 20);
 
 const sinDegrees = (angle: number): number => Math.sin((angle * Math.PI) / 180);
 
@@ -138,8 +151,10 @@ function settledScene(emission: Emission, reading: Reading, edge: Edge | null): 
   const { aligned, main, width, grating, spill, phase } = reading;
   const [only] = main;
   const decibels = decibelsOf(topOf(emission)); // 出している波が、そろう向きで
-  if (active === 1) return { kind: 'single', elements, decibels, frequency };
+  if (active === 1) return { kind: 'single', elements, decibels, frequency, focus: setting.focus ?? null };
   if (frequency !== 0) return driftedScene(emission, frequency, reading);
+  const gather = gatherOf(emission);
+  if (gather !== null) return { kind: 'focused', elements, active, spacing, ...gather };
   if (edge !== null) return { kind: 'tapered', edge, elements, active, main, others: aligned.filter((angle) => !main.includes(angle)), total: totalOf(emission), phase, most: 360 * spacing, ...taperOf(emission) };
   if (only === undefined) return { kind: 'none', phase, most: 360 * spacing };
   if (active < elements) return { kind: 'adding', active, elements, main, decibels, width, fewer: readingOf({ setting, active: active - 1 }).width };
@@ -168,13 +183,25 @@ function againstOf(emission: Emission, { main, aligned }: Reading, angle: number
   return { even: levelOf(even), now: levelOf(strength), why: canSay ? (isInside ? 'skirt' : 'other') : null };
 }
 
+function focusedSumOf({ setting, active }: Emission, angle: number, shape: Shape, share: number): FocusedSum | null {
+  const { focus, steer } = setting;
+  if (focus === undefined || steer.by === 'phase') return null;
+  if (angle === steer.angle) {
+    const emission = { setting: atFar(setting), active, distance: focus };
+    const before = (Math.sqrt(arrowsAt(emission, angle).strength) * setting.elements) / totalOf(emission);
+    return { kind: 'spot', before: before < NEARLY_ALL ? before : null };
+  }
+  return { kind: shape === 'straight' ? 'straight' : share < GONE ? 'gone' : active === 2 ? 'pair' : 'varies' };
+}
+
 function towardOf(emission: Emission, reading: Reading, look: Look): Toward {
   const { setting } = emission;
   const { angle, isMissing } = seenOf(emission, look);
   const sum = arrowsAt(emission, angle);
   const share = (Math.sqrt(sum.strength) * setting.elements) / totalOf(emission);
   const shape = shapeOf(sum, topOf(emission));
-  const isCompared = setting.edge !== undefined && setting.frequency === undefined && shape !== 'single' && shape !== 'straight';
+  const focused = focusedSumOf(emission, angle, shape, share);
+  const isCompared = focused === null && setting.edge !== undefined && setting.frequency === undefined && shape !== 'single' && shape !== 'straight';
   return {
     angle,
     lack: lackOf(emission, reading),
@@ -182,6 +209,7 @@ function towardOf(emission: Emission, reading: Reading, look: Look): Toward {
     shape,
     gap: gapOf(sum),
     share,
+    focused,
     isGone: share < GONE,
     against: isCompared ? againstOf(emission, reading, angle, sum.strength) : null,
   };

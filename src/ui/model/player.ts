@@ -1,6 +1,6 @@
 // 再生と操作（STP-01〜04、UI-06、docs/architecture.md 4.4）。見え方と、切り替える先の角度は、画面の側に持つ。
 // React と DOM は使わない。過ぎた時間は、外から受け取る。
-import { changeActive, changeSetting, currentOf, openSession, play, ratioOf, reset, type Session, type Setting, startSwitch, type State, step, stepBack, type StepUnit, type SwitchRefusal } from '../../engine';
+import { atFar, atOriginal, changeActive, changeSetting, currentOf, openSession, play, RANGES, ratioOf, readingOf, reset, type Session, type Setting, startSwitch, type State, step, stepBack, type StepUnit, type SwitchRefusal } from '../../engine';
 import { type ExperimentId, EXPERIMENTS } from '../../samples';
 import { createClock } from './clock';
 
@@ -12,7 +12,12 @@ export const UNITS = ['element', 'sixteenth', 'period'] as const satisfies reado
 
 /** 設定を変えるスライダー。「周波数」と「端の強さ」は、操作の欄でなく、値の欄にある（6.6・7.6） */
 export const SLIDERS = ['angle', 'phase', 'spacing', 'elements', 'active'] as const;
-export type SliderKey = (typeof SLIDERS)[number] | 'frequency' | 'edge';
+export type SliderKey = (typeof SLIDERS)[number] | 'frequency' | 'edge' | 'focus';
+
+/** 「集める距離」のつまみの、右の端。「遠く」を表す */
+export const FAR = RANGES.focus.max + RANGES.focus.step;
+/** 集められないわけ（UI-23）。周波数がもとと違うか、位相差で向きを決めている */
+export type FocusRefusal = 'frequency' | 'phase';
 
 export interface Player {
   readonly experiment: ExperimentId;
@@ -43,6 +48,12 @@ export interface Player {
   restoreFrequency(): void;
   /** 「100% に戻す」。どの素子も、同じ強さに戻す。動いていれば、動いたままにする */
   restoreEdge(): void;
+  /** 「遠くに戻す」。動いていれば、動いたままにする */
+  restoreFar(): void;
+  /** 「目標の角度で決める」。ビームがあれば、動かさずに、いちばん近い 1° ごとの角度で決め直す。無いか、2 つなら 0°。動いていれば、動いたままにする */
+  steerByAngle(): void;
+  /** 集められないわけ。2 つとも当てはまることもある。空なら、集められる */
+  whyNotFocus(): readonly FocusRefusal[];
   /** 「切り替えて動かす」。角度 angle への切り替えを始めて、動かす（UI-10） */
   switchTo(angle: number): void;
   /** `switchTo` ができないわけ。できるなら `null` */
@@ -73,6 +84,7 @@ function opened(experiment: ExperimentId, state?: State): Session {
 function settingWith(setting: Setting, key: Exclude<SliderKey, 'active'>, value: number): Setting {
   if (key === 'angle') return { ...setting, steer: { by: 'angle', angle: value } };
   if (key === 'phase') return { ...setting, steer: { by: 'phase', phase: value } };
+  if (key === 'focus' && value === FAR) return atFar(setting);
   return { ...setting, [key]: value };
 }
 
@@ -111,6 +123,12 @@ export function createPlayer(first: ExperimentId): Player {
     halt();
     running = number += 1;
   }
+  function whyNotFocus(): readonly FocusRefusal[] {
+    const { setting } = currentOf(session); // 切り替えの間は、後の設定。動かすと、切り替えを終えて集める（P109）
+    return [...(ratioOf(setting) === 1 ? [] : (['frequency'] as const)), ...(setting.steer.by === 'angle' ? [] : (['phase'] as const))];
+  }
+  /** いまの設定では、動かせないつまみか（DEF-07、UI-23）。見た目だけに任せず、ここでも止める */
+  const isBlocked = (key: SliderKey): boolean => (key === 'focus' ? whyNotFocus().length > 0 : (key === 'phase' || key === 'frequency') && currentOf(session).setting.focus !== undefined);
   const switched = (angle: number) => startSwitch(session, { by: 'angle', angle });
   const slid = (key: SliderKey, value: number, id: number | null): Session =>
     key === 'active' ? changeActive(session, value, id) : changeSetting(session, settingWith(currentOf(session).setting, key, value), id);
@@ -159,6 +177,19 @@ export function createPlayer(first: ExperimentId): Player {
       drag = null;
       put(changeSetting(session, { ...currentOf(session).setting, edge: 100 }));
     },
+    restoreFar() {
+      drag = null;
+      put(changeSetting(session, atFar(currentOf(session).setting)));
+    },
+    steerByAngle() {
+      drag = null;
+      const { setting } = currentOf(session);
+      const { main } = readingOf({ setting: atOriginal(setting), active: setting.elements }); // 周波数を変えている間も、位相差が変わらない角度にする
+      const { min, max } = RANGES.angle;
+      const angle = main.length === 1 ? Math.round(Math.max(min, Math.min(max, main[0]!))) + 0 : 0; // -0 を 0 にそろえる
+      put(changeSetting(session, { ...setting, steer: { by: 'angle', angle } }));
+    },
+    whyNotFocus,
     switchTo(angle) {
       const move = switched(angle);
       if (!move.ok) return;
@@ -186,6 +217,7 @@ export function createPlayer(first: ExperimentId): Player {
       drag ??= { key, id: null };
     },
     slide(key, value) {
+      if (isBlocked(key)) return;
       if (drag?.key === key) {
         drag.id ??= number += 1;
         put(slid(key, value, drag.id));

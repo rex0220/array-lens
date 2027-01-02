@@ -159,11 +159,17 @@ export function naiveFocusTurn(array: NaiveArray, n: number): number {
   return focus - reach + ((elements - 1) * spacing * sine) / 2;
 }
 
-/** 近くに集めた波の、点 (x, y) での強さ。弱まり方は入れない（要件 PHY-15）。素子の数の全部がそろって 1 */
+/** 素子 n のずれ（ラジアン）。遠くに向けていれば、隣と同じ差。集めていれば、PHY-14 の式 */
+const turnOf = (array: NaiveArray, n: number, steer: NaiveSteer = array.steer): number => {
+  if (array.focus !== undefined) return 2 * Math.PI * naiveFocusTurn(array, n);
+  return n * (steer.by === 'angle' ? 2 * Math.PI * array.spacing * Math.sin((steer.angle * Math.PI) / 180) : (steer.phase * Math.PI) / 180);
+};
+
+/** 点 (x, y) に届く波の強さ。弱まり方は入れない（要件 PHY-15）。素子の数の全部がそろって 1。集めていないときは、集めないままの、近くでの強さ */
 export function naiveSpotStrength(array: NaiveArray, x: number, y: number): number {
   let [a, b] = [0, 0];
   for (let n = 0; n < array.active; n += 1) {
-    const turn = 2 * Math.PI * (Math.hypot(x - placeOf(array, n), y) + naiveFocusTurn(array, n));
+    const turn = 2 * Math.PI * Math.hypot(x - placeOf(array, n), y) + turnOf(array, n);
     a += naiveWeight(array, n) * Math.cos(turn);
     b += naiveWeight(array, n) * Math.sin(turn);
   }
@@ -247,14 +253,12 @@ export function naiveDepth(array: NaiveArray): { readonly near: number; readonly
 
 /** 波の図の 1 点（企画書 3 章の式そのまま）。時刻と経過は周期の数。前の向きは、新しい波が届いていない素子にだけ使う。集めていれば、ずれだけを PHY-14 の式に替える */
 export function naiveField(array: NaiveArray, x: number, y: number, periods: number, before?: { readonly steer: NaiveSteer; readonly elapsed: number }): { readonly value: number; readonly aligned: number } {
-  const radiansOf = (steer: NaiveSteer): number => (steer.by === 'angle' ? 2 * Math.PI * array.spacing * Math.sin((steer.angle * Math.PI) / 180) : (steer.phase * Math.PI) / 180);
   let [value, aligned] = [0, 0];
   for (let n = 0; n < array.active; n += 1) {
     const distance = Math.hypot(x - (n - (array.elements - 1) / 2) * array.spacing, y);
     const steer = before !== undefined && distance >= before.elapsed ? before.steer : array.steer;
     const size = naiveWeight(array, n) / Math.sqrt(distance + 0.05);
-    const turn = array.focus === undefined ? n * radiansOf(steer) : 2 * Math.PI * naiveFocusTurn(array, n);
-    value += size * Math.cos(2 * Math.PI * wavesPer(array) * distance - 2 * Math.PI * periods + turn);
+    value += size * Math.cos(2 * Math.PI * wavesPer(array) * distance - 2 * Math.PI * periods + turnOf(array, n, steer));
     aligned += size;
   }
   return { value, aligned };

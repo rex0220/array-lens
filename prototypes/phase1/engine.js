@@ -1444,6 +1444,22 @@ var engine = (function(exports) {
 				tick: 0,
 				switching: null
 			}
+		},
+		{
+			id: "focus-1",
+			state: {
+				setting: {
+					elements: 12,
+					spacing: .6,
+					steer: {
+						by: "angle",
+						angle: 0
+					}
+				},
+				active: 12,
+				tick: 0,
+				switching: null
+			}
 		}
 	].map(fixed));
 	exports.RANGES = RANGES;
@@ -1484,5 +1500,6 @@ var engine = (function(exports) {
 	exports.topOf = topOf;
 	exports.valleyOf = valleyOf;
 	exports.waveWeights = waveWeights;
+	exports.wrapDegrees = wrapDegrees;
 	return exports;
 })({});

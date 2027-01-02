@@ -19,6 +19,7 @@ export const ja = {
     'switch-1': '向きを切り替えた瞬間',
     'squint-1': '周波数を変える',
     'taper-1': 'サイドローブを弱める',
+    'focus-1': '近くの 1 点に集める',
   } satisfies Record<ExperimentId, string>,
   none: '無し',
   unsure: '決まらない',
@@ -28,6 +29,15 @@ export const ja = {
   both: (values: readonly string[]) => values.join(' と '),
   /** 素子を一部だけ出している間に、全部を出したときの値を書く（PHY-04） */
   whenAll: (value: string) => `全部出すと、${value}`,
+  /** 近くに集めている間に、遠くに向けたときの値を書く（PHY-15） */
+  whenFar: (value: string) => `遠くに向けると、${value}`,
+  whenAllFar: (value: string) => `全部を遠くに向けると、${value}`,
+  /** 隣との位相差が、1 つの値でないとき */
+  varies: '素子ごとに違う',
+  /** 「位相差」のつまみの値。狭いので、短く書く */
+  variesShort: '素子ごと',
+  /** 集めていないとき */
+  far: '遠く',
   /** 切り替えの前と後（PHY-08） */
   change: '→',
   /** 文と文の間 */
@@ -102,6 +112,9 @@ export const ja = {
     taper: (edge: string, before: string, now: string) => `「端の強さ」を ${edge} まで下げると、いちばん大きいサイドローブが、${before} から ${now} に弱まります。`,
     /** 欄が閉じているときは、書かない */
     taperCost: (before: string, now: string, loss: string) => `その代わり、ビームは ${before} から ${now} に太くなり、${loss} 弱くなります。`,
+    focus: (distance: string) => `「集める距離」を ${distance} 波長にすると、${distance} 波長先の 1 点で、波の山がそろいます。`,
+    /** 欄が閉じているときは、書かない */
+    focusGain: (before: string, now: string, times: string) => `その点の強さは、${before} から ${now} へ、約 ${times} 倍になります。`,
     /** 見どころのとおりに押せないか、見えないときだけ足す（P29・P37） */
     lacks: {
       element: '「1 個から」は、「1 区間」を「素子を足す」にすると出ます。',
@@ -111,6 +124,7 @@ export const ja = {
       both: '「波の図」の「波」で見えます。',
       tab: '「切り替え」の隣の「周波数」を選ぶと、つまみが出ます。',
       strength: '「周波数」の隣の「強さ」を選ぶと、つまみが出ます。',
+      gather: '「強さ」の隣の「集める」を選ぶと、つまみが出ます。',
       folded: '「間隔」は、「ほかの操作」の中にあります。',
       below: 'つまみは、図の下にあります。',
     } satisfies Record<Lack, string>,
@@ -250,6 +264,25 @@ export const ja = {
       drifted: (edge: string, loss: string) => `端の強さが ${edge} なので、どの素子も 100% のときより、ビームは ${loss} 弱くなっています。`,
       driftedPlain: (edge: string) => `端の強さは ${edge} です。`,
     },
+    /** 近くの 1 点に集めているとき（UI-25） */
+    focused: {
+      title: (distance: string) => `${distance} 波長先の 1 点で、波の山がそろっています`,
+      why: 'そこまでの道のりは、素子によって違います。遠い素子ほど、その分だけ先に波を出しているので、山が同時に着きます。',
+      effect: (now: string, before: string) => `強さは ${now} です。集めないと、遠い素子の波が遅れて着き、${before} です。`,
+      cost: (now: string, before: string) => `その先では、波はまた広がります。ずっと遠くでは ${before} で、集めないとき（${now}）より弱くなります。`,
+      size: (across: string, near: string, far: string | null, isBeyond: boolean) => `集まる所は、横に ${across} 波長、奥は ${far === null ? `${near} 波長先から、ずっと先まで` : isBeyond ? `${near} 波長先から、${far} 波長以上先まで` : `${near}〜${far} 波長先まで`}です。近くに集めるほど、横に細くなります。`,
+      tiny: {
+        title: (distance: string) => `${distance} 波長先に集めても、ほとんど変わりません`,
+        body: (now: string, before: string, most: string) => `その点の強さは ${now} で、集めないときも ${before} です。集めるために先に出す分は、いちばん多い素子でも ${most} だけです。集めなくても、波は、その点でほとんどそろっています。`,
+      },
+      part: {
+        title: (distance: string, active: number, elements: number) => `${distance} 波長先に集めて、${elements} 個のうち ${active} 個を出しています`,
+        same: '素子ごとのずらし方は、全部を出すときと同じです。',
+        body: (active: number, now: string, before: string) => `集める点では、${active} 個の波がそろい、強さは ${now} です。集めないときは ${before} です。`,
+      },
+      others: (spacing: string, place: string, level: string) => `間隔が ${spacing} 波長あるので、${place}にも、${level} の強い波が出ています。隣どうしのずれが、ちょうど 1 周期か、その整数倍に近くなり、山がまた近くそろうからです。`,
+      single: (distance: string) => `${distance} 波長先に集めるようにずらしていますが、1 個だけでは、集められません。`,
+    },
     /** どの場面にも足すことがある文（PHY-05、DEF-02） */
     loose: 'ただし、波の図の範囲は近すぎて、まだビームにまとまっていません。',
     wrapped: { same: (one: string, other: string) => `波を ${one}のと、${other}のは、同じことです。`, later: (phase: string) => `${phase} ずつ遅らせる`, earlier: (phase: string) => `${phase} ずつ早める`, none: 'ずらさない' },
@@ -265,6 +298,15 @@ export const ja = {
       turns: (path: string, shift: string, total: string) => `道のりの分（${path}）と、ずらした分（${shift}）を足すと、${total} です。360° 回ると同じ向きになるので、矢印がまっすぐ並びます。`,
       almost: (gap: string) => `隣の矢印との差が ${gap} だけなので、ほぼまっすぐ並びます。`,
       loop: (gap: string) => `矢印が ${gap} ずつ回って、`,
+      focused: {
+        spot: '道のりの分と、ずらした分が、どの素子でも打ち消し合い、矢印がまっすぐ並びます。',
+        before: (share: string) => `集めないと、ここでは矢印が曲がり、足した長さは、まっすぐ並んだときの ${share}です。`,
+        /** 離れた向きでも、ほぼまっすぐ並ぶことがある（P107） */
+        straight: '隣の矢印との差が、どれも 0° か、360° の整数倍に近いので、ほぼまっすぐ並びます。',
+        gone: '波が打ち消し合って、消えます。',
+        pair: (gap: string, share: string) => `2 つの矢印の差が ${gap} なので、足した長さは、まっすぐ並んだときの ${share}です。`,
+        varies: (share: string) => `隣の矢印との差が、素子ごとに違います。足した長さは、まっすぐ並んだときの ${share}です。`,
+      },
       zigzag: '矢印が、右と左に交互に進んで、',
       /** 本当に 0 になる向きと、わずかに残る向き */
       closes: '元の所に戻ります。波が打ち消し合って、消えます。',
@@ -316,6 +358,9 @@ export const ja = {
     front: '新しい波の先',
     /** 周波数がもとと違うときの、長さの目盛り（UI-18） */
     scale: 'もとの 5 波長',
+    /** 集めている間（UI-24） */
+    spot: '集める点',
+    beyond: '集める点は、この先',
   },
   pattern: {
     name: (look: string) => `放射パターン。${look}`,
@@ -324,6 +369,10 @@ export const ja = {
     before: '破線は、切り替えの前です。',
     original: '破線は、もとの周波数のときです。',
     even: '破線は、どの素子も 100% のときです。',
+    /** 集めている間（UI-24） */
+    around: (distance: string) => `${distance} 波長先での強さ`,
+    far: '破線は、集めないときの、同じ距離での強さです。',
+    aroundNote: 'その向きの、円の上の点での強さ（dB）。素子ごとの弱まり方の違いは、入れていません。裏側にも同じ形で出ますが、描いていません。押した向きが「見る向き」になります。',
     both: '破線は、もとの周波数で、どの素子も 100% のときです。',
   },
   arrows: {
@@ -335,10 +384,11 @@ export const ja = {
     gap: (path: string, shift: string, total: string) => `隣との差: 道のり ${path} ＋ ずらした分 ${shift} ＝ ${total}`,
     same: (total: string, same: string) => `${total} は、${same} と同じ向き`,
     alone: '出している素子は 1 個なので、足す相手がありません',
+    varies: '隣との差は、素子ごとに違います（「素子ごと」の欄）',
   },
   values: {
     title: '詳しい値',
-    tabs: { values: '値', each: '素子ごと', change: '切り替え', freq: '周波数', edge: '強さ' } satisfies Record<Tab, string>,
+    tabs: { values: '値', each: '素子ごと', change: '切り替え', freq: '周波数', edge: '強さ', focus: '集める' } satisfies Record<Tab, string>,
     /** 切り替えの間の断り */
     after: '切り替えた後の値です。',
     unwrapped: '折り返す前の位相差',
@@ -346,7 +396,7 @@ export const ja = {
     side: 'いちばん強いサイドローブ',
     spill: '端に出かかっている強さ',
     gathers: '波の図の中で、ビームにまとまるか',
-    gathering: { yes: 'まとまる', no: 'まとまらない' },
+    gathering: { yes: 'まとまる', no: 'まとまらない', focused: '集める点でまとまる' },
     width: 'アレイの幅',
     target: '目標の角度',
     byPhase: '位相差で操作中',
@@ -383,6 +433,8 @@ export const ja = {
     /** 動いた角度が、0 ではないが、とても小さいとき */
     tiny: '0.1° より小さい',
     left: 'もとの向きの、いまの強さ',
+    /** 集めている間（UI-23） */
+    focused: '近くに集めているので、変えられません。まず、「遠くに戻す」を押してください。',
     note: '位相差と素子の強さは、周波数で変わらないものとしています。実物では、少し変わります。',
   },
   /** 強さ（UI-20） */
@@ -399,6 +451,28 @@ export const ja = {
     width: 'ビームの幅',
     side: 'サイドローブ',
     gap: 'ビームとの差',
+  },
+  /** 集める（UI-23） */
+  focus: {
+    slider: '集める距離',
+    restore: '遠くに戻す',
+    far: 'いまは、遠くに向けています。集めるために先に出す分は、ありません。',
+    near: '棒は、集めるために、素子ごとに先に出す分（度）です。',
+    outside: '集める点は、波の図の外です。',
+    bars: '集めるために先に出す分',
+    bar: (n: number, lead: string) => `素子 ${n}: ${lead}`,
+    columns: ['集めない', 'いま'],
+    spot: '集める点の強さ',
+    away: 'ずっと遠くでの強さ',
+    across: '横の幅',
+    depth: '奥行き',
+    range: (near: string, far: string | null, isBeyond: boolean) => (far === null ? `${near} 波長〜ずっと` : `${near}〜${far} 波長${isBeyond ? '以上' : ''}`),
+    why: {
+      frequency: '周波数がもとと違うので、集められません。まず、「0% に戻す」を押してください。',
+      phase: '位相差で向きを決めているので、集められません。まず、「目標の角度で決める」を押してください。',
+      both: '周波数がもとと違い、位相差で向きを決めているので、集められません。まず、「0% に戻す」と「目標の角度で決める」を押してください。',
+    },
+    byAngle: '目標の角度で決める',
   },
   /** 眺める（UI-11） */
   gaze: {

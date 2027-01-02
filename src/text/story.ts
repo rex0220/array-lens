@@ -1,4 +1,4 @@
-import type { Edge, Gap, Scene, Story, Toward } from '../explain';
+import type { Edge, Gap, Reach, Scene, Story, Toward } from '../explain';
 import * as f from './format';
 import type { Text } from './index';
 
@@ -89,6 +89,23 @@ function tapered({ edge, elements, active, main, others, total, phase, most, eve
   return [title, ...(isGone || isLower ? [t.why] : []), loss === null ? t.tiny : t.weaker(loss), ...widerOf(even.width, now.width, text), ...more];
 }
 
+/** 集めても、強さがこれより変わらなければ、「ほとんど変わりません」と書く（dB） */
+const LITTLE = 1;
+
+/** 奥行きの、手前と奥の端（波長）。奥の端がどこまでも無ければ `null`（P102） */
+export const reachText = ({ near, far, isBeyond }: Reach): readonly [near: string, far: string | null, isBeyond: boolean] => [f.fixed(near, 1), far === null ? null : f.fixed(far, isBeyond ? 0 : 1), isBeyond];
+
+/** 近くの 1 点に集めて、どうなったか（UI-25、9.7 の表。上から順に見て、初めに当てはまったもの） */
+function focused({ distance, elements, active, spacing, before, now, across, depth, most, others }: SceneOf<'focused'>, text: Text): ToldStory['paragraphs'] {
+  const { focused: t } = text.story;
+  const [far, usual, here] = [String(distance), f.decibels(before), f.decibels(now)];
+  const more = others === null ? [] : [t.others(spacingText(spacing), placeOf(others.angles, text), f.decibels(others.decibels))];
+  if (active < elements) return [t.part.title(far, active, elements), t.part.same, t.part.body(active, here, usual), ...more];
+  if (now - before < LITTLE) return [t.tiny.title(far), t.tiny.body(here, usual, f.sizeDegrees(Math.round(most))), ...more];
+  const size = across === null || depth === null ? [] : [t.size(f.fixed(across, 1), ...reachText(depth))];
+  return [t.title(far), t.why, t.effect(here, usual), t.cost(here, usual), ...size, ...more];
+}
+
 /** 題と、1 段落めの文 */
 function sentencesOf(scene: Scene, text: Text): ToldStory['paragraphs'] {
   const { story: t } = text;
@@ -98,7 +115,9 @@ function sentencesOf(scene: Scene, text: Text): ToldStory['paragraphs'] {
     case 'spreading':
       return spreading(scene, text);
     case 'single':
-      return [t.single.title, t.single.body(f.decibels(scene.decibels), scene.elements), ...(scene.frequency === 0 ? [] : [t.drifted.single(f.percent(scene.frequency))])];
+      return [t.single.title, t.single.body(f.decibels(scene.decibels), scene.elements), ...(scene.frequency === 0 ? [] : [t.drifted.single(f.percent(scene.frequency))]), ...(scene.focus === null ? [] : [t.focused.single(String(scene.focus))])];
+    case 'focused':
+      return focused(scene, text);
     case 'drifted':
       return drifted(scene, text);
     case 'tapered':
@@ -135,11 +154,25 @@ function shiftOf(phase: number, { story: { wrapped: t } }: Text): string {
 }
 
 /** 矢印の形 */
-function arrows({ shape, share, isGone }: Toward, { path, shift, total, same }: Gap, { story: { toward: t } }: Text): string {
+function arrows({ shape, share, isGone, focused }: Toward, { path, shift, total, same }: Gap, text: Text): string {
+  const { toward: t } = text.story;
   const gap = same ?? total;
   const turn = f.sizeDegrees(gap);
+  /** 足した長さの、まっすぐ並んだときとの比。まっすぐではないので、100% とは書かない */
+  const partOf = (each: number): string => (each < 0.01 ? t.tiny : t.percent(Math.min(99, Math.round(each * 100))));
+  switch (focused?.kind) {
+    case 'spot':
+      return t.focused.spot + (focused.before === null ? '' : text.gap + t.focused.before(partOf(focused.before)));
+    case 'pair':
+      return t.focused.pair(turn, partOf(share));
+    case 'varies':
+      return t.focused.varies(partOf(share));
+    case 'straight':
+    case 'gone':
+      return t.focused[focused.kind];
+  }
   if (shape === 'loop' || shape === 'zigzag') return (shape === 'loop' ? t.loop(turn) : t.zigzag) + (isGone ? t.closes : t.almostCloses);
-  if (shape === 'bend') return t.bend(turn, share < 0.01 ? t.tiny : t.percent(Math.min(99, Math.round(share * 100))));
+  if (shape === 'bend') return t.bend(turn, partOf(share));
   if (!isNothing(gap)) return t.almost(turn);
   if (same !== null) return t.turns(f.degrees(path), f.degrees(shift), f.degrees(total));
   return isNothing(path) ? t.level : t.cancels(f.degrees(path), f.degrees(shift));
@@ -169,7 +202,7 @@ function edgeNote({ kind }: Scene, edge: Edge, { story: { tapered: t } }: Text):
   const strength = f.plainPercent(edge.strength);
   if (kind === 'single') return [t.single(strength)];
   if (kind === 'switched' || kind === 'spreading') return [t.switching(strength)];
-  if (kind !== 'drifted') return [];
+  if (kind !== 'drifted' && kind !== 'focused') return [];
   const loss = lossOf(edge);
   return [loss === null ? t.driftedPlain(strength) : t.drifted(strength, loss)];
 }

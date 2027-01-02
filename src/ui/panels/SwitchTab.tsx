@@ -36,6 +36,16 @@ export function SwitchTab({ player, act, target, onTarget, text }: SwitchTabProp
             {t.all}
           </Button>
         ) : null}
+        {why === 'focus' ? (
+          <Button
+            onClick={() => {
+              act((p) => p.restoreFar());
+              start.current?.focus(); // このボタンは無くなる
+            }}
+          >
+            {text.focus.restore}
+          </Button>
+        ) : null}
         {why === 'frequency' ? (
           <Button
             onClick={() => {

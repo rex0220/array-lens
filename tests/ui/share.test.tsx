@@ -90,6 +90,23 @@ describe('共有 URL を開く（SHR-01〜03、STP-04）', () => {
     expect(last()).toBe('v=1&e=front-1&n=8&d=0.5&a=0&on=8&t=0'); // 使わなければ、v1.1.0 までと同じ文字
   });
 
+  it('集める距離と、その欄も、URL のとおりに開く。Reset で、遠くに戻る（SHR-06）', async () => {
+    const text = 'v=4&e=focus-1&n=12&d=0.6&r=8&a=0&on=12&t=0&show=mean&tab=focus';
+    showAt(text);
+    const opened = seen();
+    expect(opened).toMatchObject({ experiment: 'focus-1', sliders: ['0°', '素子ごと', '0.60', '12', '12/12', '0°'], tab: '集める' });
+    expect([written('集める距離'), opened.meters['位相差'], alert(), isOff('◀ Step Back')]).toEqual(['8 波長', '素子ごとに違う', null, true]);
+    await copy();
+    expect(last()).toBe(text);
+    press('Reset');
+    expect([written('集める距離'), isOff('Reset')]).toEqual(['遠く', true]);
+    await copy();
+    expect(last()).toBe(text.replace('&r=8', ''));
+    choose('front-1');
+    await copy();
+    expect(last()).toBe('v=1&e=front-1&n=8&d=0.5&a=0&on=8&t=0'); // 使わなければ、v1.1.0 までと同じ文字
+  });
+
   it('設定を変えた URL でも、Reset は、URL の状態でなく、実験の初めに戻る', () => {
     showAt(textFor(stateOf(5, 0.7, { by: 'phase', phase: -77 }, { active: 3, tick: 9 }), {}, 'element', 'wide-1'));
     expect([experiment(), SLIDERS.map(written).slice(1, 5), chosen('1 区間')]).toEqual(['wide-1', ['−77°', '0.70', '5', '3/5'], '素子を足す']);
@@ -147,7 +164,7 @@ describe('共有 URL を開く（SHR-01〜03、STP-04）', () => {
     press('放射パターン');
     press('▶ Run');
     pass(1 + 16);
-    const BAD = [['v=4', 'newer'], ['v=3&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=2&e=taper-1&n=8&d=0.5&a=0&on=8&t=0', 'unknown-experiment'], ['v=3&e=front-1&n=8&d=0.5&h=19&a=0&on=8&t=0', 'out-of-range'], ['v=2&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=1&e=squint-1&n=12&d=0.45&a=45&on=12&t=0', 'unknown-experiment'], ['v=1&e=front-1&n=99&d=0.5&a=0&on=8&t=0', 'out-of-range'], ['v=1&e=front-1&n=8&d=0.5&a=0&on=9&t=0', 'conflict'], ['v=1&e=x', 'unreadable'], ['%', 'unreadable']] as const;
+    const BAD = [['v=5', 'newer'], ['v=4&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=3&e=focus-1&n=12&d=0.6&a=0&on=12&t=0', 'unknown-experiment'], ['v=4&e=front-1&n=8&d=0.5&r=3&a=0&on=8&t=0', 'out-of-range'], ['v=4&e=front-1&n=8&d=0.5&r=8&p=0&on=8&t=0', 'conflict'], ['v=3&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=2&e=taper-1&n=8&d=0.5&a=0&on=8&t=0', 'unknown-experiment'], ['v=3&e=front-1&n=8&d=0.5&h=19&a=0&on=8&t=0', 'out-of-range'], ['v=2&e=front-1&n=8&d=0.5&a=0&on=8&t=0', 'unreadable'], ['v=1&e=squint-1&n=12&d=0.45&a=45&on=12&t=0', 'unknown-experiment'], ['v=1&e=front-1&n=99&d=0.5&a=0&on=8&t=0', 'out-of-range'], ['v=1&e=front-1&n=8&d=0.5&a=0&on=9&t=0', 'conflict'], ['v=1&e=x', 'unreadable'], ['%', 'unreadable']] as const;
     for (const [text, problem] of BAD) {
       goTo(text);
       expect([alert(), experiment(), chosen('大きく見る図'), button('⏸ Pause').textContent, written('目標の角度')]).toEqual([`${T.problems[problem]}${T.same}`, 'steer-30-1', '放射パターン', '⏸ Pause', '+30°']);
@@ -227,12 +244,13 @@ describe('アドレスの `#` の後ろ（4.13）', () => {
     ['同じ実験を選び直す', () => choose('steer-30-1')],
     ['スライダーを動かし始める', () => void (hold('間隔'), slide('間隔', 0.6))],
     ['全部出して切り替える', () => void (press('切り替え'), press('全部出す'), press('切り替えて動かす'))],
+    ['集める距離を変える', () => void (press('集める'), slide('集める距離', 8))],
   ])('%s と消す。`?` の後ろと、履歴の数は変えない。見え方は、実験を選んだときだけ替わる', (name, move) => {
     history.replaceState(null, '', `/array-lens/?from=note#${text}`);
     show();
     const { length } = history;
     move();
-    const [figure, tab] = name.includes('実験を選') ? ['波の図', '値'] : ['放射パターン', name === '全部出して切り替える' ? '切り替え' : '素子ごと'];
+    const [figure, tab] = name.includes('実験を選') ? ['波の図', '値'] : ['放射パターン', name === '全部出して切り替える' ? '切り替え' : name === '集める距離を変える' ? '集める' : '素子ごと'];
     expect([location.href, history.length, chosen('大きく見る図'), chosen('詳しい値')]).toEqual([`${location.origin}/array-lens/?from=note`, length, figure, tab]);
   });
   it('開いて消した後に、もう一度開いても、また消える', () => {

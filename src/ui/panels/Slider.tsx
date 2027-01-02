@@ -15,6 +15,8 @@ interface SliderProps {
   readonly spoken?: string;
   /** 操作しているほうでなく、計算で決まる値か。薄く出す（DEF-02） */
   readonly isDerived?: boolean;
+  /** いまの設定では動かせないか。キーでも動かない。わけは、近くの文に書く（9.6） */
+  readonly isBlocked?: boolean;
   readonly onSlide: (value: number) => void;
   /** 押したときと離したとき。1 回の操作としてまとめる要が無ければ、省く */
   readonly onHold?: () => void;
@@ -26,7 +28,7 @@ interface SliderProps {
  * スライダー。押してから離すまでを知らせる（AD-25）。値を変えるかどうかは、受け取った側が決める。変えなければ、つまみは元の所に戻る。
  * 離したことは、欄の外で離しても分かるように、窓で待つ。
  */
-export function Slider({ label, range, value, written, spoken = written, isDerived = false, onHold, onSlide, onRelease, className = '' }: SliderProps) {
+export function Slider({ label, range, value, written, spoken = written, isDerived = false, isBlocked = false, onHold, onSlide, onRelease, className = '' }: SliderProps) {
   /** 押さえているもの。指かマウスの番号と、キーの名前。マウスで動かしながら、キーを押すこともある */
   const held = useRef(new Set<number | string>());
   /** 押さえた後に、ページが隠れたか。離したことが、もう届かないかもしれない */
@@ -71,6 +73,7 @@ export function Slider({ label, range, value, written, spoken = written, isDeriv
         step={range.step}
         value={value}
         aria-valuetext={spoken}
+        disabled={isBlocked}
         onPointerDown={({ button, pointerId }) => {
           if (button !== 0) return; // 右のボタンでは、つまみは動かない
           press(pointerId);
@@ -83,7 +86,7 @@ export function Slider({ label, range, value, written, spoken = written, isDeriv
         onKeyUp={({ key }) => (key === 'Meta' ? liftKeys() : lift(key))}
         onBlur={end}
         onChange={({ target }) => onSlide(Number(target.value))}
-        className="w-12 min-w-12 flex-1 accent-accent"
+        className="w-12 min-w-12 flex-1 accent-accent disabled:cursor-not-allowed"
       />
       {/* 読み上げは、つまみの aria-valuetext に任せる */}
       <span aria-hidden="true" className={`min-w-12.5 text-right font-mono text-[0.78rem] whitespace-nowrap tabular-nums ${isDerived ? 'text-muted' : 'font-semibold text-ink'}`}>

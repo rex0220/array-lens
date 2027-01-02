@@ -136,7 +136,7 @@ describe('見どころの画面（UI-14）', () => {
     if (language === 'en') pick('言語', 'English');
     const title = TEXTS[language].story.title;
     const [first, ...rest] = paragraphs(title);
-    const place = id === 'wide-1' ? LACKS.folded : id === 'squint-1' || id === 'taper-1' ? LACKS.below : null;
+    const place = id === 'wide-1' ? LACKS.folded : id === 'squint-1' || id === 'taper-1' || id === 'focus-1' ? LACKS.below : null;
     const narrow = place === null ? '' : `[${TEXTS[language].gap}${place[language]}]`;
     expect([first, rest.length]).toEqual([GUIDES[id][language] + narrow, 1]);
     // 見どころが消えると、段落はいつもの 2 つか 1 つに戻り、同じ段落が初めに来る
@@ -145,7 +145,7 @@ describe('見どころの画面（UI-14）', () => {
     expect([guide(title), paragraphs(title)[0]]).toEqual([null, still]);
   });
 
-  it.each(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'squint-1', 'taper-1'] as const)('%s は、動いている間も、1 目盛りごとに見て消えない。言っているボタンとつまみも、画面にある', (id) => {
+  it.each(['front-1', 'steer-30-1', 'wide-1', 'cancel-1', 'squint-1', 'taper-1', 'focus-1'] as const)('%s は、動いている間も、1 目盛りごとに見て消えない。言っているボタンとつまみも、画面にある', (id) => {
     show();
     choose(id);
     press('▶ Run');
@@ -335,6 +335,41 @@ describe('見どころの画面（UI-14）', () => {
     slide('端の強さ', 37);
     press('◀ Step Back');
     expect(guide()).toContain(GUIDES[id].ja);
+  });
+
+  it('「近くの 1 点に集める」は、値の欄がほかのときだけ、欄の選び方を書く。強さの文と入れ替わる（要件 7.5）', () => {
+    show();
+    choose('focus-1');
+    const below = `[${LACKS.below.ja}]`; // 幅 768 ピクセル未満の窓だけ
+    expect(guide()).toBe(GUIDES['focus-1'].ja + below);
+    for (const [name, tab] of [['値', 'values'], ['素子ごと', 'each'], ['切り替え', 'change'], ['周波数', 'freq'], ['強さ', 'edge']] as const) {
+      pick('詳しい値', name);
+      expect([guide(), screen.queryByRole('slider', { name: '集める距離' })]).toEqual([guideOn('focus-1', { tab }).ja + LACKS.gather.ja + below, null]);
+      checkNamed('集める距離');
+    }
+    pick('大きく見る図', '放射パターン');
+    pick('詳しい値', '集める');
+    checkNamed();
+    expect(guide()).toBe(GUIDES['focus-1'].ja + below);
+  });
+
+  it.each(OPENINGS.map(([id]) => id))('%s: 近くに集めると、見どころが消え、解説に集める距離が出る。「遠くに戻す」と、「正面を消す」と切り替えの実験のほかは、また出る（9.8、5A-08）', (id) => {
+    show();
+    choose(id);
+    pick('詳しい値', '集める');
+    const first = guide();
+    if (id === 'cancel-1') press('目標の角度で決める'); // 位相差 180° では、集められない
+    slide('集める距離', 7);
+    expect([guide(), paragraphs().length, region('解説').querySelector('h2')!.textContent]).toEqual([null, 2, expect.stringContaining('7\u00a0波長先')]);
+    press('遠くに戻す');
+    expect(guide()).toBe(id === 'switch-1' || id === 'cancel-1' ? null : first);
+    if (id === 'cancel-1') slide('位相差', 180);
+    if (id === 'switch-1') press('Reset');
+    expect(guide()).toBe(first);
+    if (id === 'cancel-1') return;
+    slide('集める距離', 7);
+    press('◀ Step Back');
+    expect(guide()).toBe(id === 'switch-1' ? first! + LACKS.period.ja : first); // Step Back では、1 区間は替わらない
   });
 
   it('送ったまま、見どころが出るか消えるか、実験が替わると、初めから見せる。同じ見どころの間は、そのまま', () => {
