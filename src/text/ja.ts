@@ -305,7 +305,7 @@ export const ja = {
         straight: '隣の矢印との差が、どれも 0° か、360° の整数倍に近いので、ほぼまっすぐ並びます。',
         gone: '波が打ち消し合って、消えます。',
         pair: (gap: string, share: string) => `2 つの矢印の差が ${gap} なので、足した長さは、まっすぐ並んだときの ${share}です。`,
-        varies: (share: string) => `隣の矢印との差が、素子ごとに違います。足した長さは、まっすぐ並んだときの ${share}です。`,
+        varies: (share: string) => `矢印の向きがそろわないので、足した長さは、まっすぐ並んだときの ${share}です。`,
       },
       zigzag: '矢印が、右と左に交互に進んで、',
       /** 本当に 0 になる向きと、わずかに残る向き */
@@ -384,7 +384,7 @@ export const ja = {
     gap: (path: string, shift: string, total: string) => `隣との差: 道のり ${path} ＋ ずらした分 ${shift} ＝ ${total}`,
     same: (total: string, same: string) => `${total} は、${same} と同じ向き`,
     alone: '出している素子は 1 個なので、足す相手がありません',
-    varies: '隣との差は、素子ごとに違います（「素子ごと」の欄）',
+    varies: '道のりの分と、ずらした分は、「素子ごと」の欄にあります',
   },
   values: {
     title: '詳しい値',

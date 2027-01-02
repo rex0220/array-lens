@@ -207,9 +207,9 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
       [rowOf('screen', 0, 1), ['近くに集めている間は、[集める点] に輪の印が付きます。細い半円は、アレイの真ん中から、集める点と同じだけ離れた所です。集める点が図の外なら、その向きに [集める点は、この先] と出ます。'], ['While the waves are focused nearby, a ring marks the [focus]. The thin half circle is as far from the middle of the array as the focus is. If the focus is outside the figure, you see [focus is out this way] in that direction.']],
       [rowOf('screen', 0, 2), ['近くに集めていないときは、十分に遠い所での、向きごとの強さです。', '近くに集めている間は、[集める距離] だけ離れた所での、向きごとの強さに替わります。このときの破線は、ほかの設定を変えずに、集めるのをやめたときの、同じ距離での強さです。'], ['When the waves are not focused nearby, this is the strength in each direction, far enough away.', 'While the waves are focused nearby, the figure shows the strength in each direction at the [Focus distance] instead. The dashed line then shows the strength at the same distance with focusing turned off and the other settings unchanged.']],
       [rowOf('screen', 0, 3), ['近くに集めている間は、[集める距離] だけ離れた所に届く波の矢印です。', 'ずらした分が素子ごとに違うので、隣との差は、[素子ごと] の欄で見ます。'], ['While the waves are focused nearby, these are the arrows of the waves that arrive at the [Focus distance].', 'the phase step varies from element to element, so see the differences under [Elements].']],
-      [rowOf('moving', 5, 0), ['集めている間は、隣とのずれが素子ごとに違うので、[位相差] と [周波数] は変えられず、切り替えも始められません。'], ['While the waves are focused, the shift between neighbors varies from element to element, so you cannot change [Phase step] or [Frequency], or start a switch.']],
+      [rowOf('moving', 5, 0), ['集めている間は、素子ごとのずらし方が、[目標の角度] と [集める距離] で決まるので、[位相差] と [周波数] は変えられず、切り替えも始められません。'], ['While the waves are focused, [Target angle] and [Focus distance] set how each element is shifted, so you cannot change [Phase step] or [Frequency], or start a switch.']],
       [rowOf('moving', 6, 0), ['近くに集めていても、眺めている間は、遠くへ向けたビームです。'], ['Even if the waves are focused nearby, the beam is aimed far away.']],
-      [rowOf('words', 2, 2), ['近くに集めている間は、間隔が広すぎて別の向きに出る強い波も、ここに数えます。'], ['While the waves are focused nearby, strong waves that go in other directions because the spacing is too wide are counted here, too.']],
+      [rowOf('words', 2, 2), ['近くに集めている間は、間隔が広すぎて別の向きに出る強い波も、ここに数えます。そのため、両端の素子を弱くしても、いちばん強いサイドローブが弱まるとは限りません。'], ['While the waves are focused nearby, strong waves that go in other directions because the spacing is too wide are counted here, too. So weakening the elements at both ends does not always make the strongest side lobe weaker.']],
       [rowOf('words', 2, 7), ['集める点・集める距離\n', '波の山をそろえる 1 点が、集める点。アレイの真ん中から、その点までの長さが、集める距離です。', 'でも、強い所には広がりがあり、ふつうは、横よりも奥に長くなります。'], ['Focus, focus distance\n', 'The focus is the one spot where the crests are made to line up. The focus distance is how far it is from the middle of the array,', 'but the strong area has a size, and it is usually longer away from the array than across.']],
       [rowOf('about', 0, 6), ['近くの 1 点に集めるとき\n', 'その点から遠い素子ほど、先に波を出します。ずらす量は、集める点までの道のりから、素子ごとに求めます。', '[集めるために先に出す分] は、遠くへ向けるときより、どれだけ先に出すかです。'], ['Focusing on a nearby spot\n', 'the farther an element is from it, the earlier the element sends its wave. How much to shift is worked out for each element from its path to the focus,', 'What is [Sent earlier to focus] is how much earlier that is than when aiming far away.']],
       [rowOf('about', 2, 3), ['近くに集めていないとき、[放射パターン] は、十分に遠い所での強さです。'], ['When the waves are not focused nearby, [Pattern] shows the strength far enough away.']],
@@ -246,6 +246,7 @@ describe('案内の中身（HLP-02、GEN-04）', () => {
       [rowOf('moving', 1, 2), 'もとの周波数の、波長の何倍か', 'in wavelengths at the original frequency'],
       [rowOf('moving', 2, 1), '始められるのは、もとの周波数のときだけ', 'only at the original frequency'],
       [rowOf('screen', 0, 2), '両方なら、もとの周波数で、どの素子も 100% のとき', 'When you do both, it shows the pattern at the original frequency with every element at 100%'],
+      [rowOf('moving', 5, 2), 'もとの周波数でのビームに、いちばん近い角度に決め直します', 'with the angle nearest to the beam at the original frequency'],
       [rowOf('moving', 6, 0), '眺めている間は、もとの周波数で、どの素子も 100% です', 'it runs at the original frequency with every element at 100%'],
       [rowOf('about', 0, 2), 'もとの周波数の波長で数えて、間隔 × sin（目標の角度）', 'spacing × sin(target angle), in wavelengths at the original frequency'],
       [rowOf('words', 2, 7), 'もとの周波数の波長で数えます', 'in wavelengths at the original frequency'],
@@ -647,6 +648,12 @@ const CHECKS: Readonly<Record<string, () => void>> = {
       return [gathered.state.setting.steer, wanted];
     });
     expect(steered.map(([steer]) => steer)).toEqual(steered.map(([, wanted]) => ({ by: 'angle', angle: wanted })));
+    // 周波数を変えていれば、いまのビームでなく、もとの周波数でのビームから選ぶ（5C-04）
+    gathered.slide('phase', -50);
+    gathered.slide('frequency', 20);
+    expect(readingIn(gathered.state).main).toEqual([expect.closeTo(-13.4, 1)]);
+    gathered.steerByAngle();
+    expect(gathered.state.setting.steer).toEqual({ by: 'angle', angle: -16 });
     expectWords(rowOf('moving', 5, 2), ['0° になります'], ['one on each side', 'the angle becomes 0°']);
     expectWords(rowOf('screen', 2, 6), ['近くの 1 点に'], []);
     // 「眺める」は、いつも、もとの周波数で、どの素子も 100%（P68）
@@ -690,7 +697,10 @@ const CHECKS: Readonly<Record<string, () => void>> = {
       const all = Array.from({ length: 9 }, (_, i) => readingIn({ ...stateOf('front-1'), active: elements, setting: { elements, spacing, steer: { by: 'angle', angle: 0 }, ...(i === 0 ? {} : { edge: 100 - 10 * i }) } }));
       for (const [i, { side: lobe, width: wide }] of all.entries()) if (i > 0) expect([(lobe?.strength ?? 0) < (all[i - 1]!.side?.strength ?? 1e-9), wide! > all[i - 1]!.width!]).toEqual([true, true]);
     }
-    expectWords(rowOf('words', 2, 2), [], ['the ones at both ends']);
+    // 近くに集めている間は、かえって強くなることもある。端にあった強い波が、範囲の中の山になる（5C-03）
+    const lobes = [{}, { edge: 80 }].map((extra) => readingIn(withSetting(stateOf('focus-1'), { steer: { by: 'angle', angle: 40 }, focus: 8, ...extra })).side!);
+    expect(lobes.map(({ angles, strength }) => [angles.length, ...angles, decibelsOf(strength)])).toEqual([[1, expect.closeTo(55.7, 1), expect.closeTo(-11, 1)], [1, expect.closeTo(-87.5, 1), expect.closeTo(-5, 1)]]);
+    expectWords(rowOf('words', 2, 2), [], ['the ones at both ends', 'the elements at both ends']);
     // 集める点。ふつうは、横より奥に長い。別の向きの強い波も、サイドローブに数える（PHY-15）
     const shapes = range(2, 12).flatMap((elements) => [0.25, 0.5, 0.75, 1, 1.25, 1.5].flatMap((spacing) => [0, 30, 60].flatMap((angle) => [4, 8, 14, 20].map((focus) => gatherOf(emissionsOf({ ...single, active: elements, setting: { elements, spacing, steer: { by: 'angle', angle }, focus } }).now)!)))).filter(({ across, depth }) => across !== null && depth !== null);
     expect(shapes.length).toBeGreaterThan(600);

@@ -17,6 +17,7 @@ export {
   type Peak,
   type Reading,
   readingOf,
+  sidesOf,
   valleyOf,
 } from './pattern';
 export {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { arrowsAt, atFar, createFieldGrid, decibelsOf, depthOf, type Emission, fieldAt, leadsOf, nullsOf, parseState, patternOf, RANGES, type Reading, readingOf, type Setting, shiftsOf, type State, type Steer, topOf } from '../src/engine';
+import { arrowsAt, atFar, createFieldGrid, decibelsOf, depthOf, type Emission, fieldAt, leadsOf, nullsOf, parseState, patternOf, RANGES, type Reading, readingOf, type Setting, shiftsOf, sidesOf, type State, type Steer, topOf } from '../src/engine';
 import { type Around, aroundOf } from '../src/engine/around';
-import { type NaiveArc, naiveArc, naiveArcStrength, type NaiveArray, naiveDepth, naiveField, naiveFocusTurn, naiveSpotStrength, naiveTop } from './naive';
+import { type NaiveArc, naiveArc, naiveArcStrength, type NaiveArray, naiveDepth, naiveField, naiveFocusTurn, naiveSpotStrength, naiveTop, naiveWeight } from './naive';
 
 // 近くの 1 点に集める（DEF-07、PHY-14・15、TST-08。設計書 9.3・9.4・9.11）
 
@@ -59,7 +59,8 @@ describe('「遠く」なら、v1.4.0 と同じ値（TST-08、DEF-07）', () => 
     const far = atFar(setting);
     expect(far).toEqual(emission(8, 0.7, 12, { edge: 55 }).setting);
     expect([Object.hasOwn(far, 'focus'), Object.isFrozen(far), atFar(far) === far]).toEqual([false, true, true]);
-    expect(depthOf(far, 8)).toBeNull();
+    expect([depthOf(far, 8), sidesOf(far, 8), sidesOf({ ...far, steer: phase(30) }, 8)]).toEqual([null, null, null]);
+    expect(Object.isFrozen(sidesOf(setting, 8))).toBe(true);
     expect(leadsOf(far)).toEqual(Array.from({ length: 8 }, () => 0));
   });
 });
@@ -213,9 +214,17 @@ describe('強さは、波のそろい方だけで決まる（PHY-15、P92・P108
       const degrees = setting.steer.by === 'angle' ? setting.steer.angle : 0;
       const plain = at({ setting: atFar(setting), active, distance: focusOf(target) }, degrees);
       // ずっと遠くで見た、集めたままの波。距離を長くすると、近づく
-      const away = (distance: number): number => at({ setting, active, distance }, degrees);
+      const sine = Math.sin((degrees * Math.PI) / 180);
+      const away = (distance: number): number => naiveSpotStrength(arrayOf(target), distance * sine, distance * Math.cos((degrees * Math.PI) / 180));
       expect(Math.abs(away(1e6) - plain)).toBeLessThan(1e-3);
       expect(away(1e9)).toBeCloseTo(plain, 5);
+      // 十分に遠い所では、道のりの違いは、まっすぐな波の分だけになる。製品のずらした分を、そのまま足す
+      let [x, y] = [0, 0];
+      for (const [n, shift] of shiftsOf(setting).slice(0, active).entries()) {
+        const turn = (shift * Math.PI) / 180 - 2 * Math.PI * n * setting.spacing * sine;
+        [x, y] = [x + naiveWeight(setting, n) * Math.cos(turn), y + naiveWeight(setting, n) * Math.sin(turn)];
+      }
+      expect((x * x + y * y) / setting.elements ** 2).toBeCloseTo(plain, 12);
     }
   });
 
@@ -233,7 +242,27 @@ describe('強さは、波のそろい方だけで決まる（PHY-15、P92・P108
       }
       expect(pattern[index]).toBeCloseTo((a * a + b * b) / 144, 12);
     }
-    for (const distance of [0, -1, Number.NaN, Infinity]) expect(() => patternOf({ setting, active: 9, distance })).toThrow(RangeError);
+  });
+});
+
+describe('強さを見る距離は、読み取りを確かめた範囲だけ（AD-47、5B-02・03）', () => {
+  const { setting } = emission(8, 0.5, 30);
+  const reads: readonly ((target: Emission) => unknown)[] = [patternOf, nullsOf, (target) => arrowsAt(target, 20)];
+
+  it('集められる距離（4〜20 波長）の外は、断る。刻みの間の距離は、読める', () => {
+    for (const read of reads) {
+      for (const distance of [0, -1, 3.999, 20.001, 1e9, 1e200, Number.NaN, Infinity]) expect(() => read({ setting, active: 8, distance }), String(distance)).toThrow(RangeError);
+      for (const distance of [4, 4.5, 20]) expect(() => read({ setting, active: 8, distance }), String(distance)).not.toThrow();
+    }
+  });
+
+  it('周波数がもとと違えば、断る。端の強さと、位相差での操作は、そのまま読める', () => {
+    for (const read of reads) {
+      for (const frequency of [-20, 1, 20]) expect(() => read({ setting: { ...setting, frequency }, active: 8, distance: 8 }), String(frequency)).toThrow(RangeError);
+      for (const other of [{ ...setting, edge: 40 }, { ...setting, steer: phase(50) }]) expect(() => read({ setting: other, active: 8, distance: 8 })).not.toThrow();
+    }
+    // 距離を書かなければ、周波数を変えた、いつもの遠くの値
+    expect(at({ setting: { ...setting, frequency: 20 }, active: 8 }, 24.6)).toBeCloseTo(1, 3);
   });
 });
 
@@ -262,6 +291,10 @@ function problemsOf(target: Emission, mark = 0.02): string[] {
   check('ビームの向き', reading.main.join() === String(beam));
   const others = naive.peaks.filter((each) => Math.abs(each - beam) > 2 * mark);
   const highest = Math.max(0, ...others.map(heightOf));
+  const sides = sidesOf(setting, active)!;
+  const [listed, seen] = [sides.filter((each) => isInside(each.angle)), others.filter(isInside)];
+  check('ビームのほかの山', listed.length === seen.length && listed.every((each, index) => Math.abs(each.angle - seen[index]!) < 2 * mark && Math.abs(each.strength / top - heightOf(seen[index]!)) < 1e-9));
+  check('いちばん強い山', (reading.side?.strength ?? 0) === Math.max(0, ...sides.map((each) => each.strength)));
   check('サイドローブの有無', (reading.side === null) === (others.length === 0));
   if (reading.side !== null) {
     check('サイドローブの強さ', Math.abs(reading.side.strength / top - highest) < 1e-9);

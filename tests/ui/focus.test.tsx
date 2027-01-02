@@ -392,17 +392,18 @@ describe('図（UI-24、設計書 9.5）', () => {
     expect([parts('circle').length, parts('spot').length, words().length]).toEqual([1, 1, 0]);
   });
 
-  it('矢印の図の、隣との差の行は「素子ごとに違います」。2 個だけなら、いままでの行（P107、5A-11）', () => {
+  it('矢印の図の、隣との差の行は、「素子ごと」の欄を案内する。2 個だけなら、いままでの行（P107・P111、5A-11、5C-02）', () => {
     show();
     choose('focus-1');
     slide(NAME, 8);
     press('矢印の足し算');
     frame();
     const text = (): string => region('矢印の足し算').textContent!;
-    expect([text().includes('隣との差は、素子ごとに違います（「素子ごと」の欄）'), text().includes('道のり ')]).toEqual([true, false]);
+    // 初めの見る向きは、集める点。隣との差は、どれも 0° なので、「素子ごとに違います」とは書かない
+    expect([text().includes('道のりの分と、ずらした分は、「素子ごと」の欄にあります'), text().includes('素子ごとに違'), text().includes('道のり ')]).toEqual([true, false, false]);
     slide('出す素子', 2);
     frame();
-    expect([text().includes('素子ごとに違います'), /隣との差: 道のり [+−]?[\d.]+° ＋ ずらした分 [+−]?[\d.]+° ＝ [+−]?[\d.]+°/.test(text())]).toEqual([false, true]);
+    expect([text().includes('「素子ごと」の欄'), /隣との差: 道のり [+−]?[\d.]+° ＋ ずらした分 [+−]?[\d.]+° ＝ [+−]?[\d.]+°/.test(text())]).toEqual([false, true]);
   });
 
   it('「素子ごと」の欄は、円の上の点までの道のりを、素子 0 とくらべた分と、ずらした分。集める点では、合計がどれも 0°（9.5）', () => {
@@ -480,6 +481,6 @@ describe('ほかの欄との合い方（UI-25、PHY-15）', () => {
     expect(note('Strength 8 wavelengths away')).toMatch(/^The dashed line is without focusing, at the same distance\. Strength at the point on the circle/);
     press('Arrow sum');
     frame();
-    expect(region('Arrow sum').textContent).toContain('The difference between neighbors varies (see “Elements”)');
+    expect(region('Arrow sum').textContent).toContain('See “Elements” for the path and phase of each element');
   });
 });

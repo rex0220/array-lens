@@ -127,9 +127,9 @@ export const helpEn: HelpTexts = {
     {
       heading: 'Focusing on a nearby spot',
       rows: [
-        ['[Focus distance]', 'This is under [Focus] in [Details]. The crests line up at one spot toward [Target angle], 4 to 20 wavelengths from the middle of the array. The right end is [Far], the usual beam aimed far away. While the waves are focused, the shift between neighbors varies from element to element, so you cannot change [Phase step] or [Frequency], or start a switch.'],
+        ['[Focus distance]', 'This is under [Focus] in [Details]. The crests line up at one spot toward [Target angle], 4 to 20 wavelengths from the middle of the array. The right end is [Far], the usual beam aimed far away. While the waves are focused, [Target angle] and [Focus distance] set how each element is shifted, so you cannot change [Phase step] or [Frequency], or start a switch.'],
         ['[Back to far]', 'Stops focusing, and aims far away again. If it is running, it keeps running. While the waves are focused, this button is also under [Freq.] and [Switch].'],
-        ['[Use target angle]', 'The array cannot focus while [Phase step] sets the direction. This button appears then, and sets the direction again with the angle nearest to the beam. If there is no beam, or there is one on each side, the angle becomes 0°.'],
+        ['[Use target angle]', 'The array cannot focus while [Phase step] sets the direction. This button appears then, and sets the direction again with the angle nearest to the beam at the original frequency. If there is no beam, or there is one on each side, the angle becomes 0°.'],
       ],
     },
     {
@@ -175,7 +175,7 @@ export const helpEn: HelpTexts = {
       rows: [
         ['Beam (main lobe)', 'The strongest bundle of waves, where the crests line up.'],
         ['Beam width', 'The angle between the points on each side where the strength drops to half of the middle of the beam (about −3 dB). The smaller it is, the narrower the beam.'],
-        ['Side lobe', 'A weaker bundle of waves in another direction than the beam. When all the elements are sending, the weaker the ones at both ends are, the weaker it gets. In return, the beam gets wider. While the waves are focused nearby, strong waves that go in other directions because the spacing is too wide are counted here, too.'],
+        ['Side lobe', 'A weaker bundle of waves in another direction than the beam. When all the elements are sending, the weaker the ones at both ends are, the weaker it gets. In return, the beam gets wider. While the waves are focused nearby, strong waves that go in other directions because the spacing is too wide are counted here, too. So weakening the elements at both ends does not always make the strongest side lobe weaker.'],
         ['Grating lobe', 'When the spacing is too wide, a beam of the same strength that appears in another direction. [Meters] shows it as [Beams elsewhere].'],
         ['Null', 'A direction in which all the waves cancel out and the strength is 0.'],
         ['Radiation pattern', 'The strength in each direction, far enough away from the antenna.'],

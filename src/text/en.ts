@@ -271,7 +271,7 @@ export const en: Text = {
         straight: 'every difference between neighboring arrows is close to 0° or a whole number of turns, so they line up almost straight.',
         gone: 'the waves cancel out.',
         pair: (gap, share) => `the 2 arrows differ by ${gap}, so the sum is ${share} of the length of a straight chain.`,
-        varies: (share) => `the difference between neighboring arrows varies from element to element. The sum is ${share} of the length of a straight chain.`,
+        varies: (share) => `the arrows do not all point the same way, so the sum is ${share} of the length of a straight chain.`,
       },
       zigzag: 'the arrows go right and left in turn, and the chain comes ',
       closes: 'back to where it started. The waves cancel out.',
@@ -335,7 +335,7 @@ export const en: Text = {
     gap: (path, shift, total) => `Next to each other: path ${path} + phase ${shift} = ${total}`,
     same: (total, same) => `${total} points the same way as ${same}`,
     alone: 'Only 1 element is sending, so there is nothing to add',
-    varies: 'The difference between neighbors varies (see “Elements”)',
+    varies: 'See “Elements” for the path and phase of each element',
   },
   values: {
     title: 'Details',

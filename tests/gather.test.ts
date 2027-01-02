@@ -73,19 +73,18 @@ function widthOf(state: State, { ends }: NaiveArc): number | null {
   return low === null || high === null ? null : high! - low!;
 }
 
-/** 別の向きの強い波。いちばん強いサイドローブと、±90° の端から、間隔のせいで出るものだけ（P104、AD-49） */
+/** 別の向きの強い波。ビームのほかの山のすべてと、±90° の端から、間隔のせいで出るものだけを選び、そのうちのいちばん強いもの（P104・P110、AD-49、5B-01） */
 function othersOf(state: State, { peaks, valleys }: NaiveArc): { readonly angles: readonly number[]; readonly strength: number } | null {
   const beam = angleOf(state.setting);
   const top = naiveTop(arrayOf(state));
   const [low, high] = [Math.max(-90, ...valleys.filter((valley) => valley < beam)), Math.min(90, ...valleys.filter((valley) => valley > beam))];
   const sides = peaks.filter((peak) => peak < low || peak > high);
-  const loudest = Math.max(0, ...sides.map((peak) => strengthAt(state, peak)));
   const isFromSpacing = (degrees: number): boolean => {
     const gaps = gapsAt(state, degrees).map((gap) => ({ laps: Math.round(gap / 360), rest: Math.abs(gap - 360 * Math.round(gap / 360)) }));
     const least = Math.min(...gaps.map(({ rest }) => rest));
-    return least <= 30 && !gaps.some(({ laps, rest }) => laps === 0 && rest <= least + 1e-6);
+    return least <= 60 && !gaps.some(({ laps, rest }) => laps === 0 && rest <= least + 1e-6);
   };
-  const strong = [...sides.filter((peak) => strengthAt(state, peak) > loudest - 1e-7), -90, 90].filter((degrees) => strengthAt(state, degrees) > top / 10 && isFromSpacing(degrees));
+  const strong = [...sides, -90, 90].filter((degrees) => strengthAt(state, degrees) > top / 10 && isFromSpacing(degrees));
   if (strong.length === 0) return null;
   const strength = Math.max(...strong.map((degrees) => strengthAt(state, degrees)));
   return { angles: strong.filter((degrees) => strengthAt(state, degrees) > strength - 1e-7).sort((a, b) => a - b), strength };
@@ -145,6 +144,32 @@ describe('欄と解説に書く値（UI-23、設計書 9.6・9.7）', () => {
       counts[others === null ? 'usual' : 'others'] += 1;
     }
     expect(Object.entries(counts).filter(([, count]) => count < 8), JSON.stringify(counts)).toEqual([]);
+  });
+
+  // いちばん強い山だけを見ると、書き漏らす（5B-01・5C-01）。向きと強さは、別に書いた計算で確かめる
+  it.each<[string, State, usual: readonly [degrees: number, decibels: number], spacing: readonly [degrees: number, decibels: number], said: string]>([
+    ['正面。左右に 2 つ', at(12, 0.7, 0, 4), [12.9, -8.5], [83.7, -8.9], '間隔が 0.70 波長あるので、−83.7° と +83.7° にも、−8.9 dB の強い波が出ています。'],
+    ['斜め。間隔のせいの波も、いくつもある', at(12, 1.5, 5, 4), [14.3, -4.8], [77.4, -5.8], '間隔が 1.50 波長あるので、+77.4° にも、−5.8 dB の強い波が出ています。'],
+  ])('ふつうのサイドローブのほうが強くても、間隔のせいの波を書く: %s', (_, state, [usual, loud], [far, weaker], said) => {
+    const { peaks } = naiveArc(arrayOf(state), 0.05);
+    const nearest = (degrees: number): number => peaks.reduce((best, peak) => (Math.abs(peak - degrees) < Math.abs(best - degrees) ? peak : best));
+    for (const [degrees, decibels] of [[usual, loud], [far, weaker]] as const) expect([nearest(degrees), 10 * Math.log10(strengthAt(state, nearest(degrees)))]).toEqual([expect.closeTo(degrees, 1), expect.closeTo(decibels, 1)]);
+    // ふつうのサイドローブは、ビームから続く波で、いちばんよく合う隣どうしのずれは 0 周期
+    const lapsAt = (degrees: number): number => gapsAt(state, nearest(degrees)).map((gap) => [Math.round(gap / 360), Math.abs(gap - 360 * Math.round(gap / 360))] as const).reduce((best, each) => (each[1] < best[1] - 1e-6 ? each : best))[0];
+    expect([Math.abs(lapsAt(usual)), Math.abs(lapsAt(far))]).toEqual([0, 1]);
+    expect(told(state).first.replaceAll('\u00a0', ' ')).toContain(said);
+  });
+
+  it('隣どうしのずれが、1 周期の整数倍に 60° 以内なら「近い」（P110）', () => {
+    const closestAt = (state: State, degrees: number): number => Math.min(...gapsAt(state, degrees).map((gap) => Math.abs(gap - 360 * Math.round(gap / 360))));
+    const [inside, outside] = [at(3, 0.72, 8, 19), at(3, 0.62, 16, 4)]; // −90° の端だけが強い
+    expect([closestAt(inside, -90), closestAt(outside, -90)]).toEqual([expect.closeTo(59.94, 2), expect.closeTo(60.03, 2)]);
+    for (const state of [inside, outside]) expect(strengthAt(state, -90)).toBeGreaterThan(0.2);
+    expect([gatherOf(inside)!.others, gatherOf(outside)!.others]).toEqual([{ angles: [-90], decibels: expect.closeTo(10 * Math.log10(strengthAt(inside, -90)), 6) }, null]);
+    // 30° までだと、ビームとほとんど同じ強さの波にも、何も書けなかった
+    const loud = at(3, 1.39, 0, 4);
+    expect(closestAt(loud, 47.18)).toBeCloseTo(38.9, 1);
+    expect(told(loud).first.replaceAll('\u00a0', ' ')).toContain('−47.2° と +47.2° にも、−0.5 dB の強い波が出ています。');
   });
 
   it('遠くなら、無い。位相差でも、周波数を変えていても', () => {
@@ -300,7 +325,7 @@ describe('場面を選ぶ（UI-25、設計書 9.7 の表）', () => {
       const { others } = gatherOf(state)!;
       for (const peak of near) expect(others?.angles.some((each) => Math.abs(each - peak) < 0.1) ?? false, JSON.stringify(state)).toBe(false);
       const { second } = told(state, Math.round(near[0]!));
-      expect(second, JSON.stringify(state)).toMatch(/ほぼまっすぐ並びます|差が/);
+      expect(second, JSON.stringify(state)).toMatch(/ほぼまっすぐ並びます|矢印の差が|向きがそろわないので/);
       count += 1;
     }
     expect(count).toBeGreaterThan(3);
@@ -322,7 +347,8 @@ describe('2 段落め。見る向きの、矢印の並び方（UI-25、P107、�
     ['2. 2 個でも（±90°）', at(2, 1, 0, 4), 90, '+90° では、隣の矢印との差が、どれも 0° か、360° の整数倍に近いので、ほぼまっすぐ並びます。', 'every difference between neighboring arrows is close to 0° or a whole number of turns, so they line up almost straight.'],
     ['3. 消える向き', at(2, 0.5, 0, 4), 90, '+90° では、波が打ち消し合って、消えます。', 'the waves cancel out.'],
     ['4. 2 個', at(2, 1, 0, 4), 10, '+10° では、2 つの矢印の差が 62° なので、足した長さは、まっすぐ並んだときの 86% です。', 'the 2 arrows differ by 62°, so the sum is 86% of the length of a straight chain.'],
-    ['5. ほか', at(12, 0.6, 0, 8), 20, '+20° では、隣の矢印との差が、素子ごとに違います。足した長さは、まっすぐ並んだときの 14% です。', 'the difference between neighboring arrows varies from element to element. The sum is 14% of the length of a straight chain.'],
+    ['5. ほか', at(12, 0.6, 0, 8), 20, '+20° では、矢印の向きがそろわないので、足した長さは、まっすぐ並んだときの 14% です。', 'the arrows do not all point the same way, so the sum is 14% of the length of a straight chain.'],
+    ['5. 3 個で、左右対称の向き。隣との差は、どれも同じ（5C-02、P111）', at(3, 0.6, 30, 8), -30, '−30° では、矢印の向きがそろわないので、足した長さは、まっすぐ並んだときの 21% です。', 'the arrows do not all point the same way, so the sum is 21% of the length of a straight chain.'],
   ])('%s', (_, state, look, ja, en) => {
     expect(told(state, look).second.replaceAll('\u00a0', ' ').replace(/(差が )[\d.]+°/, (all, head: string) => (ja.includes('2 つの矢印') ? all.replace(/[\d.]+°/, (size) => `${Math.round(Number.parseFloat(size))}°`) : head))).toBe(ja);
     expect(told(state, look, 'en').second.replaceAll('\u00a0', ' ').replace(/(differ by )([\d.]+)°/, (_all, head: string, size: string) => `${head}${Math.round(Number(size))}°`)).toContain(en);
@@ -360,9 +386,13 @@ describe('2 段落め。見る向きの、矢印の並び方（UI-25、P107、�
           expect(second, where).toContain(`2 つの矢印の差が ${sized(Math.abs(gap - 360 * Math.round(gap / 360)))} なので、足した長さは、まっすぐ並んだときの ${sayOf(share)}です。`);
           counts.pair += 1;
         } else {
-          expect(second, where).toContain(`隣の矢印との差が、素子ごとに違います。足した長さは、まっすぐ並んだときの ${sayOf(share)}です。`);
+          expect(second, where).toContain(`矢印の向きがそろわないので、足した長さは、まっすぐ並んだときの ${sayOf(share)}です。`);
+          // 本当に、そろっていない。素子 0 から見た向きが、どこかで、はっきり違う
+          const turns = gapsAt(state, degrees).reduce<number[]>((sum, gap) => [...sum, sum.at(-1)! + gap], [0]);
+          expect(Math.max(...turns.map((turn) => Math.abs(turn - 360 * Math.round(turn / 360)))), where).toBeGreaterThan(3);
           counts.varies += 1;
         }
+        expect(second, where).not.toContain('素子ごとに違'); // 3 個の左右対称の向きなどで、うそになる（P111）
         expect(second, where).not.toContain('100% のとき'); // 端の強さの、くらべの文は足さない
       }
     }

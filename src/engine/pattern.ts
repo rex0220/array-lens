@@ -1,8 +1,8 @@
 // 向きごとの強さ（設計書 3.3・3.4・9.4）。ふつうは十分に遠い所で、近くに集めている間は、集めた距離の円の上で見る。角度と位相差は度、強さは 0〜1。
 import { degreesOfSine, sinDegrees } from './angle';
-import { aroundOf, PER_DEGREE, widthAround } from './around';
+import { aroundOf, PER_DEGREE, type Point, widthAround } from './around';
 import { frozen } from './frozen';
-import { atFar, phaseOf, ratioOf, type Setting, type State, strengthsOf, topOf } from './setting';
+import { atFar, phaseOf, RANGES, ratioOf, type Setting, type State, strengthsOf, topOf } from './setting';
 import { type Shape, shapeOf } from './shape';
 import { distanceTo, positionOf, shiftsOf, spotAt } from './shift';
 import { gathersInView } from './wave';
@@ -11,14 +11,16 @@ import { gathersInView } from './wave';
 export interface Emission {
   readonly setting: Setting;
   readonly active: number;
-  /** どの距離の円の上で見た強さか（波長）。省くと、集めていれば集める距離、「遠く」なら十分に遠い所（設計書 AD-47） */
+  /** どの距離の円の上で見た強さか（波長）。集められる距離と同じ範囲で、もとの周波数のときだけ。省くと、集めていれば集める距離、「遠く」なら十分に遠い所（設計書 AD-47） */
   readonly distance?: number;
 }
 
-/** 強さを見る円の半径。十分に遠い所なら `null` */
+/** 強さを見る円の半径。十分に遠い所なら `null`。円の上の読み取りを確かめた範囲の外は、断る（設計書 9.4） */
 function distanceOf({ setting, distance = setting.focus }: Emission): number | null {
   if (distance === undefined) return null;
-  if (!(distance > 0 && distance < Infinity)) throw new RangeError(`強さを見る距離は、0 より大きい数: ${distance}`);
+  const { min, max } = RANGES.focus;
+  if (!(distance >= min && distance <= max)) throw new RangeError(`強さを見る距離は ${min}〜${max} の数: ${distance}`);
+  if (ratioOf(setting) !== 1) throw new RangeError('強さを見る距離を選べるのは、もとの周波数のときだけ');
   return distance;
 }
 
@@ -115,7 +117,7 @@ function arrowsAround({ setting, active }: Emission, distance: number, angle: nu
   const arrows: Arrow[] = [];
   let [x, y] = [0, 0];
   for (let n = 0; n < active; n += 1) {
-    const path = 360 * ratioOf(setting) * (reachOf(n) - nearest) + 0;
+    const path = 360 * (reachOf(n) - nearest) + 0;
     const shift = (shifts[n] as number) - (shifts[0] as number) + 0;
     const direction = ((path + shift) * Math.PI) / 180;
     x += (strengths[n] as number) * Math.cos(direction);
@@ -235,10 +237,19 @@ function alsoAligned(setting: Setting, focus: number, beam: number): readonly nu
   return [...peaks.filter(({ angle }) => Math.abs(angle - beam) > SAME_PEAK), ...ends].filter(({ strength }) => strength > least).map(({ angle }) => angle);
 }
 
+/** 集めた距離の円の上の、ビームのほかの山。小さい順。±90° の端は入れない（PHY-03） */
+const sidesAround = (setting: Setting, active: number, focus: number, beam: number): readonly Point[] => aroundOf(setting, active, focus).peaks.filter(({ angle }) => Math.abs(angle - beam) > SAME_PEAK);
+
+/** 集めている間の、ビームのほかの山をすべて。いちばん強いものだけなら、`readingOf` の `side`。集めていなければ `null` */
+export function sidesOf(setting: Setting, active: number): readonly Point[] | null {
+  const { focus, steer } = setting;
+  return focus === undefined || steer.by === 'phase' ? null : frozen(sidesAround(setting, active, focus, steer.angle));
+}
+
 /** 集めた距離の円の上で読み取る値（PHY-15）。グレーティングローブの区分と、端に出かかっている強さだけは、遠くに向けたときのもの（P94） */
 function readingAround(setting: Setting, active: number, focus: number, beam: number): Reading {
   const { phase, grating, spill } = readingOf({ setting: atFar(setting), active });
-  const others = aroundOf(setting, active, focus).peaks.filter(({ angle }) => Math.abs(angle - beam) > SAME_PEAK);
+  const others = sidesAround(setting, active, focus, beam);
   const strength = Math.max(...others.map((peak) => peak.strength));
   const top = topOf({ setting, active });
   return frozen({

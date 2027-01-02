@@ -6,7 +6,7 @@ import { type Setting, strengthsOf, topOf } from './setting';
 import { distanceTo, positionOf, shiftsOf, spotAt } from './shift';
 
 /** 円の上の、ある向きと、そこでの強さ */
-interface Point {
+export interface Point {
   readonly angle: number;
   readonly strength: number;
 }

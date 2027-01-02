@@ -898,10 +898,12 @@ var engine = (function(exports) {
 		return shape;
 	}
 	// src/engine/pattern.ts
-	/** 強さを見る円の半径。十分に遠い所なら `null` */
+	/** 強さを見る円の半径。十分に遠い所なら `null`。円の上の読み取りを確かめた範囲の外は、断る（設計書 9.4） */
 	function distanceOf({ setting, distance = setting.focus }) {
 		if (distance === void 0) return null;
-		if (!(distance > 0 && distance < 1e400)) throw new RangeError(`強さを見る距離は、0 より大きい数: ${distance}`);
+		const { min, max } = RANGES.focus;
+		if (!(distance >= min && distance <= max)) throw new RangeError(`強さを見る距離は ${min}〜${max} の数: ${distance}`);
+		if (ratioOf(setting) !== 1) throw new RangeError("強さを見る距離を選べるのは、もとの周波数のときだけ");
 		return distance;
 	}
 	/** sin と強さの比べで、丸めの誤差を同じとみなす幅（設計書 AD-05） */
@@ -959,7 +961,7 @@ var engine = (function(exports) {
 		const arrows = [];
 		let [x, y] = [0, 0];
 		for (let n = 0; n < active; n += 1) {
-			const path = 360 * ratioOf(setting) * (reachOf(n) - nearest) + 0;
+			const path = 360 * (reachOf(n) - nearest) + 0;
 			const shift = shifts[n] - shifts[0] + 0;
 			const direction = (path + shift) * Math.PI / 180;
 			x += strengths[n] * Math.cos(direction);
@@ -1086,13 +1088,20 @@ var engine = (function(exports) {
 		}].filter(({ angle }) => !isNearEnd(angle));
 		return [...peaks.filter(({ angle }) => Math.abs(angle - beam) > SAME_PEAK), ...ends].filter(({ strength }) => strength > least).map(({ angle }) => angle);
 	}
+	/** 集めた距離の円の上の、ビームのほかの山。小さい順。±90° の端は入れない（PHY-03） */
+	const sidesAround = (setting, active, focus, beam) => aroundOf(setting, active, focus).peaks.filter(({ angle }) => Math.abs(angle - beam) > SAME_PEAK);
+	/** 集めている間の、ビームのほかの山をすべて。いちばん強いものだけなら、`readingOf` の `side`。集めていなければ `null` */
+	function sidesOf(setting, active) {
+		const { focus, steer } = setting;
+		return focus === void 0 || steer.by === "phase" ? null : frozen(sidesAround(setting, active, focus, steer.angle));
+	}
 	/** 集めた距離の円の上で読み取る値（PHY-15）。グレーティングローブの区分と、端に出かかっている強さだけは、遠くに向けたときのもの（P94） */
 	function readingAround(setting, active, focus, beam) {
 		const { phase, grating, spill } = readingOf({
 			setting: atFar(setting),
 			active
 		});
-		const others = aroundOf(setting, active, focus).peaks.filter(({ angle }) => Math.abs(angle - beam) > SAME_PEAK);
+		const others = sidesAround(setting, active, focus, beam);
 		const strength = Math.max(...others.map((peak) => peak.strength));
 		const top = topOf({
 			setting,
@@ -1492,6 +1501,7 @@ var engine = (function(exports) {
 	exports.reset = reset;
 	exports.seek = seek;
 	exports.shiftsOf = shiftsOf;
+	exports.sidesOf = sidesOf;
 	exports.spotAt = spotAt;
 	exports.startSwitch = startSwitch;
 	exports.step = step;

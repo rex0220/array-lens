@@ -1,5 +1,5 @@
 // 近くの 1 点に集めたときの値と、集めないときとの違い（UI-23・25、設計書 9.6・9.7）。欄・解説・見どころで、同じものを使う。文字は含まない。
-import { arrowsAt, atFar, decibelsOf, depthOf, type Emission, leadsOf, patternOf, readingOf, topOf } from '../engine';
+import { arrowsAt, atFar, decibelsOf, depthOf, type Emission, leadsOf, patternOf, readingOf, sidesOf, topOf } from '../engine';
 import { gapsOf } from './sum';
 
 export interface Gather {
@@ -14,7 +14,7 @@ export interface Gather {
   readonly depth: Reach | null;
   /** 出している素子のうち、いちばん多く先に出す分（度） */
   readonly most: number;
-  /** 間隔が広いために、別の向きにも出る強い波。無ければ `null` */
+  /** 間隔が広いために、別の向きにも出る強い波のうち、いちばん強いもの。無ければ `null` */
   readonly others: { readonly angles: readonly number[]; readonly decibels: number } | null;
 }
 
@@ -30,8 +30,8 @@ export interface Reach {
 const FARTHEST = 100;
 /** 頂上の −10 dB。これより強ければ、別の向きの「強い波」とする */
 const STRONG = 0.1;
-/** 隣とのずれが、360° の倍数にこれより近ければ、山がまた近くそろっている（度） */
-const CLOSE = 30;
+/** 隣とのずれが、360° の倍数にこれより近ければ、山がまた近くそろっている（度）。1 周期の 1/6（P110） */
+const CLOSE = 60;
 const NEAR = 1e-9;
 
 /** 境目は、丸める前の値で決める */
@@ -53,11 +53,13 @@ function isFromSpacing(emission: Emission, angle: number): boolean {
   return least <= CLOSE && places.every(({ laps, rest }) => laps !== 0 || rest > least + NEAR);
 }
 
-/** 別の向きの強い波。±90° の端は、山には数えないが、ここでは見る（P104） */
+/**
+ * 別の向きの強い波。±90° の端は、山には数えないが、ここでは見る（P104）。
+ * いちばん強い山が、ふつうのサイドローブのこともあるので、すべての山を見る
+ */
 function othersOf(emission: Emission): Gather['others'] {
-  const { side } = readingOf(emission);
   const strengths = patternOf(emission);
-  const places = [...(side === null ? [] : side.angles.map((angle) => ({ angle, strength: side.strength }))), { angle: -90, strength: strengths[0]! }, { angle: 90, strength: strengths.at(-1)! }];
+  const places = [...(sidesOf(emission.setting, emission.active) ?? []), { angle: -90, strength: strengths[0]! }, { angle: 90, strength: strengths.at(-1)! }];
   const strong = places.filter(({ angle, strength }) => strength > STRONG * topOf(emission) && isFromSpacing(emission, angle));
   if (strong.length === 0) return null;
   const strength = Math.max(...strong.map((each) => each.strength));
